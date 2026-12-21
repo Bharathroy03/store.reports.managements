@@ -7,6 +7,7 @@ import { FileText, CheckSquare, BarChart3, Users, LogOut } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/Button";
+import { DeveloperFooter } from "./DeveloperFooter";
 
 interface AppShellProps {
   title: string;
@@ -67,9 +68,11 @@ export function AppShell({ title, subtitle, headerRight, children }: AppShellPro
       </header>
 
       {/* Main Scroll Area */}
-      <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-5 pb-24 flex flex-col gap-4">
+      <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-5 pb-6 flex flex-col gap-4">
         {children}
       </main>
+
+      <DeveloperFooter withBottomNavOffset />
 
       {/* Sticky 4-Tab Bottom Navigation Bar (Users hidden for members) */}
       <nav

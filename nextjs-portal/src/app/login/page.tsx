@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { safeErrorMessage } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { DeveloperFooter } from "@/components/DeveloperFooter";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -114,6 +115,8 @@ export default function LoginPage() {
           Authorized team members only. Contact your admin for access.
         </p>
       </Card>
+
+      <DeveloperFooter />
     </main>
   );
 }

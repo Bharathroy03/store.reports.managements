@@ -1292,6 +1292,10 @@
           '</div>' +
         '</div>' +
         focusHtml +
+      '</div>' +
+      '<div style="border-top:1px solid #E2E8F0;background:#F8FAFC;padding:10px 16px;text-align:center;font-size:10px;line-height:1.5;color:#64748B;font-family:' + fontCss + ';">' +
+        '<div>Designed &amp; Developed by Bharath Kumar &bull; www.hreeem.com</div>' +
+        '<div>Email: support@hreeem.com | Mobile: 7975774472 | WhatsApp: 8453036381</div>' +
       '</div>';
   }
 

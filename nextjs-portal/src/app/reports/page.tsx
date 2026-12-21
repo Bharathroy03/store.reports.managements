@@ -993,6 +993,23 @@ export default function ReportsPage() {
           </div>
         )}
       </div>
+
+      {/* Exported PNG Report Card Branding Strip */}
+      <div
+        style={{
+          borderTop: "1px solid #E2E8F0",
+          backgroundColor: "#F8FAFC",
+          padding: "10px 16px",
+          textAlign: "center",
+          fontSize: "10px",
+          lineHeight: 1.5,
+          color: "#64748B",
+          fontFamily: SYSTEM_FONT,
+        }}
+      >
+        <div>Designed &amp; Developed by Bharath Kumar &bull; www.hreeem.com</div>
+        <div>Email: support@hreeem.com | Mobile: 7975774472 | WhatsApp: 8453036381</div>
+      </div>
     </div>
   );
 
