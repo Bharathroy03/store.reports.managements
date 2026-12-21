@@ -9,7 +9,8 @@
     { "source": "/reports", "destination": "/index.html" },
     { "source": "/reports/format", "destination": "/index.html" },
     { "source": "/reports/create", "destination": "/index.html" },
-    { "source": "/users", "destination": "/index.html" }
+    { "source": "/users", "destination": "/index.html" },
+    { "source": "/no-access", "destination": "/index.html" }
   ],
   "headers": [
     {

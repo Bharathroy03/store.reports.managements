@@ -1,18 +1,27 @@
 /* =====================================================================
-   Team Operations Portal — App Controller (Clean Slugs, SEO, & UX)
+   Team Operations Portal — App Controller
+   (Realtime RBAC, Per-Page Access Control, Admin User CRUD, Clean URLs)
    ===================================================================== */
 
 (function () {
   'use strict';
 
   var Store = window.AppStore;
-  var ADMIN_ROUTES = ['form-builder', 'reports', 'report-format', 'create-report'];
   var MAX_LOGO_BYTES = 500 * 1024;
   var ALLOWED_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
   var ALLOWED_LOGO_EXTS = /\.(png|jpe?g|webp)$/i;
   var EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-  // Clean URL slug mapping
+  var PAGE_LABELS = [
+    { key: 'reports',       label: 'Reports (View)' },
+    { key: 'tasks',         label: 'Assigned Tasks' },
+    { key: 'forms',         label: 'Forms Library' },
+    { key: 'create-report', label: 'Create Report' },
+    { key: 'report-format', label: 'Report Format' },
+    { key: 'form-builder',  label: 'Form Builder' },
+    { key: 'users',         label: 'Users Directory' }
+  ];
+
   var ROUTE_META = {
     'login':         { path: '/login',          title: 'Sign In — Team Operations Portal' },
     'forms':         { path: '/forms',          title: 'Forms Library — Team Operations Portal' },
@@ -22,6 +31,7 @@
     'report-format': { path: '/reports/format', title: 'Report Format Setup — Team Operations Portal' },
     'create-report': { path: '/reports/create', title: 'Create & Export Report — Team Operations Portal' },
     'users':         { path: '/users',          title: 'Team Members — Team Operations Portal' },
+    'no-access':     { path: '/no-access',      title: 'Access Restricted — Team Operations Portal' },
     'not-found':     { path: '/404',            title: 'Page Not Found (404) — Team Operations Portal' }
   };
 
@@ -32,7 +42,7 @@
 
   var appState = {
     authMode: 'signin',
-    currentRoute: 'tasks',
+    currentRoute: 'reports',
     taskFilter: 'All',
     editingForm: null,
     selectedReportFormId: null,
@@ -79,7 +89,6 @@
     return pad(d.getDate()) + '-' + pad(d.getMonth() + 1) + '-' + d.getFullYear() + ' ' + pad(h12) + ':' + pad(d.getMinutes()) + ' ' + ampm;
   }
 
-  // --- SEO: Unique title, Canonical tag, and strictly ONE <h1> in DOM ---
   function getCanonicalOrigin() {
     var env = window.__APP_ENV__ || {};
     var configured = typeof env.SITE_URL === 'string' ? env.SITE_URL.trim().replace(/\/+$/, '') : '';
@@ -91,19 +100,11 @@
 
   function updateSeoMeta(route) {
     var meta = ROUTE_META[route] || ROUTE_META['not-found'];
-    var titleText = meta.title;
-    if (route === 'users' && !Store.isAdmin()) {
-      titleText = 'My Profile — Team Operations Portal';
-    }
-    document.title = titleText;
-
+    document.title = meta.title;
     var canonical = $('canonical-link');
-    if (canonical) {
-      canonical.setAttribute('href', getCanonicalOrigin() + meta.path);
-    }
+    if (canonical) canonical.setAttribute('href', getCanonicalOrigin() + meta.path);
   }
 
-  // Ensures document.querySelectorAll('h1').length === 1 at all times
   function swapTag(el, newTag) {
     if (!el || el.tagName.toLowerCase() === newTag.toLowerCase()) return el;
     var replacement = document.createElement(newTag);
@@ -126,12 +127,10 @@
   }
 
   function parseRouteFromLocation() {
-    // Support legacy hash links like #reports gracefully
     var hash = window.location.hash.replace(/^#\/?/, '').trim();
     if (hash && ROUTE_META[hash]) return hash;
-
     var path = window.location.pathname.replace(/\/+$/, '') || '/';
-    if (path === '/' || path === '/index.html') return 'tasks';
+    if (path === '/' || path === '/index.html') return null; // use role default route
     if (PATH_TO_ROUTE[path]) return PATH_TO_ROUTE[path];
     return 'not-found';
   }
@@ -194,16 +193,13 @@
     }
   }
 
-  // --- Magic-byte verification for safe image uploads ---
   function detectImageMimeFromBytes(bytes) {
     if (!bytes || bytes.length < 12) return null;
     if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 &&
         bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A) {
       return 'image/png';
     }
-    if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) {
-      return 'image/jpeg';
-    }
+    if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'image/jpeg';
     if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
         bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
       return 'image/webp';
@@ -231,14 +227,11 @@
         if (!detected || detected !== file.type) {
           return reject(new Error('File content does not match a valid PNG, JPG, or WEBP image.'));
         }
-
         var dataReader = new FileReader();
         dataReader.onerror = function () { reject(new Error('Could not read image data.')); };
         dataReader.onload = function (dataEv) {
           var dataUrl = String(dataEv.target.result || '');
-          if (!Store.isSafeLogoUrl(dataUrl)) {
-            return reject(new Error('Invalid image encoding.'));
-          }
+          if (!Store.isSafeLogoUrl(dataUrl)) return reject(new Error('Invalid image encoding.'));
           var img = new Image();
           img.onerror = function () { reject(new Error('Image file appears corrupted.')); };
           img.onload = function () {
@@ -285,13 +278,13 @@
     });
   }
 
-  // --- Header & Navigation ---
+  // --- Header & Dynamic Bottom Nav ---
   function configureHeader(opts) {
     $('header-title').textContent = opts.title || 'Team Operations Portal';
     $('header-subtitle').textContent = opts.subtitle || '';
     var backBtn = $('header-back-btn');
     var logo = $('header-logo');
-    if (opts.backTo) {
+    if (opts.backTo && Store.hasPageAccess(opts.backTo)) {
       backBtn.hidden = false;
       logo.hidden = true;
       backBtn.onclick = function () { navigate(opts.backTo); };
@@ -300,19 +293,27 @@
       logo.hidden = false;
     }
     $('header-actions').innerHTML = opts.actionsHtml || '';
-    if (typeof opts.onBindActions === 'function') {
-      opts.onBindActions();
-    }
+    if (typeof opts.onBindActions === 'function') opts.onBindActions();
   }
 
   function updateBottomNav(route) {
-    var isAdmin = Store.isAdmin();
     var nav = $('bottom-nav');
-    document.querySelectorAll('[data-admin-only="true"]').forEach(function (el) {
-      el.hidden = !isAdmin;
+    var visibleCount = 0;
+
+    document.querySelectorAll('.nav-tab').forEach(function (tab) {
+      var key = tab.getAttribute('data-page-key');
+      var allowed = Store.hasPageAccess(key);
+      tab.hidden = !allowed;
+      if (allowed) visibleCount++;
     });
-    nav.classList.toggle('grid-cols-4', isAdmin);
-    nav.classList.toggle('grid-cols-3', !isAdmin);
+
+    if (visibleCount === 0) {
+      nav.hidden = true;
+      return;
+    }
+    nav.hidden = false;
+    nav.classList.remove('grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4');
+    nav.classList.add('grid-cols-' + Math.min(4, visibleCount));
 
     var activeTab = route;
     if (route === 'form-builder') activeTab = 'forms';
@@ -344,9 +345,7 @@
     try {
       if (replace) window.history.replaceState({}, '', path);
       else window.history.pushState({}, '', path);
-    } catch (e) {
-      // Ignore History API errors on file:// origins
-    }
+    } catch (e) {}
   }
 
   function navigate(route, options) {
@@ -361,13 +360,21 @@
       return;
     }
 
-    if (!ROUTE_META[route] || route === 'login') {
-      route = route === 'login' ? 'tasks' : 'not-found';
+    if (!route || route === 'login') {
+      route = Store.getDefaultRoute();
     }
 
-    if (ADMIN_ROUTES.indexOf(route) !== -1 && !Store.isAdmin()) {
-      showToast('Admin access is required for that section.', 'error');
-      route = 'tasks';
+    if (!ROUTE_META[route]) {
+      route = 'not-found';
+    }
+
+    // Strict per-page access guard (members can ONLY view pages admin enabled!)
+    if (route !== 'not-found' && route !== 'no-access' && !Store.hasPageAccess(route)) {
+      var fallback = Store.getDefaultRoute();
+      if (!opts.silent) {
+        showToast('Access restricted by your admin.', 'error');
+      }
+      route = fallback;
     }
 
     appState.currentRoute = route;
@@ -385,11 +392,18 @@
     else if (route === 'report-format') renderReportFormatView();
     else if (route === 'create-report') renderCreateReportView();
     else if (route === 'users') renderUsersView();
-    else if (route === 'not-found') {
+    else if (route === 'no-access') {
+      configureHeader({
+        title: 'Access Restricted',
+        subtitle: user.email,
+        actionsHtml: '<button id="logout-header-btn" type="button" class="btn btn-secondary btn-sm">Sign Out</button>',
+        onBindActions: function () { $('logout-header-btn').onclick = handleLogout; }
+      });
+    } else if (route === 'not-found') {
       configureHeader({
         title: 'Page Not Found',
         subtitle: 'Error 404',
-        backTo: 'tasks'
+        backTo: Store.getDefaultRoute()
       });
     }
   }
@@ -501,12 +515,12 @@
             setAuthMode('signin');
           } else {
             showToast('Welcome, ' + res.user.name + '!');
-            navigate('tasks', { replace: true });
+            navigate(Store.getDefaultRoute(), { replace: true });
           }
         } else {
           var user = await Store.login(email, pass);
           showToast('Welcome back, ' + user.name + '!');
-          navigate('tasks', { replace: true });
+          navigate(Store.getDefaultRoute(), { replace: true });
         }
       } catch (err) {
         feedback.textContent = Store.safeErrorMessage(err);
@@ -528,9 +542,7 @@
       title: 'Forms',
       subtitle: forms.length + (forms.length === 1 ? ' template' : ' templates'),
       actionsHtml: '<button id="logout-header-btn" type="button" class="btn btn-secondary btn-sm">Sign Out</button>',
-      onBindActions: function () {
-        $('logout-header-btn').onclick = handleLogout;
-      }
+      onBindActions: function () { $('logout-header-btn').onclick = handleLogout; }
     });
 
     $('new-form-btn').hidden = !isAdmin;
@@ -577,9 +589,7 @@
       isNew: true,
       title: '',
       subtitle: '',
-      questions: [
-        { id: Store.uid('q'), label: '', type: 'Short Text', options: [], required: true }
-      ]
+      questions: [{ id: Store.uid('q'), label: '', type: 'Short Text', options: [], required: true }]
     };
     navigate('form-builder');
   }
@@ -605,10 +615,6 @@
 
           if (!form.title || form.title.length > 120) {
             showToast('Enter a form title (1–120 characters).', 'error');
-            return;
-          }
-          if (form.subtitle.length > 500) {
-            showToast('Description must be 500 characters or less.', 'error');
             return;
           }
           if (!form.questions.length) {
@@ -697,10 +703,7 @@
     var user = Store.getSessionUser();
     var isAdmin = Store.isAdmin();
     var allTasks = Store.getTasks();
-    var visibleTasks = isAdmin
-      ? allTasks
-      : allTasks.filter(function (t) { return t.assigneeId === user.id; });
-
+    var visibleTasks = isAdmin ? allTasks : allTasks.filter(function (t) { return t.assigneeId === user.id; });
     var filtered = appState.taskFilter === 'All'
       ? visibleTasks
       : visibleTasks.filter(function (t) { return t.status === appState.taskFilter; });
@@ -726,7 +729,7 @@
     if (filtered.length === 0) {
       container.innerHTML = '<div class="p-2xl text-center rounded-lg border border-dashed border-light-outline-variant bg-light-surface-container-lowest text-body-sm text-light-on-surface-variant flex flex-col items-center gap-sm">' +
         '<span>' + (isAdmin ? 'No tasks yet. Assign a form to get started.' : 'No tasks match this filter.') + '</span>' +
-        '<a href="/forms" data-link class="btn btn-outline-primary btn-sm">Browse Forms</a>' +
+        (Store.hasPageAccess('forms') ? '<a href="/forms" data-link class="btn btn-outline-primary btn-sm">Browse Forms</a>' : '') +
         '</div>';
       return;
     }
@@ -735,9 +738,7 @@
       var form = Store.getFormById(task.formId);
       var assignee = Store.getUserById(task.assigneeId);
       var isDone = task.status === 'Completed';
-      var badgeCls = isDone
-        ? 'bg-light-success-container text-light-on-success-container'
-        : 'bg-light-warning-container text-light-on-warning-container';
+      var badgeCls = isDone ? 'bg-light-success-container text-light-on-success-container' : 'bg-light-warning-container text-light-on-warning-container';
       var dotCls = isDone ? 'bg-light-success' : 'bg-light-warning';
 
       return (
@@ -771,14 +772,8 @@
     if (!Store.isAdmin()) return;
     var forms = Store.getForms();
     var users = Store.getUsers();
-    if (forms.length === 0) {
-      showToast('Create a form first before assigning a task.', 'error');
-      return;
-    }
-    if (users.length === 0) {
-      showToast('No team members available to assign.', 'error');
-      return;
-    }
+    if (forms.length === 0) return showToast('Create a form first before assigning a task.', 'error');
+    if (users.length === 0) return showToast('No team members available to assign.', 'error');
 
     var formOpts = forms.map(function (f) { return '<option value="' + escapeHtml(f.id) + '">' + escapeHtml(f.title) + '</option>'; }).join('');
     var userOpts = users.map(function (u) { return '<option value="' + escapeHtml(u.id) + '">' + escapeHtml(u.name) + ' (' + escapeHtml(u.role) + ')</option>'; }).join('');
@@ -797,18 +792,11 @@
       e.preventDefault();
       var fd = new FormData(e.target);
       var dueDate = String(fd.get('dueDate') || '');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
-        showToast('Please select a valid due date.', 'error');
-        return;
-      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return showToast('Please select a valid due date.', 'error');
       var btn = $('assign-task-submit');
       btn.disabled = true;
       try {
-        await Store.addTask({
-          formId: fd.get('formId'),
-          assigneeId: fd.get('assigneeId'),
-          dueDate: dueDate
-        });
+        await Store.addTask({ formId: fd.get('formId'), assigneeId: fd.get('assigneeId'), dueDate: dueDate });
         closeModal();
         showToast('Task assigned!');
         renderTasksView();
@@ -822,19 +810,14 @@
 
   function openFillFormModal(formId, taskId) {
     var form = Store.getFormById(formId);
-    if (!form) {
-      showToast('This form is no longer available.', 'error');
-      return;
-    }
+    if (!form) return showToast('This form is no longer available.', 'error');
 
     var fieldsHtml = (form.questions || []).map(function (q) {
       var reqMark = q.required ? ' <span class="text-light-error">*</span>' : '';
       var reqAttr = q.required ? ' required' : '';
       var control = '';
       if (q.type === 'Dropdown') {
-        var opts = (q.options || []).map(function (o) {
-          return '<option value="' + escapeHtml(o) + '">' + escapeHtml(o) + '</option>';
-        }).join('');
+        var opts = (q.options || []).map(function (o) { return '<option value="' + escapeHtml(o) + '">' + escapeHtml(o) + '</option>'; }).join('');
         control = '<select name="' + escapeHtml(q.id) + '"' + reqAttr + ' class="w-full px-md py-sm rounded-lg border border-light-outline-variant bg-light-surface-container-lowest"><option value="">Select an option...</option>' + opts + '</select>';
       } else if (q.type === 'Number') {
         control = '<input type="number" step="any" min="-1000000000" max="1000000000" name="' + escapeHtml(q.id) + '"' + reqAttr + ' placeholder="0" class="w-full px-md py-sm rounded-lg border border-light-outline-variant font-mono tabular-nums">';
@@ -859,36 +842,18 @@
       for (var i = 0; i < (form.questions || []).length; i++) {
         var q = form.questions[i];
         var val = String(fd.get(q.id) || '').trim();
-        if (q.required && !val) {
-          showToast('Please answer: ' + q.label, 'error');
-          return;
-        }
-        if (val && q.type === 'Number' && !Number.isFinite(Number(val))) {
-          showToast('Enter a valid number for: ' + q.label, 'error');
-          return;
-        }
-        if (val && q.type === 'Dropdown' && (q.options || []).indexOf(val) === -1) {
-          showToast('Invalid option selected for: ' + q.label, 'error');
-          return;
-        }
-        if (val.length > 1000) {
-          showToast('Answer is too long for: ' + q.label, 'error');
-          return;
-        }
+        if (q.required && !val) return showToast('Please answer: ' + q.label, 'error');
+        if (val && q.type === 'Number' && !Number.isFinite(Number(val))) return showToast('Enter a valid number for: ' + q.label, 'error');
+        if (val && q.type === 'Dropdown' && (q.options || []).indexOf(val) === -1) return showToast('Invalid option selected.', 'error');
+        if (val.length > 1000) return showToast('Answer is too long.', 'error');
         answers[q.id] = val;
       }
-
       var user = Store.getSessionUser();
       var btn = $('fill-submit-btn');
       btn.disabled = true;
       btn.textContent = 'Submitting...';
       try {
-        await Store.submitForm({
-          formId: form.id,
-          taskId: taskId || null,
-          submittedBy: user.id,
-          answers: answers
-        });
+        await Store.submitForm({ formId: form.id, taskId: taskId || null, submittedBy: user.id, answers: answers });
         closeModal();
         showToast(taskId ? 'Response saved & task completed!' : 'Response saved!');
         if (appState.currentRoute === 'tasks') renderTasksView();
@@ -902,18 +867,31 @@
     };
   }
 
-  // --- VIEW: REPORTS ---
+  // --- VIEW: REPORTS (Visible to Members by default; edit/create buttons hidden unless permitted!) ---
   function renderReportsView() {
     var forms = Store.getForms();
+    var canFormat = Store.hasPageAccess('report-format');
+    var canCreate = Store.hasPageAccess('create-report');
+
+    $('reports-format-link').hidden = !canFormat;
+    $('reports-create-link').hidden = !canCreate;
+    $('reports-admin-actions').hidden = !canFormat && !canCreate;
+    $('reports-admin-actions').classList.toggle('grid-cols-2', canFormat && canCreate);
+    $('reports-admin-actions').classList.toggle('grid-cols-1', !(canFormat && canCreate));
+
     if (!appState.selectedReportFormId || !Store.getFormById(appState.selectedReportFormId)) {
       appState.selectedReportFormId = forms[0] ? forms[0].id : null;
     }
 
+    var isAdmin = Store.isAdmin();
     configureHeader({
       title: 'Reports',
-      subtitle: 'Admin Analytics',
-      actionsHtml: '<button id="rep-download-btn" type="button" class="btn btn-primary btn-sm"><span class="material-symbols-outlined text-body-md">download</span><span id="rep-download-label">PNG</span></button>',
+      subtitle: isAdmin ? 'Admin Analytics' : 'Team Reports',
+      actionsHtml:
+        '<button id="rep-download-btn" type="button" class="btn btn-primary btn-sm"><span class="material-symbols-outlined text-body-md">download</span><span id="rep-download-label">PNG</span></button>' +
+        '<button id="logout-header-btn" type="button" class="btn btn-secondary btn-sm">Sign Out</button>',
       onBindActions: function () {
+        $('logout-header-btn').onclick = handleLogout;
         $('rep-download-btn').onclick = function () {
           var form = Store.getFormById(appState.selectedReportFormId);
           var fname = (form ? form.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'report') + '.png';
@@ -995,31 +973,35 @@
   function renderReportFormatView() {
     appState.formatDraft = Store.getReportFormat();
     var draft = appState.formatDraft;
+    var isAdmin = Store.isAdmin();
 
     configureHeader({
       title: 'Report Format',
       subtitle: 'Reusable Export Template',
       backTo: 'reports',
-      actionsHtml: '<button id="format-save-btn" type="button" class="btn btn-primary btn-sm"><span class="material-symbols-outlined text-body-md">check</span><span>Save</span></button>',
+      actionsHtml: isAdmin
+        ? '<button id="format-save-btn" type="button" class="btn btn-primary btn-sm"><span class="material-symbols-outlined text-body-md">check</span><span>Save</span></button>'
+        : '',
       onBindActions: function () {
-        $('format-save-btn').onclick = async function () {
-          var btn = $('format-save-btn');
-          draft.headerTitle = $('format-header-title').value.trim();
-          if (!draft.headerTitle || draft.headerTitle.length > 120) {
-            showToast('Header title must be 1–120 characters.', 'error');
-            return;
-          }
-          btn.disabled = true;
-          try {
-            await Store.saveReportFormat(draft);
-            showToast('Report format saved!');
-            navigate('reports');
-          } catch (err) {
-            showError(err);
-          } finally {
-            btn.disabled = false;
-          }
-        };
+        if ($('format-save-btn')) {
+          $('format-save-btn').onclick = async function () {
+            var btn = $('format-save-btn');
+            draft.headerTitle = $('format-header-title').value.trim();
+            if (!draft.headerTitle || draft.headerTitle.length > 120) {
+              return showToast('Header title must be 1–120 characters.', 'error');
+            }
+            btn.disabled = true;
+            try {
+              await Store.saveReportFormat(draft);
+              showToast('Report format saved!');
+              navigate('reports');
+            } catch (err) {
+              showError(err);
+            } finally {
+              btn.disabled = false;
+            }
+          };
+        }
       }
     });
 
@@ -1090,19 +1072,14 @@
     } else {
       $('sc-preview-logo').hidden = true;
     }
-
     syncScorecard();
   }
 
   function applyPctBadge(cellEl, pct) {
     cellEl.classList.remove('bg-light-success-container', 'text-light-on-success-container', 'bg-light-error', 'text-light-on-error', 'bg-light-warning-container', 'text-light-on-warning-container');
-    if (pct >= 2) {
-      cellEl.classList.add('bg-light-success-container', 'text-light-on-success-container');
-    } else if (pct === 1) {
-      cellEl.classList.add('bg-light-warning-container', 'text-light-on-warning-container');
-    } else {
-      cellEl.classList.add('bg-light-error', 'text-light-on-error');
-    }
+    if (pct >= 2) cellEl.classList.add('bg-light-success-container', 'text-light-on-success-container');
+    else if (pct === 1) cellEl.classList.add('bg-light-warning-container', 'text-light-on-warning-container');
+    else cellEl.classList.add('bg-light-error', 'text-light-on-error');
   }
 
   function syncScorecard() {
@@ -1142,24 +1119,39 @@
     applyPctBadge($('sc-p-acc-pct-cell'), accPct);
   }
 
-  // --- VIEW: USERS ---
+  // --- VIEW: USERS CRUD & REALTIME PAGE ACCESS ---
+  function renderPageCheckboxGrid(selectedPages, disabledAll) {
+    return (
+      '<div class="grid grid-cols-1 sm:grid-cols-2 gap-xs p-md rounded-lg bg-light-surface border border-light-outline-variant">' +
+        PAGE_LABELS.map(function (p) {
+          var isChecked = disabledAll || selectedPages.indexOf(p.key) !== -1;
+          return (
+            '<label class="flex items-center gap-sm text-body-sm text-light-on-surface cursor-pointer">' +
+              '<input type="checkbox" name="allowedPages" value="' + escapeHtml(p.key) + '"' + (isChecked ? ' checked' : '') + (disabledAll ? ' disabled' : '') + ' class="rounded border-light-outline-variant text-light-primary focus:ring-light-primary">' +
+              '<span>' + escapeHtml(p.label) + '</span>' +
+            '</label>'
+          );
+        }).join('') +
+      '</div>'
+    );
+  }
+
   function renderUsersView() {
     var currentUser = Store.getSessionUser();
     var isAdmin = Store.isAdmin();
     var users = Store.getUsers();
 
+    $('create-user-btn').hidden = !isAdmin;
     $('users-heading').textContent = isAdmin ? 'Team Members' : 'My Profile';
     $('users-subheading').textContent = isAdmin
-      ? 'New members join via Create Account on Sign In. Admins can assign roles below.'
-      : 'Your account details and assigned role.';
+      ? 'Create users, assign roles, and toggle page access in real time.'
+      : 'Your account details and active page permissions.';
 
     configureHeader({
       title: isAdmin ? 'Users' : 'Profile',
       subtitle: isAdmin ? users.length + (users.length === 1 ? ' member' : ' members') : currentUser.role,
       actionsHtml: '<button id="logout-header-btn" type="button" class="btn btn-secondary btn-sm">Sign Out</button>',
-      onBindActions: function () {
-        $('logout-header-btn').onclick = handleLogout;
-      }
+      onBindActions: function () { $('logout-header-btn').onclick = handleLogout; }
     });
 
     $('users-list-container').innerHTML = users.map(function (u) {
@@ -1167,27 +1159,157 @@
         ? 'bg-light-primary-container text-light-on-primary-container'
         : 'bg-light-surface border border-light-outline-variant text-light-on-surface-variant';
       var isSelf = u.id === currentUser.id;
-      var adminControls = (isAdmin && !isSelf)
-        ? '<select data-role-user="' + escapeHtml(u.id) + '" aria-label="Role" class="px-sm py-xs rounded-lg border border-light-outline-variant text-label-sm bg-light-surface-container-lowest min-h-[36px]">' +
-            '<option value="member"' + (u.role === 'member' ? ' selected' : '') + '>Member</option>' +
-            '<option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>Admin</option>' +
-          '</select>' +
-          '<button type="button" data-delete-user="' + escapeHtml(u.id) + '" aria-label="Remove profile" class="btn-icon btn-icon-danger"><span class="material-symbols-outlined text-title-md">delete</span></button>'
-        : '<span class="px-sm py-xs rounded-full text-label-sm capitalize shrink-0 ' + roleBadge + '">' + escapeHtml(u.role) + '</span>';
+      var accessBadges = u.role === 'admin'
+        ? '<span class="px-sm py-0.5 rounded-full text-label-sm bg-light-success-container text-light-on-success-container">All Pages</span>'
+        : ((u.allowedPages || []).length
+            ? (u.allowedPages || []).map(function (k) {
+                var found = PAGE_LABELS.find(function (p) { return p.key === k; });
+                return '<span class="px-sm py-0.5 rounded-full text-[11px] bg-light-primary-container/70 text-light-on-primary-container">' + escapeHtml(found ? found.label : k) + '</span>';
+              }).join('')
+            : '<span class="px-sm py-0.5 rounded-full text-[11px] bg-light-warning-container text-light-on-warning-container">No Pages</span>');
+
+      var adminActions = isAdmin
+        ? '<button type="button" data-edit-user="' + escapeHtml(u.id) + '" class="btn btn-outline-primary btn-sm">Edit &amp; Access</button>' +
+          (!isSelf ? '<button type="button" data-delete-user="' + escapeHtml(u.id) + '" aria-label="Delete user" class="btn-icon btn-icon-danger"><span class="material-symbols-outlined text-title-md">delete</span></button>' : '')
+        : '';
 
       return (
-        '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md sm:p-lg flex items-center justify-between gap-sm sm:gap-md">' +
-          '<div class="flex items-center gap-sm sm:gap-md min-w-0 flex-1">' +
-            '<div class="w-10 h-10 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center text-label-lg font-semibold shrink-0">' + escapeHtml(u.initials) + '</div>' +
-            '<div class="min-w-0 flex-1">' +
-              '<div class="text-label-lg text-light-on-surface truncate">' + escapeHtml(u.name) + (isSelf ? ' (You)' : '') + '</div>' +
-              '<div class="text-body-sm text-light-on-surface-variant truncate">' + escapeHtml(u.email) + '</div>' +
+        '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md sm:p-lg flex flex-col gap-md shadow-sm">' +
+          '<div class="flex items-center justify-between gap-sm">' +
+            '<div class="flex items-center gap-sm sm:gap-md min-w-0 flex-1">' +
+              '<div class="w-10 h-10 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center text-label-lg font-semibold shrink-0">' + escapeHtml(u.initials) + '</div>' +
+              '<div class="min-w-0 flex-1">' +
+                '<div class="text-label-lg text-light-on-surface truncate">' + escapeHtml(u.name) + (isSelf ? ' (You)' : '') + '</div>' +
+                '<div class="text-body-sm text-light-on-surface-variant truncate">' + escapeHtml(u.email) + '</div>' +
+              '</div>' +
             '</div>' +
+            '<span class="px-sm py-xs rounded-full text-label-sm capitalize shrink-0 ' + roleBadge + '">' + escapeHtml(u.role) + '</span>' +
           '</div>' +
-          '<div class="flex items-center gap-xs shrink-0">' + adminControls + '</div>' +
+          '<div class="pt-sm border-t border-light-outline-variant flex flex-wrap items-center justify-between gap-sm">' +
+            '<div class="flex flex-wrap items-center gap-xs min-w-0">' + accessBadges + '</div>' +
+            '<div class="flex items-center gap-xs shrink-0">' + adminActions + '</div>' +
+          '</div>' +
         '</article>'
       );
     }).join('');
+  }
+
+  function openCreateUserModal() {
+    if (!Store.isAdmin()) return;
+    openModal('Create Team Member',
+      '<form id="admin-create-user-form" class="flex flex-col gap-md">' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Full Name</span><input name="name" type="text" required maxlength="80" placeholder="Enter full name" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Email Address</span><input name="email" type="email" required maxlength="254" placeholder="member@company.com" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Password (min 8 chars)</span><input name="password" type="password" required minlength="8" maxlength="128" placeholder="Temporary password" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Role</span><select id="cu-role" name="role" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"><option value="member">Member (restricted)</option><option value="admin">Admin (all access)</option></select></label>' +
+        '<div class="flex flex-col gap-xs"><span class="text-label-md">Allowed Pages</span><div id="cu-pages-wrap">' + renderPageCheckboxGrid(['reports'], false) + '</div></div>' +
+        '<button type="submit" id="cu-submit-btn" class="btn btn-primary btn-lg btn-block">Create User</button>' +
+      '</form>'
+    );
+
+    $('cu-role').onchange = function () {
+      var isAdm = $('cu-role').value === 'admin';
+      $('cu-pages-wrap').innerHTML = renderPageCheckboxGrid(isAdm ? Store.ALL_PAGES : ['reports'], isAdm);
+    };
+
+    $('admin-create-user-form').onsubmit = async function (e) {
+      e.preventDefault();
+      var fd = new FormData(e.target);
+      var role = fd.get('role');
+      var allowedPages = role === 'admin' ? Store.ALL_PAGES.slice() : fd.getAll('allowedPages');
+      var btn = $('cu-submit-btn');
+      btn.disabled = true;
+      btn.textContent = 'Creating...';
+      try {
+        var result = await Store.createUser({
+          name: fd.get('name'),
+          email: fd.get('email'),
+          password: fd.get('password'),
+          role: role,
+          allowedPages: allowedPages
+        });
+        closeModal();
+        showToast(result.viaEdgeFn ? 'User created & confirmed!' : 'User created! (May need email confirmation if enabled.)');
+        renderUsersView();
+      } catch (err) {
+        showError(err);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create User';
+      }
+    };
+  }
+
+  function openEditUserModal(userId) {
+    if (!Store.isAdmin()) return;
+    var u = Store.getUserById(userId);
+    if (!u) return;
+    var isSelf = u.id === Store.getSessionUser().id;
+
+    openModal('Edit User & Page Access',
+      '<form id="admin-edit-user-form" class="flex flex-col gap-md">' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Full Name</span><input name="name" type="text" required maxlength="80" value="' + escapeHtml(u.name) + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
+        '<div class="text-body-sm text-light-on-surface-variant">Email: <strong>' + escapeHtml(u.email) + '</strong></div>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Role</span><select id="eu-role" name="role" ' + (isSelf ? 'disabled' : '') + ' class="w-full px-md py-sm rounded-lg border border-light-outline-variant"><option value="member"' + (u.role === 'member' ? ' selected' : '') + '>Member (restricted)</option><option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>Admin (all access)</option></select></label>' +
+        '<div class="flex flex-col gap-xs"><span class="text-label-md">Allowed Pages (updates live!)</span><div id="eu-pages-wrap">' + renderPageCheckboxGrid(u.allowedPages || [], u.role === 'admin') + '</div></div>' +
+        '<button type="submit" id="eu-submit-btn" class="btn btn-primary btn-lg btn-block">Save Changes</button>' +
+      '</form>'
+    );
+
+    $('eu-role').onchange = function () {
+      var isAdm = $('eu-role').value === 'admin';
+      $('eu-pages-wrap').innerHTML = renderPageCheckboxGrid(isAdm ? Store.ALL_PAGES : (u.allowedPages || ['reports']), isAdm);
+    };
+
+    $('admin-edit-user-form').onsubmit = async function (e) {
+      e.preventDefault();
+      var fd = new FormData(e.target);
+      var role = isSelf ? 'admin' : fd.get('role');
+      var allowedPages = role === 'admin' ? Store.ALL_PAGES.slice() : fd.getAll('allowedPages');
+      var btn = $('eu-submit-btn');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+      try {
+        await Store.updateUser(u.id, {
+          name: fd.get('name'),
+          role: role,
+          allowedPages: allowedPages
+        });
+        closeModal();
+        showToast('Permissions saved & synced live!');
+        renderUsersView();
+      } catch (err) {
+        showError(err);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save Changes';
+      }
+    };
+  }
+
+  function openDeleteUserModal(userId) {
+    var u = Store.getUserById(userId);
+    if (!u) return;
+    openModal('Delete User?',
+      '<p class="text-body-sm text-light-on-surface-variant">Remove <strong>' + escapeHtml(u.name) + '</strong> (' + escapeHtml(u.email) + ') from Team Operations Portal?</p>' +
+      '<div class="flex items-center gap-sm pt-xs">' +
+        '<button type="button" id="cancel-del-user" class="btn btn-secondary btn-md flex-1">Cancel</button>' +
+        '<button type="button" id="confirm-del-user" class="btn btn-md flex-1 bg-light-error text-light-on-error hover:opacity-90">Delete</button>' +
+      '</div>'
+    );
+    $('cancel-del-user').onclick = closeModal;
+    $('confirm-del-user').onclick = async function () {
+      $('confirm-del-user').disabled = true;
+      try {
+        await Store.deleteUser(userId);
+        closeModal();
+        showToast('User removed.');
+        renderUsersView();
+      } catch (err) {
+        showError(err);
+        $('confirm-del-user').disabled = false;
+      }
+    };
   }
 
   async function handleLogout() {
@@ -1201,7 +1323,6 @@
 
   // --- Global Event Wiring ---
   function initEvents() {
-    // Intercept clean internal <a data-link href="/..."> links
     document.addEventListener('click', function (e) {
       var link = e.target.closest('a[data-link]');
       if (!link) return;
@@ -1209,16 +1330,13 @@
       var href = link.getAttribute('href') || '';
       if (!href.startsWith('/')) return;
       e.preventDefault();
-      var route = PATH_TO_ROUTE[href.replace(/\/+$/, '')] || 'not-found';
-      navigate(route);
+      navigate(PATH_TO_ROUTE[href.replace(/\/+$/, '')] || 'not-found');
     });
 
-    // Browser Back / Forward navigation
     window.addEventListener('popstate', function () {
       navigate(parseRouteFromLocation(), { replace: true });
     });
 
-    // Offline & slow-network listeners
     window.addEventListener('offline', function () {
       setNetworkBanner('offline', 'You are offline. Changes cannot be saved until reconnected.');
     });
@@ -1244,6 +1362,15 @@
       onSessionExpired: function () {
         showToast('Session expired. Please sign in again.', 'error');
         navigate('login', { replace: true });
+      },
+      onRealtimeStatus: function (status) {
+        var badge = $('live-sync-badge');
+        if (badge) badge.hidden = status !== 'SUBSCRIBED';
+      },
+      onRealtimeChange: function () {
+        // Re-evaluate access & re-render active screen live!
+        if (!Store.getSessionUser()) return;
+        navigate(appState.currentRoute, { replace: true, silent: true });
       }
     });
 
@@ -1251,6 +1378,7 @@
     $('modal-backdrop').addEventListener('click', function (e) {
       if (e.target === $('modal-backdrop')) closeModal();
     });
+    $('no-access-signout-btn').addEventListener('click', handleLogout);
 
     // Forms List
     $('new-form-btn').addEventListener('click', startNewForm);
@@ -1260,13 +1388,11 @@
       var action = btn.getAttribute('data-action');
       var id = btn.getAttribute('data-id');
       if (action === 'fill') openFillFormModal(id, null);
-      else if (action === 'edit') {
-        if (!Store.isAdmin()) return;
+      else if (action === 'edit' && Store.isAdmin()) {
         appState.editingForm = JSON.parse(JSON.stringify(Store.getFormById(id)));
         appState.editingForm.isNew = false;
         navigate('form-builder');
-      } else if (action === 'delete') {
-        if (!Store.isAdmin()) return;
+      } else if (action === 'delete' && Store.isAdmin()) {
         btn.disabled = true;
         try {
           await Store.deleteForm(id);
@@ -1288,17 +1414,8 @@
     });
     $('builder-add-question-btn').addEventListener('click', function () {
       if (!appState.editingForm) return;
-      if (appState.editingForm.questions.length >= 50) {
-        showToast('Maximum 50 questions per form.', 'error');
-        return;
-      }
-      appState.editingForm.questions.push({
-        id: Store.uid('q'),
-        label: '',
-        type: 'Short Text',
-        options: [],
-        required: false
-      });
+      if (appState.editingForm.questions.length >= 50) return showToast('Maximum 50 questions per form.', 'error');
+      appState.editingForm.questions.push({ id: Store.uid('q'), label: '', type: 'Short Text', options: [], required: false });
       renderBuilderQuestions();
     });
     $('builder-questions-list').addEventListener('input', function (e) {
@@ -1316,9 +1433,7 @@
       var idx = Number(e.target.getAttribute('data-q-index'));
       var q = appState.editingForm.questions[idx];
       q.type = e.target.value;
-      if (q.type === 'Dropdown' && (!q.options || q.options.length === 0)) {
-        q.options = ['Yes', 'No'];
-      }
+      if (q.type === 'Dropdown' && (!q.options || q.options.length === 0)) q.options = ['Yes', 'No'];
       renderBuilderQuestions();
     });
     $('builder-questions-list').addEventListener('click', function (e) {
@@ -1338,8 +1453,7 @@
       var mv = e.target.closest('button[data-q-move]');
       if (mv) {
         var mIdx = Number(mv.getAttribute('data-q-index'));
-        var dir = mv.getAttribute('data-q-move') === 'up' ? -1 : 1;
-        var target = mIdx + dir;
+        var target = mIdx + (mv.getAttribute('data-q-move') === 'up' ? -1 : 1);
         var arr = appState.editingForm.questions;
         if (target >= 0 && target < arr.length) {
           var tmp = arr[mIdx];
@@ -1365,8 +1479,7 @@
         return;
       }
       var delBtn = e.target.closest('button[data-delete-task]');
-      if (delBtn) {
-        if (!Store.isAdmin()) return;
+      if (delBtn && Store.isAdmin()) {
         delBtn.disabled = true;
         try {
           await Store.deleteTask(delBtn.getAttribute('data-delete-task'));
@@ -1392,10 +1505,7 @@
 
     // Report Format Setup
     $('format-add-field-btn').addEventListener('click', function () {
-      if (appState.formatDraft.requiredFields.length >= 20) {
-        showToast('Maximum 20 custom fields allowed.', 'error');
-        return;
-      }
+      if (appState.formatDraft.requiredFields.length >= 20) return showToast('Maximum 20 custom fields allowed.', 'error');
       appState.formatDraft.requiredFields.push({ id: Store.uid('rf'), name: '', type: 'Text' });
       renderFormatFields();
     });
@@ -1506,30 +1616,17 @@
       exportElementAsPng($('sc-preview-card'), slug + '-scorecard.png', $('sc-export-png-btn'), $('sc-export-png-label'), 'Save Report as PNG');
     });
 
-    // Users
-    $('users-list-container').addEventListener('change', async function (e) {
-      var userId = e.target.getAttribute('data-role-user');
-      if (!userId || !Store.isAdmin()) return;
-      try {
-        await Store.updateUserRole(userId, e.target.value);
-        showToast('Role updated.');
-      } catch (err) {
-        showError(err);
-        renderUsersView();
+    // Users CRUD
+    $('create-user-btn').addEventListener('click', openCreateUserModal);
+    $('users-list-container').addEventListener('click', function (e) {
+      var editBtn = e.target.closest('button[data-edit-user]');
+      if (editBtn && Store.isAdmin()) {
+        openEditUserModal(editBtn.getAttribute('data-edit-user'));
+        return;
       }
-    });
-    $('users-list-container').addEventListener('click', async function (e) {
-      var del = e.target.closest('button[data-delete-user]');
-      if (!del || !Store.isAdmin()) return;
-      del.disabled = true;
-      try {
-        await Store.deleteUser(del.getAttribute('data-delete-user'));
-        showToast('Team member profile removed.');
-        renderUsersView();
-      } catch (err) {
-        showError(err);
-      } finally {
-        del.disabled = false;
+      var delBtn = e.target.closest('button[data-delete-user]');
+      if (delBtn && Store.isAdmin()) {
+        openDeleteUserModal(delBtn.getAttribute('data-delete-user'));
       }
     });
     $('refresh-data-btn').addEventListener('click', async function () {
@@ -1537,8 +1634,8 @@
       btn.disabled = true;
       try {
         await Store.syncAll();
-        showToast('Data refreshed.');
-        renderUsersView();
+        showToast('Data synced.');
+        navigate(appState.currentRoute, { replace: true, silent: true });
       } catch (err) {
         showError(err);
       } finally {
@@ -1552,11 +1649,11 @@
     initLogin();
     initEvents();
 
-    var initialRoute = parseRouteFromLocation();
+    var requested = parseRouteFromLocation();
     try {
       var user = await Store.initSession();
       if (user) {
-        navigate(initialRoute === 'login' ? 'tasks' : initialRoute, { replace: true });
+        navigate(requested && requested !== 'login' ? requested : Store.getDefaultRoute(), { replace: true });
       } else {
         navigate('login', { replace: true });
       }

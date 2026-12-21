@@ -8,6 +8,7 @@
 /reports/format   /index.html   200
 /reports/create   /index.html   200
 /users            /index.html   200
+/no-access        /index.html   200
 
 # All unknown URLs render custom 404 page
 /*                /404.html     404

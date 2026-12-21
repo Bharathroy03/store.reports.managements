@@ -17,6 +17,7 @@ SPA_ROUTES = {
     "/reports/format",
     "/reports/create",
     "/users",
+    "/no-access",
 }
 
 

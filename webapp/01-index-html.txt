@@ -121,7 +121,13 @@
         </a>
         <div class="flex flex-col min-w-0">
           <div id="header-title" class="font-body text-title-md text-light-on-surface truncate leading-tight">Team Operations Portal</div>
-          <span id="header-subtitle" class="font-body text-label-sm text-light-on-surface-variant truncate leading-tight">Signed in</span>
+          <div class="flex items-center gap-xs min-w-0">
+            <span id="header-subtitle" class="font-body text-label-sm text-light-on-surface-variant truncate leading-tight">Signed in</span>
+            <span id="live-sync-badge" hidden class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container text-[10px] font-semibold shrink-0" title="Realtime sync active">
+              <span class="w-1.5 h-1.5 rounded-full bg-light-success animate-pulse" aria-hidden="true"></span>
+              <span>Live</span>
+            </span>
+          </div>
         </div>
       </div>
 
@@ -174,14 +180,14 @@
         <div id="tasks-list-container" class="flex flex-col gap-md"></div>
       </section>
 
-      <!-- VIEW 4: ANALYTICS & REPORTS (Admin Only) -->
+      <!-- VIEW 4: ANALYTICS & REPORTS -->
       <section id="view-reports" hidden class="app-view flex flex-col gap-lg">
-        <div class="grid grid-cols-2 gap-sm no-print">
-          <a href="/reports/format" data-link class="btn btn-secondary btn-md w-full">
+        <div id="reports-admin-actions" class="grid grid-cols-2 gap-sm no-print">
+          <a id="reports-format-link" href="/reports/format" data-link class="btn btn-secondary btn-md w-full">
             <span class="material-symbols-outlined text-title-md text-light-primary">tune</span>
             <span class="truncate">Format Setup</span>
           </a>
-          <a href="/reports/create" data-link class="btn btn-secondary btn-md w-full">
+          <a id="reports-create-link" href="/reports/create" data-link class="btn btn-secondary btn-md w-full">
             <span class="material-symbols-outlined text-title-md text-light-primary">note_add</span>
             <span class="truncate">Create Report</span>
           </a>
@@ -487,22 +493,40 @@
         </button>
       </section>
 
-      <!-- VIEW 7: USERS MANAGEMENT -->
+      <!-- VIEW 7: USERS MANAGEMENT (Admin CRUD + Realtime Page Permissions) -->
       <section id="view-users" hidden class="app-view flex flex-col gap-lg">
         <div class="flex flex-wrap items-center justify-between gap-sm">
           <div class="min-w-0 flex-1">
             <h2 id="users-heading" class="font-headline text-headline-md text-light-on-surface">Team Members</h2>
-            <p id="users-subheading" class="text-body-sm text-light-on-surface-variant">Manage portal access and workspace roles.</p>
+            <p id="users-subheading" class="text-body-sm text-light-on-surface-variant">Create users, assign roles, and control page access in real time.</p>
           </div>
-          <button id="refresh-data-btn" type="button" class="btn btn-secondary btn-sm">
-            <span class="material-symbols-outlined text-body-md">refresh</span>
-            <span>Refresh</span>
-          </button>
+          <div class="flex items-center gap-xs shrink-0">
+            <button id="refresh-data-btn" type="button" class="btn btn-secondary btn-sm">
+              <span class="material-symbols-outlined text-body-md">refresh</span>
+              <span>Refresh</span>
+            </button>
+            <button id="create-user-btn" type="button" hidden class="btn btn-primary btn-sm">
+              <span class="material-symbols-outlined text-body-md">person_add</span>
+              <span>Create User</span>
+            </button>
+          </div>
         </div>
-        <div id="users-list-container" class="flex flex-col gap-sm"></div>
+        <div id="users-list-container" class="flex flex-col gap-md"></div>
       </section>
 
-      <!-- VIEW 8: IN-APP CUSTOM 404 PAGE -->
+      <!-- VIEW 8: NO PAGE ACCESS -->
+      <section id="view-no-access" hidden class="app-view w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-2xl sm:p-3xl shadow-sm text-center flex flex-col items-center gap-lg">
+        <div class="w-14 h-14 rounded-lg bg-light-warning-container text-light-on-warning-container flex items-center justify-center" aria-hidden="true">
+          <span class="material-symbols-outlined" style="font-size: 32px;">lock</span>
+        </div>
+        <div class="flex flex-col gap-xs max-w-sm">
+          <h2 class="font-headline text-headline-md text-light-on-surface">Access Restricted</h2>
+          <p class="text-body-md text-light-on-surface-variant">Your admin has not enabled any pages for your account yet. This screen updates automatically once access is granted.</p>
+        </div>
+        <button id="no-access-signout-btn" type="button" class="btn btn-secondary btn-md">Sign Out</button>
+      </section>
+
+      <!-- VIEW 9: IN-APP CUSTOM 404 PAGE -->
       <section id="view-not-found" hidden class="app-view w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-2xl sm:p-3xl shadow-sm text-center flex flex-col items-center gap-lg">
         <div class="w-14 h-14 rounded-lg bg-light-primary-container text-light-primary flex items-center justify-center" aria-hidden="true">
           <span class="material-symbols-outlined" style="font-size: 32px;">explore_off</span>
@@ -520,21 +544,21 @@
 
     </main>
 
-    <!-- Consistent Bottom Navigation Bar (Clean Slug Internal Links) -->
+    <!-- Bottom Navigation Bar (Dynamic visibility per user allowed_pages) -->
     <nav id="bottom-nav" aria-label="Primary navigation" class="fixed bottom-0 left-0 right-0 z-30 bg-light-surface-container-lowest border-t border-light-outline-variant px-sm py-xs grid grid-cols-4 gap-xs">
-      <a href="/forms" data-link data-nav="forms" class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+      <a href="/forms" data-link data-nav="forms" data-page-key="forms" class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
         <span class="material-symbols-outlined text-title-md" aria-hidden="true">edit_document</span>
         <span class="text-label-sm">Forms</span>
       </a>
-      <a href="/tasks" data-link data-nav="tasks" class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+      <a href="/tasks" data-link data-nav="tasks" data-page-key="tasks" class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
         <span class="material-symbols-outlined text-title-md" aria-hidden="true">task_alt</span>
         <span class="text-label-sm">Tasks</span>
       </a>
-      <a href="/reports" data-link data-nav="reports" data-admin-only="true" class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+      <a href="/reports" data-link data-nav="reports" data-page-key="reports" class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
         <span class="material-symbols-outlined text-title-md" aria-hidden="true">bar_chart</span>
         <span class="text-label-sm">Reports</span>
       </a>
-      <a href="/users" data-link data-nav="users" class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+      <a href="/users" data-link data-nav="users" data-page-key="users" class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
         <span class="material-symbols-outlined text-title-md" aria-hidden="true">group</span>
         <span class="text-label-sm">Users</span>
       </a>

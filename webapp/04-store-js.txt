@@ -1,26 +1,43 @@
 /* =====================================================================
-   Team Operations Portal — Hardened Supabase Data Store (store.js)
+   Team Operations Portal — Hardened Realtime Supabase Store (store.js)
    =====================================================================
-   Includes:
-   - Request timeouts & slow-network callback hook
-   - Client-side sliding-window rate limiting
-   - Safe error message mapping (hides raw DB/SQL/stack errors)
-   - Input validation & safe URL checks
+   Features:
+   - Per-user allowed_pages RBAC (members default to ["reports"])
+   - Supabase Realtime subscriptions on all 6 tables
+   - Admin User CRUD (uses admin-users Edge Function if deployed,
+     falls back safely to non-persisting auth.signUp + RLS profile CRUD)
+   - Request timeouts, client rate limits, safe error masking
    - Zero console debug logs
    ===================================================================== */
 
 (function (global) {
   'use strict';
 
+  var ALL_PAGES = [
+    'forms',
+    'form-builder',
+    'tasks',
+    'reports',
+    'report-format',
+    'create-report',
+    'users'
+  ];
+
   var REQUEST_TIMEOUT_MS = 12000;
   var SLOW_THRESHOLD_MS = 2500;
   var onSlowCallback = null;
   var onSessionExpiredCallback = null;
+  var onRealtimeChangeCallback = null;
+  var onRealtimeStatusCallback = null;
+  var realtimeChannel = null;
+  var realtimeDebounce = null;
 
   function setHooks(hooks) {
     if (!hooks) return;
     if (typeof hooks.onSlow === 'function') onSlowCallback = hooks.onSlow;
     if (typeof hooks.onSessionExpired === 'function') onSessionExpiredCallback = hooks.onSessionExpired;
+    if (typeof hooks.onRealtimeChange === 'function') onRealtimeChangeCallback = hooks.onRealtimeChange;
+    if (typeof hooks.onRealtimeStatus === 'function') onRealtimeStatusCallback = hooks.onRealtimeStatus;
   }
 
   // --- Client-Side Sliding-Window Rate Limiter ---
@@ -28,8 +45,8 @@
   var RATE_LIMITS = {
     auth: { max: 5, windowMs: 60000, msg: 'Too many sign-in attempts. Please wait a minute and try again.' },
     reset: { max: 1, windowMs: 60000, msg: 'Please wait 60 seconds before requesting another reset email.' },
-    write: { max: 20, windowMs: 30000, msg: 'Too many actions too quickly. Please pause for a few seconds.' },
-    read: { max: 40, windowMs: 30000, msg: 'Too many refresh requests. Please wait a moment.' }
+    write: { max: 30, windowMs: 30000, msg: 'Too many actions too quickly. Please pause for a few seconds.' },
+    read: { max: 50, windowMs: 30000, msg: 'Too many refresh requests. Please wait a moment.' }
   };
 
   function checkRateLimit(bucket) {
@@ -37,16 +54,20 @@
     var now = Date.now();
     var list = (rateBuckets[bucket] || []).filter(function (ts) { return now - ts < rule.windowMs; });
     if (list.length >= rule.max) {
-      var err = new Error(rule.msg);
-      err.isSafe = true;
-      err.code = 'RATE_LIMITED';
-      throw err;
+      throw makeSafeError(rule.msg, 'RATE_LIMITED');
     }
     list.push(now);
     rateBuckets[bucket] = list;
   }
 
-  // --- Safe Error Sanitizer (never exposes raw SQL, tables, or stack traces) ---
+  function makeSafeError(message, code) {
+    var err = new Error(message);
+    err.isSafe = true;
+    err.code = code || 'VALIDATION_ERROR';
+    return err;
+  }
+
+  // --- Safe Error Sanitizer ---
   function safeErrorMessage(err) {
     if (!err) return 'Something went wrong. Please try again.';
     if (err.isSafe && typeof err.message === 'string' && err.message.length < 180) {
@@ -68,7 +89,7 @@
     if (raw.indexOf('email not confirmed') !== -1) {
       return 'Please confirm your email address before signing in.';
     }
-    if (raw.indexOf('user already registered') !== -1) {
+    if (raw.indexOf('user already registered') !== -1 || raw.indexOf('already exists') !== -1) {
       return 'An account with this email already exists.';
     }
     if (raw.indexOf('password should be at least') !== -1) {
@@ -80,15 +101,9 @@
     if (code === '42501' || raw.indexOf('permission denied') !== -1 || raw.indexOf('row-level security') !== -1) {
       return 'You do not have permission to perform this action.';
     }
-    if (code === '23505') {
-      return 'This record already exists.';
-    }
-    if (code === '23503') {
-      return 'The selected item is no longer available. Please refresh.';
-    }
-    if (code === '23514' || code === '22P02') {
-      return 'Please check your inputs and try again.';
-    }
+    if (code === '23505') return 'This record already exists.';
+    if (code === '23503') return 'The selected item is no longer available. Please refresh.';
+    if (code === '23514' || code === '22P02') return 'Please check your inputs and try again.';
     if (code === 'PGRST301' || code === '401' || raw.indexOf('jwt expired') !== -1) {
       return 'Your session has expired. Please sign in again.';
     }
@@ -96,13 +111,6 @@
       return 'Network error. Please check your internet connection and retry.';
     }
     return 'Unable to complete this request. Please try again.';
-  }
-
-  function makeSafeError(message, code) {
-    var err = new Error(message);
-    err.isSafe = true;
-    err.code = code || 'VALIDATION_ERROR';
-    return err;
   }
 
   // --- Timeout & Slow Network Wrapper ---
@@ -153,8 +161,44 @@
     return global.supabaseClient;
   }
 
+  function getEphemeralClient() {
+    var env = global.__APP_ENV__ || {};
+    var url = typeof env.SUPABASE_URL === 'string' ? env.SUPABASE_URL.trim() : '';
+    var key = typeof env.SUPABASE_PUBLISHABLE_KEY === 'string' ? env.SUPABASE_PUBLISHABLE_KEY.trim() : '';
+    if (!url || !key || !global.supabase || typeof global.supabase.createClient !== 'function') {
+      throw makeSafeError('Service configuration is missing.', 'CONFIG_ERROR');
+    }
+    return global.supabase.createClient(url, key, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        storageKey: 'sb-admin-temp-' + Date.now()
+      }
+    });
+  }
+
   function uid(prefix) {
     return (prefix || 'id') + '_' + Math.random().toString(36).slice(2, 9);
+  }
+
+  function computeInitials(name) {
+    var parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'TM';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
+  function sanitizeAllowedPages(pages, role) {
+    if (role === 'admin') return ALL_PAGES.slice();
+    if (!Array.isArray(pages)) return ['reports'];
+    var out = [];
+    pages.forEach(function (p) {
+      if (typeof p === 'string' && ALL_PAGES.indexOf(p) !== -1 && out.indexOf(p) === -1) {
+        out.push(p);
+      }
+    });
+    return out;
   }
 
   function isSafeLogoUrl(url) {
@@ -182,6 +226,18 @@
     submissions: [],
     reportFormat: defaultReportFormat()
   };
+
+  function mapProfileRow(row) {
+    var role = row.role === 'admin' ? 'admin' : 'member';
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      role: role,
+      initials: row.initials || computeInitials(row.name),
+      allowedPages: sanitizeAllowedPages(row.allowed_pages, role)
+    };
+  }
 
   function mapFormRow(row, questions) {
     return {
@@ -223,18 +279,103 @@
     };
   }
 
+  // --- Supabase Realtime Subscriptions ---
+  function stopRealtime() {
+    if (realtimeDebounce) {
+      clearTimeout(realtimeDebounce);
+      realtimeDebounce = null;
+    }
+    if (realtimeChannel && global.supabaseClient) {
+      try {
+        global.supabaseClient.removeChannel(realtimeChannel);
+      } catch (e) {}
+    }
+    realtimeChannel = null;
+    if (onRealtimeStatusCallback) onRealtimeStatusCallback('DISCONNECTED');
+  }
+
+  function startRealtime() {
+    stopRealtime();
+    var sb = getClient();
+    var tables = ['profiles', 'forms', 'form_questions', 'tasks', 'form_submissions', 'report_formats'];
+    var ch = sb.channel('portal-live-sync');
+
+    tables.forEach(function (tbl) {
+      ch = ch.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: tbl },
+        function () {
+          if (realtimeDebounce) clearTimeout(realtimeDebounce);
+          realtimeDebounce = setTimeout(function () {
+            if (!cache.currentUser) return;
+            Store.syncAll().then(function () {
+              if (onRealtimeChangeCallback) onRealtimeChangeCallback(tbl);
+            }).catch(function () {});
+          }, 300);
+        }
+      );
+    });
+
+    realtimeChannel = ch.subscribe(function (status) {
+      if (onRealtimeStatusCallback) onRealtimeStatusCallback(status);
+    });
+  }
+
+  // Helper: call admin-users Edge Function if deployed
+  async function invokeAdminUsersFn(payload) {
+    var sb = getClient();
+    var sessionRes = await sb.auth.getSession();
+    var token = sessionRes.data && sessionRes.data.session && sessionRes.data.session.access_token;
+    if (!token) throw makeSafeError('Please sign in again.', '401');
+
+    var res = await withTimeout(
+      sb.functions.invoke('admin-users', {
+        body: payload,
+        headers: { Authorization: 'Bearer ' + token }
+      })
+    );
+    if (res.error) throw res.error;
+    if (res.data && res.data.error) throw makeSafeError(res.data.error, 'FN_ERROR');
+    return res.data;
+  }
+
   var Store = {
+    ALL_PAGES: ALL_PAGES,
     uid: uid,
     setHooks: setHooks,
     safeErrorMessage: safeErrorMessage,
     checkRateLimit: checkRateLimit,
     isSafeLogoUrl: isSafeLogoUrl,
 
+    // --- Access Control Helpers ---
+    isAdmin: function () {
+      return !!(cache.currentUser && cache.currentUser.role === 'admin');
+    },
+
+    hasPageAccess: function (pageKey) {
+      if (!cache.currentUser) return false;
+      if (cache.currentUser.role === 'admin') return true;
+      var pages = cache.currentUser.allowedPages || [];
+      return pages.indexOf(pageKey) !== -1;
+    },
+
+    getDefaultRoute: function () {
+      if (!cache.currentUser) return 'login';
+      if (cache.currentUser.role === 'admin') return 'tasks';
+      var pages = cache.currentUser.allowedPages || [];
+      var order = ['reports', 'tasks', 'forms', 'create-report', 'report-format', 'form-builder', 'users'];
+      for (var i = 0; i < order.length; i++) {
+        if (pages.indexOf(order[i]) !== -1) return order[i];
+      }
+      return 'no-access';
+    },
+
     // --- Initialization & Sync ---
     initSession: async function () {
       var sb = getClient();
       sb.auth.onAuthStateChange(function (event) {
         if (event === 'SIGNED_OUT') {
+          stopRealtime();
           cache.currentUser = null;
           cache.users = [];
           cache.forms = [];
@@ -249,6 +390,7 @@
         return null;
       }
       await Store.syncAll(res.data.session.user);
+      startRealtime();
       return cache.currentUser;
     },
 
@@ -268,7 +410,7 @@
       var results;
       try {
         results = await withTimeout(Promise.all([
-          sb.from('profiles').select('id, name, email, role, initials').order('created_at', { ascending: true }),
+          sb.from('profiles').select('id, name, email, role, initials, allowed_pages').order('created_at', { ascending: true }),
           sb.from('forms').select('id, title, subtitle, created_at, updated_at').order('updated_at', { ascending: false }),
           sb.from('form_questions').select('id, form_id, position, label, type, options, required').order('position', { ascending: true }),
           sb.from('tasks').select('id, form_id, assignee_id, due_date, status, completed_at, created_at').order('created_at', { ascending: false }),
@@ -280,49 +422,44 @@
         throw err;
       }
 
-      var profilesRes = results[0];
-      var formsRes = results[1];
-      var questionsRes = results[2];
-      var tasksRes = results[3];
-      var subsRes = results[4];
-      var formatRes = results[5];
-
-      var firstErr = profilesRes.error || formsRes.error || questionsRes.error || tasksRes.error || subsRes.error;
+      var firstErr = results[0].error || results[1].error || results[2].error || results[3].error || results[4].error;
       if (firstErr) {
         handlePotentialAuthError(firstErr);
         throw firstErr;
       }
 
-      cache.users = profilesRes.data || [];
+      cache.users = (results[0].data || []).map(mapProfileRow);
       cache.currentUser = cache.users.find(function (u) { return u.id === authUser.id; }) || {
         id: authUser.id,
         name: (authUser.user_metadata && authUser.user_metadata.name) || String(authUser.email || '').split('@')[0],
         email: authUser.email,
         role: 'member',
-        initials: String(authUser.email || 'TM').slice(0, 2).toUpperCase()
+        initials: computeInitials(authUser.email),
+        allowedPages: ['reports']
       };
 
       var qByForm = {};
-      (questionsRes.data || []).forEach(function (q) {
+      (results[2].data || []).forEach(function (q) {
         if (!qByForm[q.form_id]) qByForm[q.form_id] = [];
         qByForm[q.form_id].push(q);
       });
 
-      cache.forms = (formsRes.data || []).map(function (f) {
+      cache.forms = (results[1].data || []).map(function (f) {
         return mapFormRow(f, qByForm[f.id] || []);
       });
-      cache.tasks = (tasksRes.data || []).map(mapTaskRow);
-      cache.submissions = (subsRes.data || []).map(mapSubmissionRow);
+      cache.tasks = (results[3].data || []).map(mapTaskRow);
+      cache.submissions = (results[4].data || []).map(mapSubmissionRow);
 
-      if (formatRes.data) {
-        var logoCandidate = formatRes.data.logo_url || '';
+      var fmt = results[5].data;
+      if (fmt) {
+        var logoCandidate = fmt.logo_url || '';
         cache.reportFormat = {
-          headerTitle: formatRes.data.header_title || 'Operations Report',
+          headerTitle: fmt.header_title || 'Operations Report',
           logoDataUrl: isSafeLogoUrl(logoCandidate) ? logoCandidate : '',
-          logoName: formatRes.data.logo_name || '',
-          requiredFields: Array.isArray(formatRes.data.required_fields) ? formatRes.data.required_fields : [],
-          includeKpi: formatRes.data.include_kpi !== false,
-          includeSignature: !!formatRes.data.include_signature
+          logoName: fmt.logo_name || '',
+          requiredFields: Array.isArray(fmt.required_fields) ? fmt.required_fields : [],
+          includeKpi: fmt.include_kpi !== false,
+          includeSignature: !!fmt.include_signature
         };
       } else {
         cache.reportFormat = defaultReportFormat();
@@ -334,10 +471,6 @@
       return cache.currentUser;
     },
 
-    isAdmin: function () {
-      return !!(cache.currentUser && cache.currentUser.role === 'admin');
-    },
-
     login: async function (email, password) {
       checkRateLimit('auth');
       var sb = getClient();
@@ -347,6 +480,7 @@
       }));
       if (res.error) throw res.error;
       await Store.syncAll(res.data.user);
+      startRealtime();
       return cache.currentUser;
     },
 
@@ -364,13 +498,12 @@
       var res = await withTimeout(sb.auth.signUp({
         email: String(email || '').trim().toLowerCase(),
         password: cleanPass,
-        options: {
-          data: { name: cleanName }
-        }
+        options: { data: { name: cleanName } }
       }));
       if (res.error) throw res.error;
       if (res.data && res.data.session && res.data.user) {
         await Store.syncAll(res.data.user);
+        startRealtime();
         return { needsEmailConfirmation: false, user: cache.currentUser };
       }
       return { needsEmailConfirmation: true, user: null };
@@ -384,6 +517,7 @@
     },
 
     logout: async function () {
+      stopRealtime();
       var sb = getClient();
       await withTimeout(sb.auth.signOut(), 6000);
       cache.currentUser = null;
@@ -393,7 +527,7 @@
       cache.submissions = [];
     },
 
-    // --- Users ---
+    // --- Users CRUD (Admin) ---
     getUsers: function () {
       return cache.users.slice();
     },
@@ -402,31 +536,166 @@
       return cache.users.find(function (u) { return u.id === id; }) || null;
     },
 
-    updateUserRole: async function (userId, nextRole) {
-      if (!Store.isAdmin()) throw makeSafeError('Only admins can change user roles.', '42501');
+    createUser: async function (data) {
+      if (!Store.isAdmin()) throw makeSafeError('Only admins can create users.', '42501');
       checkRateLimit('write');
+
+      var name = String(data.name || '').trim();
+      var email = String(data.email || '').trim().toLowerCase();
+      var password = String(data.password || '');
+      var role = data.role === 'admin' ? 'admin' : 'member';
+      var allowedPages = sanitizeAllowedPages(data.allowedPages, role);
+
+      if (name.length < 2 || name.length > 80) {
+        throw makeSafeError('Full name must be between 2 and 80 characters.');
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        throw makeSafeError('Please enter a valid email address.');
+      }
+      if (password.length < 8 || password.length > 128) {
+        throw makeSafeError('Password must be at least 8 characters long.');
+      }
+
+      // 1. Prefer secure Edge Function if deployed (confirms email automatically)
+      try {
+        var fnRes = await invokeAdminUsersFn({
+          action: 'create',
+          name: name,
+          email: email,
+          password: password,
+          role: role,
+          allowed_pages: allowedPages
+        });
+        if (fnRes && fnRes.user) {
+          var mappedFn = mapProfileRow(fnRes.user);
+          cache.users.push(mappedFn);
+          return { user: mappedFn, viaEdgeFn: true };
+        }
+      } catch (fnErr) {
+        // Only fall back when Edge Function isn't deployed yet
+        if (fnErr && fnErr.code === 'FN_ERROR') throw fnErr;
+      }
+
+      // 2. Fallback: non-persisting auth.signUp (keeps admin signed in!) + RLS profile update
+      var tempSb = getEphemeralClient();
+      var signUpRes = await withTimeout(tempSb.auth.signUp({
+        email: email,
+        password: password,
+        options: { data: { name: name } }
+      }));
+      if (signUpRes.error) throw signUpRes.error;
+      if (!signUpRes.data || !signUpRes.data.user) {
+        throw makeSafeError('Could not create user account.');
+      }
+
+      var newId = signUpRes.data.user.id;
       var sb = getClient();
-      var role = nextRole === 'admin' ? 'admin' : 'member';
+      var upd = await withTimeout(
+        sb.from('profiles')
+          .upsert({
+            id: newId,
+            name: name,
+            email: email,
+            role: role,
+            initials: computeInitials(name),
+            allowed_pages: allowedPages
+          })
+          .select('id, name, email, role, initials, allowed_pages')
+          .single()
+      );
+      if (upd.error) throw upd.error;
+      var mapped = mapProfileRow(upd.data);
+      var idx = cache.users.findIndex(function (u) { return u.id === mapped.id; });
+      if (idx >= 0) cache.users[idx] = mapped;
+      else cache.users.push(mapped);
+      return { user: mapped, viaEdgeFn: false };
+    },
+
+    updateUser: async function (userId, updates) {
+      if (!Store.isAdmin()) throw makeSafeError('Only admins can update users.', '42501');
+      checkRateLimit('write');
+
+      var role = updates.role === 'admin' ? 'admin' : 'member';
+      var name = String(updates.name || '').trim();
+      var allowedPages = sanitizeAllowedPages(updates.allowedPages, role);
+
+      if (name.length < 2 || name.length > 80) {
+        throw makeSafeError('Full name must be between 2 and 80 characters.');
+      }
+      if (cache.currentUser && userId === cache.currentUser.id && role !== 'admin') {
+        throw makeSafeError('You cannot remove admin role from your own account.');
+      }
+
+      // If admin entered a new password, must go through Edge Function
+      if (updates.password && updates.password.length > 0) {
+        var fnRes = await invokeAdminUsersFn({
+          action: 'update',
+          id: userId,
+          name: name,
+          password: updates.password,
+          role: role,
+          allowed_pages: allowedPages
+        });
+        if (fnRes && fnRes.user) {
+          var mappedPw = mapProfileRow(fnRes.user);
+          var pIdx = cache.users.findIndex(function (u) { return u.id === userId; });
+          if (pIdx >= 0) cache.users[pIdx] = mappedPw;
+          if (cache.currentUser && cache.currentUser.id === userId) cache.currentUser = mappedPw;
+          return mappedPw;
+        }
+      }
+
+      // Standard profile/role/page permissions update directly via RLS + Realtime
+      var sb = getClient();
       var res = await withTimeout(
         sb.from('profiles')
-          .update({ role: role })
+          .update({
+            name: name,
+            initials: computeInitials(name),
+            role: role,
+            allowed_pages: allowedPages
+          })
           .eq('id', userId)
-          .select('id, name, email, role, initials')
+          .select('id, name, email, role, initials, allowed_pages')
           .single()
       );
       if (res.error) {
         handlePotentialAuthError(res.error);
         throw res.error;
       }
+      var mapped = mapProfileRow(res.data);
       var idx = cache.users.findIndex(function (u) { return u.id === userId; });
-      if (idx >= 0) cache.users[idx] = res.data;
-      if (cache.currentUser && cache.currentUser.id === userId) cache.currentUser = res.data;
-      return res.data;
+      if (idx >= 0) cache.users[idx] = mapped;
+      if (cache.currentUser && cache.currentUser.id === userId) cache.currentUser = mapped;
+      return mapped;
+    },
+
+    updateUserRole: async function (userId, nextRole) {
+      var target = Store.getUserById(userId);
+      if (!target) throw makeSafeError('User not found.');
+      return Store.updateUser(userId, {
+        name: target.name,
+        role: nextRole,
+        allowedPages: nextRole === 'admin' ? ALL_PAGES.slice() : target.allowedPages
+      });
     },
 
     deleteUser: async function (userId) {
-      if (!Store.isAdmin()) throw makeSafeError('Only admins can remove profiles.', '42501');
+      if (!Store.isAdmin()) throw makeSafeError('Only admins can delete users.', '42501');
+      if (cache.currentUser && userId === cache.currentUser.id) {
+        throw makeSafeError('You cannot delete your own account.');
+      }
       checkRateLimit('write');
+
+      // Prefer Edge Function so auth.users record is deleted too
+      try {
+        await invokeAdminUsersFn({ action: 'delete', id: userId });
+        cache.users = cache.users.filter(function (u) { return u.id !== userId; });
+        return;
+      } catch (fnErr) {
+        if (fnErr && fnErr.code === 'FN_ERROR') throw fnErr;
+      }
+
       var sb = getClient();
       var res = await withTimeout(sb.from('profiles').delete().eq('id', userId));
       if (res.error) {
@@ -451,16 +720,10 @@
 
       var title = String(form.title || '').trim();
       var subtitle = String(form.subtitle || '').trim();
-      if (!title || title.length > 120) {
-        throw makeSafeError('Form title must be between 1 and 120 characters.');
-      }
-      if (subtitle.length > 500) {
-        throw makeSafeError('Form description must be 500 characters or less.');
-      }
+      if (!title || title.length > 120) throw makeSafeError('Form title must be between 1 and 120 characters.');
+      if (subtitle.length > 500) throw makeSafeError('Form description must be 500 characters or less.');
       var questions = Array.isArray(form.questions) ? form.questions : [];
-      if (questions.length > 50) {
-        throw makeSafeError('A form can have at most 50 questions.');
-      }
+      if (questions.length > 50) throw makeSafeError('A form can have at most 50 questions.');
 
       var sb = getClient();
       var user = cache.currentUser;
@@ -470,11 +733,7 @@
       if (formId) {
         var upd = await withTimeout(
           sb.from('forms')
-            .update({
-              title: title,
-              subtitle: subtitle,
-              updated_at: new Date().toISOString()
-            })
+            .update({ title: title, subtitle: subtitle, updated_at: new Date().toISOString() })
             .eq('id', formId)
             .select('id, title, subtitle, created_at, updated_at')
             .single()
@@ -487,11 +746,7 @@
       } else {
         var ins = await withTimeout(
           sb.from('forms')
-            .insert({
-              title: title,
-              subtitle: subtitle,
-              created_by: user ? user.id : null
-            })
+            .insert({ title: title, subtitle: subtitle, created_by: user ? user.id : null })
             .select('id, title, subtitle, created_at, updated_at')
             .single()
         );
@@ -621,10 +876,7 @@
       if (data.taskId) {
         var updTask = await withTimeout(
           sb.from('tasks')
-            .update({
-              status: 'Completed',
-              completed_at: mappedSub.submittedAt
-            })
+            .update({ status: 'Completed', completed_at: mappedSub.submittedAt })
             .eq('id', data.taskId)
         );
         if (updTask.error) {
@@ -637,7 +889,6 @@
           localTask.completedAt = mappedSub.submittedAt;
         }
       }
-
       return mappedSub;
     },
 
