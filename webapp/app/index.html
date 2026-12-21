@@ -6,11 +6,15 @@
   <meta http-equiv="X-Content-Type-Options" content="nosniff">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="description" content="Manage operational checklists, assigned team tasks, analytics reports, and scorecards in one clean portal.">
-  <meta name="theme-color" content="#2563EB">
+  <meta name="theme-color" content="#1E3A8A">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Team Ops">
   <title>Sign In — Team Operations Portal</title>
   <link id="canonical-link" rel="canonical" href="https://YOUR_DOMAIN.com/login">
+  <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" href="/logo.png">
-  <link rel="apple-touch-icon" href="/logo.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192x192.png">
 
   <link rel="preconnect" href="https://bjafprjpghtweztzlvjn.supabase.co" crossorigin>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -76,6 +80,17 @@
         <button id="login-submit-btn" type="submit" class="btn btn-primary btn-lg btn-block">
           <span id="login-submit-label">Sign In</span>
         </button>
+
+        <div id="install-app-login-wrap" hidden class="relative flex justify-center">
+          <button type="button" data-install-app-btn class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1E3A8A] text-white text-[12px] font-semibold hover:bg-[#1E40AF] transition-all cursor-pointer">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>
+            <span>Install App</span>
+          </button>
+          <div data-ios-install-tip hidden role="tooltip" class="absolute top-full mt-2 z-50 w-60 rounded-xl bg-[#0F172A] text-white p-3 text-[12px] leading-snug shadow-lg border border-slate-700 text-left">
+            <div class="font-semibold text-white">Install on iOS</div>
+            <p class="mt-1 text-slate-200">Tap <strong>Share</strong> &rarr; <strong>Add to Home Screen</strong></p>
+          </div>
+        </div>
       </form>
 
       <footer class="pt-md border-t border-light-outline-variant/50 text-center">
@@ -128,7 +143,19 @@
         </div>
       </div>
 
-      <div id="header-actions" class="flex items-center gap-xs shrink-0"></div>
+      <div class="flex items-center gap-xs shrink-0">
+        <div id="install-app-header-wrap" hidden class="relative inline-flex items-center">
+          <button type="button" data-install-app-btn class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1E3A8A] text-white text-[12px] font-semibold hover:bg-[#1E40AF] transition-all cursor-pointer shrink-0">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">download</span>
+            <span>Install App</span>
+          </button>
+          <div data-ios-install-tip hidden role="tooltip" class="absolute right-0 top-full mt-2 z-50 w-60 rounded-xl bg-[#0F172A] text-white p-3 text-[12px] leading-snug shadow-lg border border-slate-700 text-left">
+            <div class="font-semibold text-white">Install on iOS</div>
+            <p class="mt-1 text-slate-200">Tap <strong>Share</strong> &rarr; <strong>Add to Home Screen</strong></p>
+          </div>
+        </div>
+        <div id="header-actions" class="flex items-center gap-xs shrink-0"></div>
+      </div>
     </header>
 
     <!-- Main View Outlet -->

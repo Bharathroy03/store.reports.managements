@@ -1,4 +1,5 @@
 """Production-ready Python Flask backend for Team Operations Portal."""
+import json
 import os
 import re
 from pathlib import Path
@@ -9,7 +10,7 @@ from flask import Flask, Response, jsonify, make_response, request, send_from_di
 
 BASE_DIR = Path(__file__).resolve().parent
 APP_DIR = BASE_DIR / "app"
-ROOT_ENV_LOCAL = BASE_DIR.parent / "nextjs-portal" / ".env.local"
+ROOT_ENV_LOCAL = BASE_DIR.parent / ".env.local"
 
 SPA_ROUTES = {
     "/",
@@ -97,6 +98,41 @@ def add_security_headers(response: Response) -> Response:
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     return response
+
+
+def _get_public_supabase_config() -> Tuple[str, str]:
+    file_env = _load_env_file(ROOT_ENV_LOCAL)
+    url = (
+        os.environ.get("SUPABASE_URL")
+        or os.environ.get("NEXT_PUBLIC_SUPABASE_URL")
+        or file_env.get("SUPABASE_URL")
+        or file_env.get("NEXT_PUBLIC_SUPABASE_URL")
+        or ""
+    ).strip().rstrip("/")
+    pub_key = (
+        os.environ.get("SUPABASE_PUBLISHABLE_KEY")
+        or os.environ.get("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+        or file_env.get("SUPABASE_PUBLISHABLE_KEY")
+        or file_env.get("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+        or ""
+    ).strip()
+    return url, pub_key
+
+
+@app.get("/env.js")
+def serve_env_js() -> Response:
+    local_env_js = APP_DIR / "env.js"
+    if local_env_js.is_file():
+        resp = make_response(send_from_directory(APP_DIR, "env.js"))
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    url, pub_key = _get_public_supabase_config()
+    payload = json.dumps({"SUPABASE_URL": url, "SUPABASE_PUBLISHABLE_KEY": pub_key})
+    resp = make_response(f"window.__APP_ENV__ = {payload};\n", 200)
+    resp.headers["Content-Type"] = "application/javascript; charset=utf-8"
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.get("/api/health")

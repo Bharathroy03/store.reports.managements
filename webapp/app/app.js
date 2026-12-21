@@ -1824,10 +1824,65 @@
     });
   }
 
+  function initPwaInstall() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(function () {});
+    }
+
+    var isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean(window.navigator.standalone);
+    if (isStandalone) return;
+
+    var ua = window.navigator.userAgent || '';
+    var isIos = /iPad|iPhone|iPod/i.test(ua) && !window.MSStream;
+    var deferredPrompt = null;
+
+    var wraps = [$('install-app-login-wrap'), $('install-app-header-wrap')].filter(Boolean);
+
+    function setWrapsVisible(visible) {
+      wraps.forEach(function (w) { w.hidden = !visible; });
+    }
+
+    if (isIos) {
+      setWrapsVisible(true);
+    }
+
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredPrompt = e;
+      setWrapsVisible(true);
+    });
+
+    window.addEventListener('appinstalled', function () {
+      deferredPrompt = null;
+      setWrapsVisible(false);
+    });
+
+    document.querySelectorAll('[data-install-app-btn]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        if (deferredPrompt) {
+          await deferredPrompt.prompt();
+          var choice = await deferredPrompt.userChoice;
+          if (choice && choice.outcome === 'accepted') {
+            setWrapsVisible(false);
+          }
+          deferredPrompt = null;
+          return;
+        }
+        if (isIos) {
+          var tip = btn.parentElement && btn.parentElement.querySelector('[data-ios-install-tip]');
+          if (tip) tip.hidden = !tip.hidden;
+        }
+      });
+    });
+  }
+
   // --- Bootstrap ---
   async function bootstrap() {
     initLogin();
     initEvents();
+    initPwaInstall();
 
     var requested = parseRouteFromLocation();
     try {

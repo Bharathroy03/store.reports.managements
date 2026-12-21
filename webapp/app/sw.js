@@ -1,4 +1,4 @@
-const CACHE_NAME = "team-ops-pwa-v1";
+const CACHE_NAME = "team-ops-flask-pwa-v1";
 const SHELL_ASSETS = ["/", "/manifest.json", "/icons/icon-192x192.png", "/icons/icon-512x512.png"];
 
 self.addEventListener("install", (event) => {
@@ -35,7 +35,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Never intercept or cache Flask /api/* routes so live data never gets stale
-  if (url.pathname.startsWith("/api/")) return;
+  if (url.pathname.startsWith("/api/") || url.pathname === "/env.js") return;
 
   event.respondWith(
     fetch(request)
