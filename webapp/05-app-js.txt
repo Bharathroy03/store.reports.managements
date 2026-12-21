@@ -1095,7 +1095,9 @@
     configureHeader({
       title: 'Create Report',
       subtitle: 'Local Scorecard & PNG Export',
-      backTo: 'reports'
+      backTo: 'reports',
+      actionsHtml: '<button id="logout-header-btn" type="button" class="btn btn-secondary btn-sm"><span class="material-symbols-outlined text-body-md">logout</span><span>Sign Out</span></button>',
+      onBindActions: function () { $('logout-header-btn').onclick = handleLogout; }
     });
 
     $('sc-timestamp-label').textContent = formatDateTimeNow();
