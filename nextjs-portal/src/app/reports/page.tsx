@@ -49,7 +49,13 @@ const REPORT_THEMES = [
 type ThemeId = (typeof REPORT_THEMES)[number]["id"];
 
 const SYSTEM_FONT =
-  'Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+  'var(--font-jakarta), "Plus Jakarta Sans", Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+function formatProperLabel(str: string): string {
+  return String(str || "")
+    .trim()
+    .replace(/\b([a-z])([a-z]*)/g, (_, first: string, rest: string) => first.toUpperCase() + rest);
+}
 
 function formatIndiaTimestamp(date = new Date()): string {
   const formatted = new Intl.DateTimeFormat("en-IN", {
@@ -598,7 +604,7 @@ export default function ReportsPage() {
 
   const cellBase: React.CSSProperties = {
     padding: "12px 16px",
-    fontSize: "13px",
+    fontSize: "13.5px",
     lineHeight: "1.4",
     color: "#0F172A",
     fontFamily: SYSTEM_FONT,
@@ -607,12 +613,12 @@ export default function ReportsPage() {
   };
 
   const thBase: React.CSSProperties = {
-    padding: "12px 16px",
-    fontSize: "12px",
+    padding: "11px 16px",
+    fontSize: "13px",
     lineHeight: "1.3",
     fontWeight: 700,
-    letterSpacing: "0.04em",
-    textTransform: "uppercase",
+    letterSpacing: "0.01em",
+    textAlign: "center",
     color: "#FFFFFF",
     fontFamily: SYSTEM_FONT,
   };
@@ -647,20 +653,19 @@ export default function ReportsPage() {
         <div style={{ minWidth: 0 }}>
           <div
             style={{
-              fontSize: "11px",
+              fontSize: "12px",
               fontWeight: 600,
-              letterSpacing: "0.08em",
-              textTransform: "uppercase",
+              letterSpacing: "0.02em",
               color: "#CBD5E1",
               marginBottom: "4px",
             }}
           >
-            STORE
+            Store
           </div>
           <div
             style={{
               fontSize: "18px",
-              fontWeight: 700,
+              fontWeight: 800,
               color: "#FFFFFF",
               lineHeight: 1.25,
               wordBreak: "break-word",
@@ -673,21 +678,20 @@ export default function ReportsPage() {
         <div style={{ textAlign: "right", flexShrink: 0 }}>
           <div
             style={{
-              fontSize: "11px",
+              fontSize: "12px",
               fontWeight: 600,
-              letterSpacing: "0.08em",
-              textTransform: "uppercase",
+              letterSpacing: "0.02em",
               color: "#CBD5E1",
               marginBottom: "4px",
             }}
           >
-            SCORE @
+            Score @
           </div>
           <div
             style={{
               fontSize: "14px",
-              fontWeight: 500,
-              color: "#CBD5E1",
+              fontWeight: 600,
+              color: "#E2E8F0",
               whiteSpace: "nowrap",
             }}
           >
@@ -707,6 +711,9 @@ export default function ReportsPage() {
             backgroundColor: "#FFFFFF",
           }}
         >
+          <div style={{ ...thBase, background: activeTheme.gradient }}>
+            Sales &amp; Achievement
+          </div>
           {/* Row 1: LYSDT (clean 2-column row) */}
           <div
             style={{
@@ -718,7 +725,7 @@ export default function ReportsPage() {
               borderBottom: "1px solid #E2E8F0",
             }}
           >
-            <span style={{ fontSize: "13px", fontWeight: 500, color: "#475569" }}>
+            <span style={{ fontSize: "13.5px", fontWeight: 600, color: "#334155" }}>
               LYSDT
             </span>
             <span style={{ fontSize: "14px", fontWeight: 700, color: "#0F172A" }}>
@@ -726,7 +733,7 @@ export default function ReportsPage() {
             </span>
           </div>
 
-          {/* Middle 2 Rows: TGT Quantity & Ach Quantity + Spanning Achievement Callout Box */}
+          {/* Middle 2 Rows: TGT Quantity & ACH Quantity + Spanning Achievement Callout Box */}
           <div
             style={{
               display: "flex",
@@ -745,7 +752,7 @@ export default function ReportsPage() {
                   borderBottom: "1px solid #E2E8F0",
                 }}
               >
-                <span style={{ fontSize: "13px", fontWeight: 500, color: "#475569" }}>
+                <span style={{ fontSize: "13.5px", fontWeight: 600, color: "#334155" }}>
                   TGT Quantity
                 </span>
                 <span style={{ fontSize: "14px", fontWeight: 700, color: "#0F172A" }}>
@@ -761,8 +768,8 @@ export default function ReportsPage() {
                   backgroundColor: "#FFFFFF",
                 }}
               >
-                <span style={{ fontSize: "13px", fontWeight: 500, color: "#475569" }}>
-                  Ach Quantity
+                <span style={{ fontSize: "13.5px", fontWeight: 600, color: "#334155" }}>
+                  ACH Quantity
                 </span>
                 <span style={{ fontSize: "14px", fontWeight: 700, color: "#0F172A" }}>
                   {achQty.toLocaleString("en-IN")}
@@ -795,18 +802,16 @@ export default function ReportsPage() {
               >
                 <div
                   style={{
-                    fontSize: "11px",
+                    fontSize: "12px",
                     fontWeight: 600,
-                    letterSpacing: "0.06em",
-                    textTransform: "uppercase",
                     color: "#475569",
                   }}
                 >
-                  % OF ACH
+                  % of ACH
                 </div>
                 <div
                   style={{
-                    fontSize: "22px",
+                    fontSize: "24px",
                     fontWeight: 800,
                     color: activeTheme.accent,
                     lineHeight: 1.2,
@@ -826,10 +831,10 @@ export default function ReportsPage() {
               alignItems: "center",
               justifyContent: "space-between",
               padding: "12px 16px",
-              backgroundColor: "#F8FAFC",
+              backgroundColor: "#F1F5F9",
             }}
           >
-            <span style={{ fontSize: "13px", fontWeight: 600, color: "#0F172A" }}>
+            <span style={{ fontSize: "14px", fontWeight: 700, color: "#0F172A" }}>
               Total Value
             </span>
             <span style={{ fontSize: "15px", fontWeight: 700, color: "#0F172A" }}>
@@ -850,15 +855,15 @@ export default function ReportsPage() {
           <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
             <thead>
               <tr style={{ background: activeTheme.gradient }}>
-                <th style={{ ...thBase, width: "50%", textAlign: "left" }}>Parameters</th>
-                <th style={{ ...thBase, width: "25%", textAlign: "right" }}>Value</th>
-                <th style={{ ...thBase, width: "25%", textAlign: "right" }}>% Attach</th>
+                <th style={{ ...thBase, width: "50%" }}>Parameters</th>
+                <th style={{ ...thBase, width: "25%" }}>Value</th>
+                <th style={{ ...thBase, width: "25%" }}>% Attach</th>
               </tr>
             </thead>
             <tbody>
               <tr style={{ backgroundColor: "#FFFFFF" }}>
-                <td style={{ ...cellBase, fontWeight: 500, color: "#334155" }}>VAS value</td>
-                <td style={{ ...cellBase, textAlign: "right", fontWeight: 600 }}>
+                <td style={{ ...cellBase, fontWeight: 600, color: "#334155" }}>VAS Value</td>
+                <td style={{ ...cellBase, textAlign: "right", fontSize: "14px", fontWeight: 700 }}>
                   {vasValue.toLocaleString("en-IN")}
                 </td>
                 <td style={{ ...cellBase, textAlign: "right", fontWeight: 600, color: "#475569" }}>
@@ -866,8 +871,8 @@ export default function ReportsPage() {
                 </td>
               </tr>
               <tr style={{ backgroundColor: "#F8FAFC" }}>
-                <td style={{ ...cellBase, fontWeight: 500, color: "#334155" }}>CD Value</td>
-                <td style={{ ...cellBase, textAlign: "right", fontWeight: 600 }}>
+                <td style={{ ...cellBase, fontWeight: 600, color: "#334155" }}>CD Value</td>
+                <td style={{ ...cellBase, textAlign: "right", fontSize: "14px", fontWeight: 700 }}>
                   {cdValue.toLocaleString("en-IN")}
                 </td>
                 <td style={{ ...cellBase, textAlign: "right", fontWeight: 600, color: "#475569" }}>
@@ -875,8 +880,8 @@ export default function ReportsPage() {
                 </td>
               </tr>
               <tr style={{ backgroundColor: "#FFFFFF" }}>
-                <td style={{ ...cellBase, fontWeight: 500, color: "#334155" }}>Acc Value</td>
-                <td style={{ ...cellBase, textAlign: "right", fontWeight: 600 }}>
+                <td style={{ ...cellBase, fontWeight: 600, color: "#334155" }}>Acc Value</td>
+                <td style={{ ...cellBase, textAlign: "right", fontSize: "14px", fontWeight: 700 }}>
                   {accValue.toLocaleString("en-IN")}
                 </td>
                 <td style={{ ...cellBase, textAlign: "right", fontWeight: 600, color: "#475569" }}>
@@ -884,13 +889,13 @@ export default function ReportsPage() {
                 </td>
               </tr>
               <tr style={{ backgroundColor: "#F1F5F9" }}>
-                <td style={{ ...cellBase, fontWeight: 700, color: "#0F172A" }}>
-                  Total attach
+                <td style={{ ...cellBase, fontSize: "14px", fontWeight: 700, color: "#0F172A" }}>
+                  Total Attach
                 </td>
-                <td style={{ ...cellBase, textAlign: "right", fontWeight: 700, color: "#0F172A" }}>
+                <td style={{ ...cellBase, textAlign: "right", fontSize: "14px", fontWeight: 700, color: "#0F172A" }}>
                   {totalAttach.toLocaleString("en-IN")}
                 </td>
-                <td style={{ ...cellBase, textAlign: "right", fontWeight: 700, color: "#0F172A" }}>
+                <td style={{ ...cellBase, textAlign: "right", fontSize: "14px", fontWeight: 700, color: "#0F172A" }}>
                   {totalAttachPct.toFixed(1)}%
                 </td>
               </tr>
@@ -944,10 +949,10 @@ export default function ReportsPage() {
             <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
               <thead>
                 <tr style={{ background: activeTheme.gradient }}>
-                  <th style={{ ...thBase, width: "70%", textAlign: "left" }}>
+                  <th style={{ ...thBase, width: "70%" }}>
                     Focus Parameters
                   </th>
-                  <th style={{ ...thBase, width: "30%", textAlign: "right" }}>Value</th>
+                  <th style={{ ...thBase, width: "30%" }}>Value</th>
                 </tr>
               </thead>
               <tbody>
@@ -959,18 +964,19 @@ export default function ReportsPage() {
                     <td
                       style={{
                         ...cellBase,
-                        fontWeight: 500,
+                        fontWeight: 600,
                         color: "#334155",
                         borderBottom:
                           idx === filledFocusFields.length - 1 ? "none" : "1px solid #E2E8F0",
                       }}
                     >
-                      {field.label}
+                      {formatProperLabel(field.label)}
                     </td>
                     <td
                       style={{
                         ...cellBase,
                         textAlign: "right",
+                        fontSize: "14px",
                         fontWeight: 700,
                         color: "#0F172A",
                         wordBreak: "break-word",

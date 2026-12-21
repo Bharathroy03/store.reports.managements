@@ -1177,9 +1177,15 @@
     var totalAttachPct = totalVal > 0 ? (totalAttach / totalVal) * 100 : 0;
     var bucket = getAttachBucket(totalAttachPct);
 
-    var fontCss = "Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-    var tdStyle = 'padding:12px 16px;font-size:13px;line-height:1.4;color:#0F172A;border-bottom:1px solid #E2E8F0;font-variant-numeric:tabular-nums;font-family:' + fontCss + ';';
-    var thStyle = 'padding:12px 16px;font-size:12px;line-height:1.3;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#FFFFFF;background:' + theme.gradient + ';font-family:' + fontCss + ';';
+    var fontCss = "'Plus Jakarta Sans',Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+    var tdStyle = 'padding:12px 16px;font-size:13.5px;line-height:1.4;color:#0F172A;border-bottom:1px solid #E2E8F0;font-variant-numeric:tabular-nums;font-family:' + fontCss + ';';
+    var thStyle = 'padding:11px 16px;font-size:13px;line-height:1.3;font-weight:700;letter-spacing:0.01em;text-align:center;color:#FFFFFF;background:' + theme.gradient + ';font-family:' + fontCss + ';';
+
+    function formatProperLabel(str) {
+      return String(str || '').trim().replace(/\b([a-z])([a-z]*)/g, function (_, first, rest) {
+        return first.toUpperCase() + rest;
+      });
+    }
 
     var format = Store.getReportFormat();
     var rFields = (format && Array.isArray(format.requiredFields))
@@ -1194,8 +1200,8 @@
         '<div style="border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;background:#FFFFFF;">' +
           '<table style="width:100%;border-collapse:collapse;table-layout:fixed;">' +
             '<thead><tr>' +
-              '<th style="' + thStyle + 'width:70%;text-align:left;">Focus Parameters</th>' +
-              '<th style="' + thStyle + 'width:30%;text-align:right;">Value</th>' +
+              '<th style="' + thStyle + 'width:70%;">Focus Parameters</th>' +
+              '<th style="' + thStyle + 'width:30%;">Value</th>' +
             '</tr></thead>' +
             '<tbody>' +
               rFields.map(function (f, idx) {
@@ -1203,8 +1209,8 @@
                 var bg = idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC';
                 var bb = idx === rFields.length - 1 ? 'border-bottom:none;' : '';
                 return '<tr style="background:' + bg + ';">' +
-                  '<td style="' + tdStyle + bb + 'font-weight:500;color:#334155;">' + escapeHtml(f.name) + '</td>' +
-                  '<td style="' + tdStyle + bb + 'text-align:right;font-weight:700;color:#0F172A;word-break:break-word;">' + escapeHtml(val) + '</td>' +
+                  '<td style="' + tdStyle + bb + 'font-weight:600;color:#334155;">' + escapeHtml(formatProperLabel(f.name)) + '</td>' +
+                  '<td style="' + tdStyle + bb + 'text-align:right;font-size:14px;font-weight:700;color:#0F172A;word-break:break-word;">' + escapeHtml(val) + '</td>' +
                 '</tr>';
               }).join('') +
             '</tbody>' +
@@ -1222,64 +1228,65 @@
     cardEl.innerHTML =
       '<div style="background:' + theme.gradient + ';color:#FFFFFF;padding:20px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">' +
         '<div style="min-width:0;">' +
-          '<div style="font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#CBD5E1;margin-bottom:4px;">STORE</div>' +
-          '<div style="font-size:18px;font-weight:700;color:#FFFFFF;line-height:1.25;word-break:break-word;">' + escapeHtml(storeName) + '</div>' +
+          '<div style="font-size:12px;font-weight:600;letter-spacing:0.02em;color:#CBD5E1;margin-bottom:4px;">Store</div>' +
+          '<div style="font-size:18px;font-weight:800;color:#FFFFFF;line-height:1.25;word-break:break-word;">' + escapeHtml(storeName) + '</div>' +
         '</div>' +
         '<div style="text-align:right;flex-shrink:0;">' +
-          '<div style="font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#CBD5E1;margin-bottom:4px;">SCORE @</div>' +
-          '<div style="font-size:14px;font-weight:500;color:#CBD5E1;white-space:nowrap;">' + escapeHtml(scoreLabel) + '</div>' +
+          '<div style="font-size:12px;font-weight:600;letter-spacing:0.02em;color:#CBD5E1;margin-bottom:4px;">Score @</div>' +
+          '<div style="font-size:14px;font-weight:600;color:#E2E8F0;white-space:nowrap;">' + escapeHtml(scoreLabel) + '</div>' +
         '</div>' +
       '</div>' +
       '<div style="padding:24px;display:flex;flex-direction:column;gap:20px;">' +
         '<div style="border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;background:#FFFFFF;">' +
+          '<div style="' + thStyle + '">Sales &amp; Achievement</div>' +
           '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#FFFFFF;border-bottom:1px solid #E2E8F0;">' +
-            '<span style="font-size:13px;font-weight:500;color:#475569;">LYSDT</span>' +
+            '<span style="font-size:13.5px;font-weight:600;color:#334155;">LYSDT</span>' +
             '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + lysdt.toLocaleString('en-IN') + '</span>' +
           '</div>' +
           '<div style="display:flex;align-items:stretch;border-bottom:1px solid #E2E8F0;">' +
             '<div style="flex:1;min-width:0;">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;">' +
-                '<span style="font-size:13px;font-weight:500;color:#475569;">TGT Quantity</span>' +
+                '<span style="font-size:13.5px;font-weight:600;color:#334155;">TGT Quantity</span>' +
                 '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + tgt.toLocaleString('en-IN') + '</span>' +
               '</div>' +
               '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#FFFFFF;">' +
-                '<span style="font-size:13px;font-weight:500;color:#475569;">Ach Quantity</span>' +
+                '<span style="font-size:13.5px;font-weight:600;color:#334155;">ACH Quantity</span>' +
                 '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + ach.toLocaleString('en-IN') + '</span>' +
               '</div>' +
             '</div>' +
             '<div style="width:148px;padding:10px 14px;background:#F8FAFC;border-left:1px solid #E2E8F0;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
               '<div style="width:100%;background:' + theme.softBg + ';border:1px solid ' + theme.softBorder + ';border-radius:10px;padding:10px 12px;text-align:center;">' +
-                '<div style="font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#475569;">% OF ACH</div>' +
-                '<div style="font-size:22px;font-weight:800;color:' + theme.accent + ';line-height:1.2;margin-top:2px;">' + achPct + '%</div>' +
+                '<div style="font-size:12px;font-weight:600;color:#475569;">% of ACH</div>' +
+                '<div style="font-size:24px;font-weight:800;color:' + theme.accent + ';line-height:1.2;margin-top:2px;">' + achPct + '%</div>' +
               '</div>' +
             '</div>' +
           '</div>' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#F8FAFC;">' +
-            '<span style="font-size:13px;font-weight:600;color:#0F172A;">Total Value</span>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#F1F5F9;">' +
+            '<span style="font-size:14px;font-weight:700;color:#0F172A;">Total Value</span>' +
             '<span style="font-size:15px;font-weight:700;color:#0F172A;">' + totalVal.toLocaleString('en-IN') + '</span>' +
           '</div>' +
         '</div>' +
         '<div style="border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;background:#FFFFFF;">' +
           '<table style="width:100%;border-collapse:collapse;table-layout:fixed;">' +
             '<thead><tr>' +
-              '<th style="' + thStyle + 'width:50%;text-align:left;">Parameters</th>' +
-              '<th style="' + thStyle + 'width:25%;text-align:right;">Value</th>' +
-              '<th style="' + thStyle + 'width:25%;text-align:right;">% Attach</th>' +
+              '<th style="' + thStyle + 'width:50%;">Parameters</th>' +
+              '<th style="' + thStyle + 'width:25%;">Value</th>' +
+              '<th style="' + thStyle + 'width:25%;">% Attach</th>' +
             '</tr></thead>' +
             '<tbody>' +
-              '<tr style="background:#FFFFFF;"><td style="' + tdStyle + 'font-weight:500;color:#334155;">VAS value</td><td style="' + tdStyle + 'text-align:right;font-weight:600;">' + vas.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + vasPct.toFixed(1) + '%</td></tr>' +
-              '<tr style="background:#F8FAFC;"><td style="' + tdStyle + 'font-weight:500;color:#334155;">CD Value</td><td style="' + tdStyle + 'text-align:right;font-weight:600;">' + cd.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + cdPct.toFixed(1) + '%</td></tr>' +
-              '<tr style="background:#FFFFFF;"><td style="' + tdStyle + 'font-weight:500;color:#334155;">Acc Value</td><td style="' + tdStyle + 'text-align:right;font-weight:600;">' + acc.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + accPct.toFixed(1) + '%</td></tr>' +
+              '<tr style="background:#FFFFFF;"><td style="' + tdStyle + 'font-weight:600;color:#334155;">VAS Value</td><td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;">' + vas.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + vasPct.toFixed(1) + '%</td></tr>' +
+              '<tr style="background:#F8FAFC;"><td style="' + tdStyle + 'font-weight:600;color:#334155;">CD Value</td><td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;">' + cd.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + cdPct.toFixed(1) + '%</td></tr>' +
+              '<tr style="background:#FFFFFF;"><td style="' + tdStyle + 'font-weight:600;color:#334155;">Acc Value</td><td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;">' + acc.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + accPct.toFixed(1) + '%</td></tr>' +
               '<tr style="background:#F1F5F9;">' +
-                '<td style="' + tdStyle + 'font-weight:700;color:#0F172A;">Total attach</td>' +
-                '<td style="' + tdStyle + 'text-align:right;font-weight:700;color:#0F172A;">' + totalAttach.toLocaleString('en-IN') + '</td>' +
-                '<td style="' + tdStyle + 'text-align:right;font-weight:700;color:#0F172A;">' + totalAttachPct.toFixed(1) + '%</td>' +
+                '<td style="' + tdStyle + 'font-size:14px;font-weight:700;color:#0F172A;">Total Attach</td>' +
+                '<td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;color:#0F172A;">' + totalAttach.toLocaleString('en-IN') + '</td>' +
+                '<td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;color:#0F172A;">' + totalAttachPct.toFixed(1) + '%</td>' +
               '</tr>' +
             '</tbody>' +
           '</table>' +
           '<div style="padding:12px 16px;display:flex;align-items:center;justify-content:center;gap:10px;background:#FFFFFF;">' +
-            '<span style="font-size:12px;font-weight:600;color:#475569;">% Attach Bucket:</span>' +
-            '<span style="display:inline-flex;align-items:center;justify-content:center;padding:4px 12px;border-radius:9999px;font-size:12px;font-weight:700;line-height:1.2;background:' + bucket.bg + ';color:' + bucket.text + ';border:1px solid ' + bucket.border + ';">' + bucket.label + '</span>' +
+            '<span style="font-size:12.5px;font-weight:600;color:#475569;">% Attach Bucket:</span>' +
+            '<span style="display:inline-flex;align-items:center;justify-content:center;padding:4px 12px;border-radius:9999px;font-size:12.5px;font-weight:700;line-height:1.2;background:' + bucket.bg + ';color:' + bucket.text + ';border:1px solid ' + bucket.border + ';">' + bucket.label + '</span>' +
           '</div>' +
         '</div>' +
         focusHtml +
