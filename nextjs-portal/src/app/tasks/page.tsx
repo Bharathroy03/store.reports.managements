@@ -61,7 +61,7 @@ export default function TasksPage() {
       fields: Array.isArray(f.fields) ? (f.fields as FormField[]) : [],
     }));
     setForms(mappedForms);
-    if (!formId && mappedForms[0]) setFormId(mappedForms[0].id);
+    setFormId((prev) => prev || mappedForms[0]?.id || "");
 
     const mappedUsers: Profile[] = (pRes.data || []).map((u) => ({
       id: u.id,
@@ -71,10 +71,10 @@ export default function TasksPage() {
       initials: u.initials || getInitials(u.full_name || u.name || u.email),
     }));
     setUsers(mappedUsers);
-    if (!assigneeId && mappedUsers[0]) setAssigneeId(mappedUsers[0].id);
+    setAssigneeId((prev) => prev || mappedUsers[0]?.id || "");
 
     setLoading(false);
-  }, [assigneeId, formId]);
+  }, []);
 
   useEffect(() => {
     if (!authLoading) loadData();

@@ -23,14 +23,21 @@
     'users'
   ];
 
-  var REQUEST_TIMEOUT_MS = 12000;
-  var SLOW_THRESHOLD_MS = 2500;
+  var REQUEST_TIMEOUT_MS = 15000;
+  var SLOW_THRESHOLD_MS = 4000;
   var onSlowCallback = null;
   var onSessionExpiredCallback = null;
   var onRealtimeChangeCallback = null;
   var onRealtimeStatusCallback = null;
   var realtimeChannel = null;
   var realtimeDebounce = null;
+  var lastLocalWriteAt = 0;
+  var syncInFlight = null;
+  var adminFnUnavailable = false;
+
+  function markLocalWrite() {
+    lastLocalWriteAt = Date.now();
+  }
 
   function setHooks(hooks) {
     if (!hooks) return;
@@ -297,6 +304,71 @@
     if (onRealtimeStatusCallback) onRealtimeStatusCallback('DISCONNECTED');
   }
 
+  function patchCacheFromRealtime(table, payload) {
+    if (!payload) return false;
+    var evt = payload.eventType;
+    var row = payload.new;
+    var oldRow = payload.old;
+
+    if (table === 'profiles') {
+      if (evt === 'DELETE' && oldRow && oldRow.id) {
+        cache.users = cache.users.filter(function (u) { return u.id !== oldRow.id; });
+        return true;
+      }
+      if (row && row.id) {
+        var mp = mapProfileRow(row);
+        var pIdx = cache.users.findIndex(function (u) { return u.id === mp.id; });
+        if (pIdx >= 0) cache.users[pIdx] = mp;
+        else cache.users.push(mp);
+        if (cache.currentUser && cache.currentUser.id === mp.id) cache.currentUser = mp;
+        return true;
+      }
+    }
+
+    if (table === 'tasks') {
+      if (evt === 'DELETE' && oldRow && oldRow.id) {
+        cache.tasks = cache.tasks.filter(function (t) { return t.id !== oldRow.id; });
+        return true;
+      }
+      if (row && row.id) {
+        var mt = mapTaskRow(row);
+        var tIdx = cache.tasks.findIndex(function (t) { return t.id === mt.id; });
+        if (tIdx >= 0) cache.tasks[tIdx] = mt;
+        else cache.tasks.unshift(mt);
+        return true;
+      }
+    }
+
+    if (table === 'form_submissions') {
+      if (evt === 'DELETE' && oldRow && oldRow.id) {
+        cache.submissions = cache.submissions.filter(function (s) { return s.id !== oldRow.id; });
+        return true;
+      }
+      if (row && row.id) {
+        var ms = mapSubmissionRow(row);
+        var sIdx = cache.submissions.findIndex(function (s) { return s.id === ms.id; });
+        if (sIdx >= 0) cache.submissions[sIdx] = ms;
+        else cache.submissions.unshift(ms);
+        return true;
+      }
+    }
+
+    if (table === 'report_formats' && row) {
+      var logoCandidate = row.logo_url || '';
+      cache.reportFormat = {
+        headerTitle: row.header_title || 'Operations Report',
+        logoDataUrl: isSafeLogoUrl(logoCandidate) ? logoCandidate : '',
+        logoName: row.logo_name || '',
+        requiredFields: Array.isArray(row.required_fields) ? row.required_fields : [],
+        includeKpi: row.include_kpi !== false,
+        includeSignature: !!row.include_signature
+      };
+      return true;
+    }
+
+    return false;
+  }
+
   function startRealtime() {
     stopRealtime();
     var sb = getClient();
@@ -307,14 +379,24 @@
       ch = ch.on(
         'postgres_changes',
         { event: '*', schema: 'public', table: tbl },
-        function () {
+        function (payload) {
+          // Ignore echo from our own write that already updated local cache
+          if (Date.now() - lastLocalWriteAt < 1800) return;
+
+          // Patch in-memory cache instantly (0 extra HTTP round-trips!)
+          if (patchCacheFromRealtime(tbl, payload)) {
+            if (onRealtimeChangeCallback) onRealtimeChangeCallback(tbl);
+            return;
+          }
+
+          // Only refetch forms/questions when structure changes externally
           if (realtimeDebounce) clearTimeout(realtimeDebounce);
           realtimeDebounce = setTimeout(function () {
             if (!cache.currentUser) return;
-            Store.syncAll().then(function () {
+            Store.syncAll(cache.currentUser).then(function () {
               if (onRealtimeChangeCallback) onRealtimeChangeCallback(tbl);
             }).catch(function () {});
-          }, 300);
+          }, 500);
         }
       );
     });
@@ -326,6 +408,9 @@
 
   // Helper: call admin-users Edge Function if deployed
   async function invokeAdminUsersFn(payload) {
+    if (adminFnUnavailable) {
+      throw makeSafeError('Edge Function unavailable', 'FN_UNAVAILABLE');
+    }
     var sb = getClient();
     var sessionRes = await sb.auth.getSession();
     var token = sessionRes.data && sessionRes.data.session && sessionRes.data.session.access_token;
@@ -335,9 +420,13 @@
       sb.functions.invoke('admin-users', {
         body: payload,
         headers: { Authorization: 'Bearer ' + token }
-      })
+      }),
+      4000
     );
-    if (res.error) throw res.error;
+    if (res.error) {
+      adminFnUnavailable = true;
+      throw res.error;
+    }
     if (res.data && res.data.error) throw makeSafeError(res.data.error, 'FN_ERROR');
     return res.data;
   }
@@ -398,74 +487,89 @@
     },
 
     syncAll: async function (authUser) {
+      // Deduplicate concurrent syncAll calls
+      if (syncInFlight) return syncInFlight;
       checkRateLimit('read');
       var sb = getClient();
-      if (!authUser) {
-        var userRes = await withTimeout(sb.auth.getUser());
-        if (userRes.error || !userRes.data || !userRes.data.user) {
-          cache.currentUser = null;
-          handlePotentialAuthError(userRes.error);
-          return;
+
+      syncInFlight = (async function () {
+        var userId = (authUser && authUser.id) || (cache.currentUser && cache.currentUser.id) || null;
+        var userEmail = (authUser && authUser.email) || (cache.currentUser && cache.currentUser.email) || '';
+        if (!userId) {
+          var userRes = await withTimeout(sb.auth.getUser());
+          if (userRes.error || !userRes.data || !userRes.data.user) {
+            cache.currentUser = null;
+            handlePotentialAuthError(userRes.error);
+            return;
+          }
+          userId = userRes.data.user.id;
+          userEmail = userRes.data.user.email || '';
+          authUser = userRes.data.user;
         }
-        authUser = userRes.data.user;
-      }
 
-      var results;
-      try {
-        results = await withTimeout(Promise.all([
-          sb.from('profiles').select('id, name, email, role, initials, allowed_pages').order('created_at', { ascending: true }),
-          sb.from('forms').select('id, title, subtitle, created_at, updated_at').order('updated_at', { ascending: false }),
-          sb.from('form_questions').select('id, form_id, position, label, type, options, required').order('position', { ascending: true }),
-          sb.from('tasks').select('id, form_id, assignee_id, due_date, status, completed_at, created_at').order('created_at', { ascending: false }),
-          sb.from('form_submissions').select('id, form_id, task_id, submitted_by, answers, submitted_at').order('submitted_at', { ascending: false }),
-          sb.from('report_formats').select('header_title, logo_url, logo_name, required_fields, include_kpi, include_signature').eq('id', 1).maybeSingle()
-        ]));
-      } catch (err) {
-        handlePotentialAuthError(err);
-        throw err;
-      }
+        var results;
+        try {
+          results = await withTimeout(Promise.all([
+            sb.from('profiles').select('id, name, email, role, initials, allowed_pages').order('created_at', { ascending: true }),
+            sb.from('forms').select('id, title, subtitle, created_at, updated_at').order('updated_at', { ascending: false }),
+            sb.from('form_questions').select('id, form_id, position, label, type, options, required').order('position', { ascending: true }),
+            sb.from('tasks').select('id, form_id, assignee_id, due_date, status, completed_at, created_at').order('created_at', { ascending: false }),
+            sb.from('form_submissions').select('id, form_id, task_id, submitted_by, answers, submitted_at').order('submitted_at', { ascending: false }),
+            sb.from('report_formats').select('header_title, logo_url, logo_name, required_fields, include_kpi, include_signature').eq('id', 1).maybeSingle()
+          ]));
+        } catch (err) {
+          handlePotentialAuthError(err);
+          throw err;
+        }
 
-      var firstErr = results[0].error || results[1].error || results[2].error || results[3].error || results[4].error;
-      if (firstErr) {
-        handlePotentialAuthError(firstErr);
-        throw firstErr;
-      }
+        var firstErr = results[0].error || results[1].error || results[2].error || results[3].error || results[4].error;
+        if (firstErr) {
+          handlePotentialAuthError(firstErr);
+          throw firstErr;
+        }
 
-      cache.users = (results[0].data || []).map(mapProfileRow);
-      cache.currentUser = cache.users.find(function (u) { return u.id === authUser.id; }) || {
-        id: authUser.id,
-        name: (authUser.user_metadata && authUser.user_metadata.name) || String(authUser.email || '').split('@')[0],
-        email: authUser.email,
-        role: 'member',
-        initials: computeInitials(authUser.email),
-        allowedPages: ['reports']
-      };
-
-      var qByForm = {};
-      (results[2].data || []).forEach(function (q) {
-        if (!qByForm[q.form_id]) qByForm[q.form_id] = [];
-        qByForm[q.form_id].push(q);
-      });
-
-      cache.forms = (results[1].data || []).map(function (f) {
-        return mapFormRow(f, qByForm[f.id] || []);
-      });
-      cache.tasks = (results[3].data || []).map(mapTaskRow);
-      cache.submissions = (results[4].data || []).map(mapSubmissionRow);
-
-      var fmt = results[5].data;
-      if (fmt) {
-        var logoCandidate = fmt.logo_url || '';
-        cache.reportFormat = {
-          headerTitle: fmt.header_title || 'Operations Report',
-          logoDataUrl: isSafeLogoUrl(logoCandidate) ? logoCandidate : '',
-          logoName: fmt.logo_name || '',
-          requiredFields: Array.isArray(fmt.required_fields) ? fmt.required_fields : [],
-          includeKpi: fmt.include_kpi !== false,
-          includeSignature: !!fmt.include_signature
+        cache.users = (results[0].data || []).map(mapProfileRow);
+        cache.currentUser = cache.users.find(function (u) { return u.id === userId; }) || {
+          id: userId,
+          name: (authUser && authUser.user_metadata && authUser.user_metadata.name) || String(userEmail).split('@')[0],
+          email: userEmail,
+          role: 'member',
+          initials: computeInitials(userEmail),
+          allowedPages: ['reports']
         };
-      } else {
-        cache.reportFormat = defaultReportFormat();
+
+        var qByForm = {};
+        (results[2].data || []).forEach(function (q) {
+          if (!qByForm[q.form_id]) qByForm[q.form_id] = [];
+          qByForm[q.form_id].push(q);
+        });
+
+        cache.forms = (results[1].data || []).map(function (f) {
+          return mapFormRow(f, qByForm[f.id] || []);
+        });
+        cache.tasks = (results[3].data || []).map(mapTaskRow);
+        cache.submissions = (results[4].data || []).map(mapSubmissionRow);
+
+        var fmt = results[5].data;
+        if (fmt) {
+          var logoCandidate = fmt.logo_url || '';
+          cache.reportFormat = {
+            headerTitle: fmt.header_title || 'Operations Report',
+            logoDataUrl: isSafeLogoUrl(logoCandidate) ? logoCandidate : '',
+            logoName: fmt.logo_name || '',
+            requiredFields: Array.isArray(fmt.required_fields) ? fmt.required_fields : [],
+            includeKpi: fmt.include_kpi !== false,
+            includeSignature: !!fmt.include_signature
+          };
+        } else {
+          cache.reportFormat = defaultReportFormat();
+        }
+      })();
+
+      try {
+        await syncInFlight;
+      } finally {
+        syncInFlight = null;
       }
     },
 
@@ -617,7 +721,7 @@
     updateUser: async function (userId, updates) {
       if (!Store.isAdmin()) throw makeSafeError('Only admins can update users.', '42501');
       checkRateLimit('write');
-
+      markLocalWrite();
       var role = updates.role === 'admin' ? 'admin' : 'member';
       var name = String(updates.name || '').trim();
       var allowedPages = sanitizeAllowedPages(updates.allowedPages, role);
@@ -689,6 +793,7 @@
         throw makeSafeError('You cannot delete your own account.');
       }
       checkRateLimit('write');
+      markLocalWrite();
 
       // Prefer Edge Function so auth.users record is deleted too
       try {
@@ -720,6 +825,7 @@
     saveForm: async function (form) {
       if (!Store.isAdmin()) throw makeSafeError('Only admins can create or edit forms.', '42501');
       checkRateLimit('write');
+      markLocalWrite();
 
       var title = String(form.title || '').trim();
       var subtitle = String(form.subtitle || '').trim();
@@ -796,6 +902,7 @@
     deleteForm: async function (id) {
       if (!Store.isAdmin()) throw makeSafeError('Only admins can delete forms.', '42501');
       checkRateLimit('write');
+      markLocalWrite();
       var sb = getClient();
       var res = await withTimeout(sb.from('forms').delete().eq('id', id));
       if (res.error) {
@@ -815,6 +922,7 @@
     addTask: async function (data) {
       if (!Store.isAdmin()) throw makeSafeError('Only admins can assign tasks.', '42501');
       checkRateLimit('write');
+      markLocalWrite();
       var sb = getClient();
       var user = cache.currentUser;
       var res = await withTimeout(
@@ -841,6 +949,7 @@
     deleteTask: async function (id) {
       if (!Store.isAdmin()) throw makeSafeError('Only admins can delete tasks.', '42501');
       checkRateLimit('write');
+      markLocalWrite();
       var sb = getClient();
       var res = await withTimeout(sb.from('tasks').delete().eq('id', id));
       if (res.error) {
@@ -857,6 +966,7 @@
 
     submitForm: async function (data) {
       checkRateLimit('write');
+      markLocalWrite();
       var sb = getClient();
       var subRes = await withTimeout(
         sb.from('form_submissions')
@@ -903,6 +1013,7 @@
     saveReportFormat: async function (format) {
       if (!Store.isAdmin()) throw makeSafeError('Only admins can update report formats.', '42501');
       checkRateLimit('write');
+      markLocalWrite();
 
       var headerTitle = String(format.headerTitle || '').trim();
       if (!headerTitle || headerTitle.length > 120) {

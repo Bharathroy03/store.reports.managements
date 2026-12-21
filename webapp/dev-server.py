@@ -1,4 +1,4 @@
-"""Local dev server with clean-URL SPA routing and custom 404 page."""
+"""Multi-threaded local dev server with clean-URL SPA routing, caching, and custom 404."""
 import functools
 import http.server
 import os
@@ -22,9 +22,23 @@ SPA_ROUTES = {
 
 
 class SpaHandler(http.server.SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format, *args):
+        # Quiet logging to avoid console I/O stalls on Windows
+        return
+
+    def end_headers(self):
+        # Cache static assets briefly so browser doesn't re-request on every nav
+        path = urlsplit(self.path).path
+        if path.endswith((".css", ".js", ".svg", ".png", ".jpg", ".webp")):
+            self.send_header("Cache-Control", "public, max-age=60")
+        elif path.endswith(".html") or path in SPA_ROUTES:
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def do_GET(self):
         path = urlsplit(self.path).path.rstrip("/") or "/"
-        # Check if request maps to an actual static file inside APP_DIR
         fs_path = os.path.normpath(os.path.join(APP_DIR, path.lstrip("/")))
         if fs_path.startswith(APP_DIR) and os.path.isfile(fs_path):
             return super().do_GET()
@@ -33,7 +47,6 @@ class SpaHandler(http.server.SimpleHTTPRequestHandler):
             self.path = "/index.html"
             return super().do_GET()
 
-        # Serve custom 404.html with proper 404 status code
         not_found_path = os.path.join(APP_DIR, "404.html")
         if os.path.isfile(not_found_path):
             with open(not_found_path, "rb") as f:
@@ -50,7 +63,8 @@ class SpaHandler(http.server.SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     handler = functools.partial(SpaHandler, directory=APP_DIR)
-    socketserver.TCPServer.allow_reuse_address = True
-    with socketserver.TCPServer(("127.0.0.1", PORT), handler) as httpd:
-        print(f"Serving Team Operations Portal at http://127.0.0.1:{PORT}")
+    socketserver.ThreadingTCPServer.allow_reuse_address = True
+    with socketserver.ThreadingTCPServer(("127.0.0.1", PORT), handler) as httpd:
+        httpd.daemon_threads = True
+        print(f"Serving Team Operations Portal (threaded) at http://127.0.0.1:{PORT}")
         httpd.serve_forever()
