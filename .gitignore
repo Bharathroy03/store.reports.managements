@@ -22,3 +22,8 @@ build/
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Next.js build output
+nextjs-portal/.next/
+nextjs-portal/node_modules/
+nextjs-portal/next-env.d.ts
