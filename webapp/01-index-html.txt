@@ -269,14 +269,7 @@
           </footer>
         </article>
 
-        <!-- Saved Reports List (members see own; admins see all) -->
-        <section class="flex flex-col gap-sm">
-          <div class="flex items-center justify-between gap-sm">
-            <h3 class="text-title-md text-light-on-surface">Saved Reports</h3>
-            <span id="saved-reports-count" class="text-label-sm text-light-on-surface-variant tabular-nums">0</span>
-          </div>
-          <div id="saved-reports-list" class="flex flex-col gap-sm"></div>
-        </section>
+        <!-- Local-Only Report Generator (never saved to Supabase) -->
       </section>
 
       <!-- VIEW 5: REPORT FORMAT SETUP (Admin Only) -->
@@ -336,7 +329,7 @@
         </article>
       </section>
 
-      <!-- VIEW 6: CREATE & EXPORT SCORECARD REPORT (Admin Only) -->
+      <!-- VIEW 6: CREATE & EXPORT SCORECARD REPORT (Local Only — Auto-Resets After PNG Download) -->
       <section id="view-create-report" hidden class="app-view flex flex-col gap-lg">
         <div role="tablist" aria-label="Report creation steps" class="grid grid-cols-2 gap-xs p-xs rounded-lg bg-light-surface-container-lowest border border-light-outline-variant">
           <button id="sc-tab-enter" role="tab" type="button" aria-selected="true" class="btn btn-sm btn-outline-primary w-full border-light-primary bg-light-primary-container text-light-on-primary-container">1. Enter Data</button>
@@ -345,17 +338,13 @@
 
         <section id="sc-enter-section" class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg sm:p-xl shadow-sm flex flex-col gap-md">
           <div class="flex flex-wrap items-center justify-between gap-sm">
-            <h2 class="text-title-md text-light-on-surface">Report Data</h2>
+            <h2 class="text-title-md text-light-on-surface">Sales &amp; Achievement Data</h2>
             <span id="sc-timestamp-label" class="text-label-sm text-light-on-surface-variant tabular-nums"></span>
           </div>
           <label class="flex flex-col gap-xs">
-            <span class="text-label-md text-light-on-surface">Store Name</span>
-            <input id="sc-store-name" type="text" maxlength="120" value="" placeholder="Enter store name" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-md">
+            <span class="text-label-md text-light-on-surface">Score @ Label (optional — defaults to live date &amp; time)</span>
+            <input id="sc-store-name" type="text" maxlength="80" value="" placeholder="Leave blank for live date &amp; time" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-md">
           </label>
-          <div id="sc-custom-fields-wrap" hidden class="flex flex-col gap-sm pt-sm border-t border-light-outline-variant">
-            <span class="text-label-sm font-semibold text-light-primary uppercase tracking-wide">Report Format Fields</span>
-            <div id="sc-custom-fields-list" class="grid grid-cols-1 sm:grid-cols-2 gap-sm"></div>
-          </div>
           <div class="grid grid-cols-2 gap-sm">
             <label class="flex flex-col gap-xs min-w-0">
               <span class="text-label-sm text-light-on-surface truncate">LYSDT</span>
@@ -388,144 +377,33 @@
               <input id="sc-acc" type="number" min="0" max="100000000000" step="any" value="" placeholder="0" class="w-full px-sm py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono text-body-sm tabular-nums">
             </label>
           </div>
+          <div id="sc-custom-fields-wrap" hidden class="flex flex-col gap-sm pt-sm border-t border-light-outline-variant">
+            <span class="text-label-sm font-semibold text-light-primary uppercase tracking-wide">Focus Parameters</span>
+            <div id="sc-custom-fields-list" class="grid grid-cols-1 sm:grid-cols-2 gap-sm"></div>
+          </div>
         </section>
 
         <section id="sc-design-section" class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg shadow-sm flex flex-col gap-md">
           <div class="flex items-center justify-between gap-md">
-            <span class="text-label-lg text-light-on-surface">Report Theme</span>
+            <span class="text-label-lg text-light-on-surface">Header Theme</span>
             <div class="flex items-center gap-sm" role="radiogroup" aria-label="Color theme">
-              <button type="button" data-theme="royal-blue" aria-label="Royal Blue" aria-checked="true" role="radio" class="sc-theme-swatch w-7 h-7 rounded-full bg-light-primary ring-2 ring-light-primary ring-offset-2 cursor-pointer"></button>
-              <button type="button" data-theme="emerald" aria-label="Emerald" aria-checked="false" role="radio" class="sc-theme-swatch w-7 h-7 rounded-full bg-light-success ring-1 ring-light-outline-variant cursor-pointer"></button>
-              <button type="button" data-theme="dark-slate" aria-label="Dark Slate" aria-checked="false" role="radio" class="sc-theme-swatch w-7 h-7 rounded-full bg-light-on-surface ring-1 ring-light-outline-variant cursor-pointer"></button>
+              <button type="button" data-theme="royal-blue" aria-label="Royal Blue" aria-checked="true" role="radio" class="sc-theme-swatch w-7 h-7 rounded-full ring-2 ring-offset-2 cursor-pointer" style="background:#1E3A8A;"></button>
+              <button type="button" data-theme="emerald" aria-label="Emerald" aria-checked="false" role="radio" class="sc-theme-swatch w-7 h-7 rounded-full ring-1 ring-light-outline-variant cursor-pointer" style="background:#065F46;"></button>
+              <button type="button" data-theme="dark-slate" aria-label="Dark Slate" aria-checked="false" role="radio" class="sc-theme-swatch w-7 h-7 rounded-full ring-1 ring-light-outline-variant cursor-pointer" style="background:#0F172A;"></button>
+              <button type="button" data-theme="purple" aria-label="Purple" aria-checked="false" role="radio" class="sc-theme-swatch w-7 h-7 rounded-full ring-1 ring-light-outline-variant cursor-pointer" style="background:#5B21B6;"></button>
             </div>
-          </div>
-          <div class="grid grid-cols-2 gap-sm" role="radiogroup" aria-label="Layout style">
-            <button type="button" data-layout="clean-card" aria-checked="true" role="radio" class="sc-layout-chip chip chip-active w-full">Clean Card</button>
-            <button type="button" data-layout="executive-table" aria-checked="false" role="radio" class="sc-layout-chip chip w-full">Executive Table</button>
           </div>
         </section>
 
-        <!-- Live Scorecard Preview -->
-        <article id="sc-preview-card" class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md shadow-sm flex flex-col gap-md">
-          <div id="sc-preview-brand" class="flex items-center justify-between gap-sm">
-            <span id="sc-preview-brand-title" class="text-label-sm text-light-on-surface-variant truncate">Operations Report</span>
-            <img id="sc-preview-logo" alt="Brand logo" hidden class="h-7 w-auto object-contain shrink-0">
-          </div>
-
-          <div class="table-scroll border border-light-outline-variant rounded-md">
-            <table class="w-full border-collapse scorecard-table">
-              <tbody id="sc-header-rows" class="bg-light-primary text-light-on-primary divide-y divide-light-on-primary/20">
-                <tr>
-                  <th class="w-32 sm:w-36 px-sm py-xs text-right border-r border-light-on-primary/20 text-label-sm whitespace-nowrap">Score @</th>
-                  <td class="px-sm py-xs text-left text-label-sm tabular-nums" id="sc-p-time"></td>
-                </tr>
-                <tr>
-                  <th class="w-32 sm:w-36 px-sm py-xs text-right border-r border-light-on-primary/20 text-label-sm whitespace-nowrap">Store Name</th>
-                  <td class="px-sm py-xs text-left text-label-lg break-anywhere" id="sc-p-store">—</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div class="table-scroll border border-light-outline-variant rounded-md">
-            <table class="w-full border-collapse text-center scorecard-table">
-              <tbody class="divide-y divide-light-outline-variant">
-                <tr>
-                  <td class="w-32 sm:w-36 px-sm py-xs text-left border-r border-light-outline-variant text-body-sm">LYSDT</td>
-                  <td class="px-sm py-xs border-r border-light-outline-variant font-mono text-mono-sm tabular-nums" id="sc-p-lysdt">0</td>
-                  <td class="w-24 px-sm py-xs"></td>
-                </tr>
-                <tr>
-                  <td class="w-32 sm:w-36 px-sm py-xs text-left border-r border-light-outline-variant text-body-sm">TGT Quantity</td>
-                  <td class="px-sm py-xs border-r border-light-outline-variant font-mono text-mono-sm tabular-nums" id="sc-p-tgt">0</td>
-                  <td class="w-24 px-sm py-xs text-label-sm whitespace-nowrap">% of ACH</td>
-                </tr>
-                <tr>
-                  <td class="w-32 sm:w-36 px-sm py-xs text-left border-r border-light-outline-variant text-body-sm">Ach Quantity</td>
-                  <td class="px-sm py-xs border-r border-light-outline-variant font-mono text-mono-sm tabular-nums" id="sc-p-ach">0</td>
-                  <td id="sc-p-ach-pct-cell" class="w-24 px-sm py-xs bg-light-primary text-light-on-primary text-label-lg tabular-nums"><span id="sc-p-ach-pct">0%</span></td>
-                </tr>
-                <tr>
-                  <td class="w-32 sm:w-36 px-sm py-xs text-left border-r border-light-outline-variant text-body-sm">Total Value</td>
-                  <td class="px-sm py-xs border-r border-light-outline-variant font-mono text-mono-sm tabular-nums" id="sc-p-total">0</td>
-                  <td class="w-24 px-sm py-xs"></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div class="table-scroll border border-light-outline-variant rounded-md">
-            <table class="w-full border-collapse text-center scorecard-table">
-              <thead>
-                <tr id="sc-params-header" class="bg-light-primary text-light-on-primary">
-                  <th class="w-32 sm:w-36 px-sm py-xs border-r border-light-on-primary/20 text-label-sm">Parameters</th>
-                  <th class="px-sm py-xs border-r border-light-on-primary/20 text-label-sm">Value</th>
-                  <th class="w-24 px-sm py-xs text-label-sm whitespace-nowrap">% Attach</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-light-outline-variant">
-                <tr>
-                  <td class="px-sm py-xs text-left border-r border-light-outline-variant text-body-sm">VAS value</td>
-                  <td class="px-sm py-xs border-r border-light-outline-variant font-mono text-mono-sm tabular-nums" id="sc-p-vas">0</td>
-                  <td class="px-sm py-xs text-label-sm tabular-nums" id="sc-p-vas-pct-cell"><span id="sc-p-vas-pct">0%</span></td>
-                </tr>
-                <tr>
-                  <td class="px-sm py-xs text-left border-r border-light-outline-variant text-body-sm">CD Value</td>
-                  <td class="px-sm py-xs border-r border-light-outline-variant font-mono text-mono-sm tabular-nums" id="sc-p-cd">0</td>
-                  <td class="px-sm py-xs text-label-sm tabular-nums" id="sc-p-cd-pct-cell"><span id="sc-p-cd-pct">0%</span></td>
-                </tr>
-                <tr>
-                  <td class="px-sm py-xs text-left border-r border-light-outline-variant text-body-sm">Acc Value</td>
-                  <td class="px-sm py-xs border-r border-light-outline-variant font-mono text-mono-sm tabular-nums" id="sc-p-acc">0</td>
-                  <td class="px-sm py-xs text-label-sm tabular-nums" id="sc-p-acc-pct-cell"><span id="sc-p-acc-pct">0%</span></td>
-                </tr>
-                <tr id="sc-total-row" class="bg-light-primary text-light-on-primary">
-                  <td class="px-sm py-xs text-left border-r border-light-on-primary/20 text-label-lg">Total</td>
-                  <td class="px-sm py-xs border-r border-light-on-primary/20 font-mono text-label-lg tabular-nums" id="sc-p-att-total">0</td>
-                  <td class="px-sm py-xs text-label-lg tabular-nums" id="sc-p-att-pct">0%</td>
-                </tr>
-                <tr>
-                  <td colspan="2" class="px-sm py-xs border-r border-light-outline-variant"></td>
-                  <td class="px-sm py-xs bg-light-warning-container text-light-on-warning-container text-label-sm tabular-nums whitespace-nowrap">Target: 5%+</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div id="sc-preview-custom-wrap" hidden class="table-scroll border border-light-outline-variant rounded-md">
-            <table class="w-full border-collapse scorecard-table">
-              <thead>
-                <tr class="bg-light-surface border-b border-light-outline-variant">
-                  <th class="px-sm py-xs text-left text-label-sm text-light-on-surface-variant">Field</th>
-                  <th class="px-sm py-xs text-right text-label-sm text-light-on-surface-variant">Value</th>
-                </tr>
-              </thead>
-              <tbody id="sc-preview-custom-tbody" class="divide-y divide-light-outline-variant"></tbody>
-            </table>
-          </div>
-
-          <footer id="sc-signature-box" hidden class="pt-md border-t border-light-outline-variant flex items-end justify-between gap-lg">
-            <div class="flex-1 min-w-0">
-              <div class="border-b border-light-outline h-7"></div>
-              <span class="text-label-sm text-light-on-surface-variant">Manager Signature</span>
-            </div>
-            <div class="w-28 sm:w-32 shrink-0">
-              <div class="border-b border-light-outline h-7"></div>
-              <span class="text-label-sm text-light-on-surface-variant">Date</span>
-            </div>
-          </footer>
-        </article>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-sm">
-          <button id="sc-save-report-btn" type="button" class="btn btn-outline-primary btn-lg w-full">
-            <span class="material-symbols-outlined text-title-md">save</span>
-            <span id="sc-save-report-label">Save Report</span>
-          </button>
-          <button id="sc-export-png-btn" type="button" class="btn btn-primary btn-lg w-full">
-            <span class="material-symbols-outlined text-title-md">download</span>
-            <span id="sc-export-png-label">Save Report as PNG</span>
-          </button>
+        <!-- Live Preview (rendered identically into off-screen 600px container for scale:3 PNG export) -->
+        <div class="table-scroll">
+          <div id="sc-preview-card" style="width:100%; background:#FFFFFF; border:1px solid #CBD5E1; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#0F172A; box-sizing:border-box;"></div>
         </div>
+
+        <button id="sc-export-png-btn" type="button" class="btn btn-primary btn-lg btn-block">
+          <span class="material-symbols-outlined text-title-md">download</span>
+          <span id="sc-export-png-label">Save Report as PNG</span>
+        </button>
       </section>
 
       <!-- VIEW 7: USERS MANAGEMENT (Admin CRUD + Realtime Page Permissions) -->

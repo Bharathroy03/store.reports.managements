@@ -9,20 +9,78 @@ import { AppShell } from "@/components/AppShell";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import type { ReportField, ReportFieldType, ReportTemplate } from "@/lib/types";
-import { cn, formatDateTimeNow, safeErrorMessage, uid } from "@/lib/utils";
+import { cn, safeErrorMessage, uid } from "@/lib/utils";
 
-const THEMES = [
-  { id: "royal-blue", name: "Royal Blue", bg: "#2563EB", soft: "#EFF6FF", text: "#1E3A8A" },
-  { id: "emerald", name: "Emerald", bg: "#059669", soft: "#ECFDF5", text: "#065F46" },
-  { id: "dark-slate", name: "Dark Slate", bg: "#0F172A", soft: "#F1F5F9", text: "#0F172A" },
-  { id: "purple", name: "Purple", bg: "#7C3AED", soft: "#F5F3FF", text: "#5B21B6" },
+const REPORT_THEMES = [
+  { id: "royal-blue", name: "Royal Blue", headerBg: "#1E3A8A", highlightBg: "#EFF6FF", highlightText: "#1E3A8A" },
+  { id: "emerald", name: "Emerald", headerBg: "#065F46", highlightBg: "#ECFDF5", highlightText: "#065F46" },
+  { id: "dark-slate", name: "Dark Slate", headerBg: "#0F172A", highlightBg: "#F1F5F9", highlightText: "#0F172A" },
+  { id: "purple", name: "Purple", headerBg: "#5B21B6", highlightBg: "#F5F3FF", highlightText: "#5B21B6" },
 ] as const;
 
-type ThemeId = (typeof THEMES)[number]["id"];
+type ThemeId = (typeof REPORT_THEMES)[number]["id"];
+
+const SYSTEM_FONT =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+function formatIndiaTimestamp(date = new Date()): string {
+  const formatted = new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  }).format(date);
+  return formatted.replace(/\b(am|pm)\b/gi, (m) => m.toUpperCase());
+}
+
+function toSafeNumber(raw: string): number {
+  if (!raw || raw.trim() === "") return 0;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function getAttachBucket(pct: number): {
+  label: string;
+  bg: string;
+  text: string;
+  border: string;
+} {
+  if (pct > 10) {
+    return { label: "Above 10%", bg: "#DCFCE7", text: "#166534", border: "#22C55E" };
+  }
+  if (pct > 5) {
+    return { label: "5-10%", bg: "#DBEAFE", text: "#1E40AF", border: "#3B82F6" };
+  }
+  return { label: "0-5%", bg: "#FEF3C7", text: "#92400E", border: "#F59E0B" };
+}
 
 function emptyReportField(): ReportField {
   return { id: uid("rf"), label: "", type: "Text" };
 }
+
+interface SalesInputs {
+  lysdt: string;
+  tgtQty: string;
+  achQty: string;
+  totalValue: string;
+  vasValue: string;
+  cdValue: string;
+  accValue: string;
+  scoreLabel: string;
+}
+
+const BLANK_INPUTS: SalesInputs = {
+  lysdt: "",
+  tgtQty: "",
+  achQty: "",
+  totalValue: "",
+  vasValue: "",
+  cdValue: "",
+  accValue: "",
+  scoreLabel: "",
+};
 
 export default function ReportsPage() {
   const { profile, isAdmin, loading: authLoading } = useAuth();
@@ -30,23 +88,30 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<{ text: string; isError?: boolean } | null>(null);
 
-  // Admin state: segmented switcher ("create" | "edit")
+  // Admin Format Builder state (stored in Supabase report_templates)
   const [adminMode, setAdminMode] = useState<"create" | "edit">("create");
   const [selectedEditId, setSelectedEditId] = useState("");
   const [draftTitle, setDraftTitle] = useState("");
   const [draftSubtitle, setDraftSubtitle] = useState("");
-  const [draftFields, setDraftFields] = useState<ReportField[]>([emptyReportField()]);
+  const [draftFields, setDraftFields] = useState<ReportField[]>([]);
   const [showDateStamp, setShowDateStamp] = useState(true);
   const [includeKpi, setIncludeKpi] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // Member Unified Report Studio state
+  // Member Report Studio state (LOCAL STATE ONLY — NEVER saved to Supabase!)
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
-  const [entryValues, setEntryValues] = useState<Record<string, string>>({});
+  const [sales, setSales] = useState<SalesInputs>({ ...BLANK_INPUTS });
+  const [focusValues, setFocusValues] = useState<Record<string, string>>({});
   const [themeId, setThemeId] = useState<ThemeId>("royal-blue");
-  const [layout, setLayout] = useState<"modern-card" | "clean-table">("modern-card");
+  const [liveTimestamp, setLiveTimestamp] = useState(() => formatIndiaTimestamp());
   const [exporting, setExporting] = useState(false);
   const exportRef = useRef<HTMLDivElement>(null);
+
+  // Keep live timestamp fresh every 30s
+  useEffect(() => {
+    const id = setInterval(() => setLiveTimestamp(formatIndiaTimestamp()), 30000);
+    return () => clearInterval(id);
+  }, []);
 
   const loadTemplates = useCallback(async () => {
     setLoading(true);
@@ -82,13 +147,12 @@ export default function ReportsPage() {
     if (!authLoading) loadTemplates();
   }, [authLoading, loadTemplates]);
 
-  // Load selected template into Admin Edit form
   useEffect(() => {
     if (!isAdmin) return;
     if (adminMode === "create") {
       setDraftTitle("");
       setDraftSubtitle("");
-      setDraftFields([emptyReportField()]);
+      setDraftFields([]);
       setShowDateStamp(true);
       setIncludeKpi(true);
       return;
@@ -97,7 +161,7 @@ export default function ReportsPage() {
     if (found) {
       setDraftTitle(found.title);
       setDraftSubtitle(found.subtitle);
-      setDraftFields(found.fields.length ? found.fields.map((f) => ({ ...f })) : [emptyReportField()]);
+      setDraftFields(found.fields.map((f) => ({ ...f })));
       setShowDateStamp(found.show_date_stamp);
       setIncludeKpi(found.include_kpi_summary);
     }
@@ -118,12 +182,10 @@ export default function ReportsPage() {
     if (!profile) return;
     setMessage(null);
     if (!draftTitle.trim()) return setMessage({ text: "Template title is required.", isError: true });
+
     const cleanedFields = draftFields
       .map((f) => ({ ...f, label: f.label.trim() }))
       .filter((f) => f.label.length > 0);
-    if (cleanedFields.length === 0) {
-      return setMessage({ text: "Add at least one field with a label.", isError: true });
-    }
 
     setSaving(true);
     try {
@@ -143,7 +205,7 @@ export default function ReportsPage() {
           .update(payload)
           .eq("id", selectedEditId);
         if (error) throw error;
-        setMessage({ text: "Report template updated!" });
+        setMessage({ text: "Report format updated!" });
       } else {
         const { data, error } = await supabase
           .from("report_templates")
@@ -151,7 +213,7 @@ export default function ReportsPage() {
           .select("id")
           .single();
         if (error) throw error;
-        setMessage({ text: "Report template created!" });
+        setMessage({ text: "Report format created!" });
         if (data?.id) setSelectedEditId(data.id);
         setAdminMode("edit");
       }
@@ -171,48 +233,64 @@ export default function ReportsPage() {
     if (error) {
       setMessage({ text: safeErrorMessage(error), isError: true });
     } else {
-      setMessage({ text: "Report template deleted." });
+      setMessage({ text: "Report format deleted." });
       setSelectedEditId("");
       setAdminMode("create");
       await loadTemplates();
     }
   }
 
+  function resetMemberForm() {
+    setSales({ ...BLANK_INPUTS });
+    setFocusValues({});
+    setLiveTimestamp(formatIndiaTimestamp());
+  }
+
   async function handleExportPng() {
     if (!exportRef.current) return;
     setExporting(true);
     setMessage(null);
+
+    // Refresh timestamp cleanly right before export
+    const exportTime = formatIndiaTimestamp();
+    setLiveTimestamp(exportTime);
+
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
     try {
       const canvas = await html2canvas(exportRef.current, {
+        scale: 3,
+        useCORS: true,
         backgroundColor: "#FFFFFF",
-        scale: 2,
         width: 600,
         windowWidth: 600,
-        useCORS: true,
         logging: false,
       });
-      const activeTemplate = templates.find((t) => t.id === selectedTemplateId);
-      const slug = (activeTemplate?.title || "report")
+
+      const storeSlug = (profile?.full_name || "store")
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-");
       const link = document.createElement("a");
-      link.download = `${slug}-600px.png`;
+      link.download = `${storeSlug}-report.png`;
       link.href = canvas.toDataURL("image/png");
       link.click();
-      setMessage({ text: "Report saved as crisp 600px PNG!" });
+
+      // Immediately clear all user input fields for the next entry
+      resetMemberForm();
+      setMessage({ text: "Report PNG downloaded! Form reset for next entry." });
     } catch {
-      setMessage({ text: "Could not export PNG. Please try again.", isError: true });
+      setMessage({ text: "Could not generate PNG. Please try again.", isError: true });
     } finally {
       setExporting(false);
     }
   }
 
   // =================================================================
-  // ADMIN VIEW: Create Format / Edit Format
+  // ADMIN VIEW: Create Format / Edit Format (No dummy/hardcoded fields)
   // =================================================================
   if (isAdmin) {
     return (
-      <AppShell title="Reports" subtitle="Manage report templates">
+      <AppShell title="Reports" subtitle="Manage report formats & focus parameters">
         {message && (
           <div
             className={`px-4 py-2.5 rounded-xl text-[13px] font-medium border ${
@@ -225,7 +303,6 @@ export default function ReportsPage() {
           </div>
         )}
 
-        {/* Top Segmented Switcher */}
         <div
           role="tablist"
           aria-label="Report format mode"
@@ -266,11 +343,11 @@ export default function ReportsPage() {
             {adminMode === "edit" && (
               <div className="flex flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-[#0F172A]">
-                  Select Existing Template
+                  Select Existing Format
                 </span>
                 {templates.length === 0 ? (
                   <p className="text-[13px] text-[#64748B]">
-                    No report templates yet. Switch to Create Format first.
+                    No formats yet. Switch to Create Format first.
                   </p>
                 ) : (
                   <div className="flex gap-2">
@@ -290,7 +367,7 @@ export default function ReportsPage() {
                       variant="danger"
                       size="md"
                       onClick={deleteTemplate}
-                      aria-label="Delete template"
+                      aria-label="Delete format"
                     >
                       <Trash2 className="w-4 h-4" />
                     </Button>
@@ -300,106 +377,112 @@ export default function ReportsPage() {
             )}
 
             <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium">Template Title</span>
+              <span className="text-[13px] font-medium">Format Title</span>
               <input
                 type="text"
                 maxLength={120}
                 required
                 value={draftTitle}
                 onChange={(e) => setDraftTitle(e.target.value)}
-                placeholder="e.g., Daily Store Scorecard"
+                placeholder="Enter report format title"
               />
             </label>
 
             <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium">Subtitle</span>
+              <span className="text-[13px] font-medium">Subtitle (Optional)</span>
               <input
                 type="text"
                 maxLength={300}
                 value={draftSubtitle}
                 onChange={(e) => setDraftSubtitle(e.target.value)}
-                placeholder="Short description shown under the title"
+                placeholder="Optional description"
               />
             </label>
 
             <div className="flex flex-col gap-2 pt-2 border-t border-[#E2E8F0]">
               <div className="flex items-center justify-between">
                 <span className="text-[13px] font-semibold text-[#0F172A]">
-                  Dynamic Report Fields
+                  Focus Parameters (Section 3)
                 </span>
                 <span className="text-[12px] text-[#64748B] tabular-nums">
                   {draftFields.length} fields
                 </span>
               </div>
 
-              {draftFields.map((f, idx) => (
-                <div
-                  key={f.id}
-                  className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]"
-                >
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={f.label}
-                    onChange={(e) =>
-                      setDraftFields((prev) =>
-                        prev.map((item, i) =>
-                          i === idx ? { ...item, label: e.target.value } : item
-                        )
-                      )
-                    }
-                    placeholder="Field label"
-                    className="flex-1 min-w-[130px] bg-white"
-                  />
-                  <select
-                    value={f.type}
-                    onChange={(e) =>
-                      setDraftFields((prev) =>
-                        prev.map((item, i) =>
-                          i === idx
-                            ? { ...item, type: e.target.value as ReportFieldType }
-                            : item
-                        )
-                      )
-                    }
-                    className="w-28 shrink-0 bg-white"
+              {draftFields.length === 0 ? (
+                <p className="text-[12px] text-[#64748B] bg-[#F8FAFC] border border-dashed border-[#CBD5E1] rounded-xl p-3 text-center">
+                  No focus parameters added yet. Section 3 stays hidden on reports until you add fields.
+                </p>
+              ) : (
+                draftFields.map((f, idx) => (
+                  <div
+                    key={f.id}
+                    className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]"
                   >
-                    <option value="Text">Text</option>
-                    <option value="Number">Number</option>
-                    <option value="Date">Date</option>
-                  </select>
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    <button
-                      type="button"
-                      aria-label="Move up"
-                      disabled={idx === 0}
-                      onClick={() => moveDraftField(idx, -1)}
-                      className="p-1.5 rounded-lg text-[#64748B] hover:bg-white disabled:opacity-30 cursor-pointer"
-                    >
-                      <ArrowUp className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Move down"
-                      disabled={idx === draftFields.length - 1}
-                      onClick={() => moveDraftField(idx, 1)}
-                      className="p-1.5 rounded-lg text-[#64748B] hover:bg-white disabled:opacity-30 cursor-pointer"
-                    >
-                      <ArrowDown className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Remove field"
-                      onClick={() =>
-                        setDraftFields((prev) => prev.filter((_, i) => i !== idx))
+                    <input
+                      type="text"
+                      maxLength={80}
+                      value={f.label}
+                      onChange={(e) =>
+                        setDraftFields((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, label: e.target.value } : item
+                          )
+                        )
                       }
-                      className="p-1.5 rounded-lg text-[#64748B] hover:text-[#DC2626] cursor-pointer"
+                      placeholder="Focus parameter label"
+                      className="flex-1 min-w-[130px] bg-white"
+                    />
+                    <select
+                      value={f.type}
+                      onChange={(e) =>
+                        setDraftFields((prev) =>
+                          prev.map((item, i) =>
+                            i === idx
+                              ? { ...item, type: e.target.value as ReportFieldType }
+                              : item
+                          )
+                        )
+                      }
+                      className="w-28 shrink-0 bg-white"
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      <option value="Text">Text</option>
+                      <option value="Number">Number</option>
+                      <option value="Date">Date</option>
+                    </select>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        aria-label="Move up"
+                        disabled={idx === 0}
+                        onClick={() => moveDraftField(idx, -1)}
+                        className="p-1.5 rounded-lg text-[#64748B] hover:bg-white disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Move down"
+                        disabled={idx === draftFields.length - 1}
+                        onClick={() => moveDraftField(idx, 1)}
+                        className="p-1.5 rounded-lg text-[#64748B] hover:bg-white disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowDown className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Remove field"
+                        onClick={() =>
+                          setDraftFields((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="p-1.5 rounded-lg text-[#64748B] hover:text-[#DC2626] cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
 
               <Button
                 type="button"
@@ -410,7 +493,7 @@ export default function ReportsPage() {
                 onClick={() => setDraftFields((prev) => [...prev, emptyReportField()])}
               >
                 <Plus className="w-4 h-4" />
-                <span>Add Field</span>
+                <span>Add Focus Parameter</span>
               </Button>
             </div>
 
@@ -446,8 +529,8 @@ export default function ReportsPage() {
                 {saving
                   ? "Saving..."
                   : adminMode === "edit"
-                  ? "Update Template"
-                  : "Save Template"}
+                  ? "Update Format"
+                  : "Save Format"}
               </span>
             </Button>
           </form>
@@ -457,125 +540,312 @@ export default function ReportsPage() {
   }
 
   // =================================================================
-  // MEMBER VIEW: Unified Report Studio + 600px PNG Export
+  // MEMBER VIEW: Local-Only Live Report Studio + Crisp 600px PNG Export
   // =================================================================
   const activeTemplate = templates.find((t) => t.id === selectedTemplateId) || null;
-  const activeTheme = THEMES.find((t) => t.id === themeId) || THEMES[0];
-  const numericFields = (activeTemplate?.fields || []).filter((f) => f.type === "Number");
-  const numericTotal = numericFields.reduce(
-    (sum, f) => sum + (Number.isFinite(Number(entryValues[f.id])) ? Number(entryValues[f.id]) : 0),
-    0
-  );
-  const dateStamp = formatDateTimeNow();
+  const focusFields = (activeTemplate?.fields || []).filter((f) => f.label.trim().length > 0);
+  const activeTheme = REPORT_THEMES.find((t) => t.id === themeId) || REPORT_THEMES[0];
 
-  const renderPreviewContent = (fixedWidth: boolean) => (
+  const lysdt = toSafeNumber(sales.lysdt);
+  const tgtQty = toSafeNumber(sales.tgtQty);
+  const achQty = toSafeNumber(sales.achQty);
+  const totalValue = toSafeNumber(sales.totalValue);
+  const vasValue = toSafeNumber(sales.vasValue);
+  const cdValue = toSafeNumber(sales.cdValue);
+  const accValue = toSafeNumber(sales.accValue);
+
+  const achPct = tgtQty > 0 ? Math.round((achQty / tgtQty) * 100) : 0;
+  const vasPct = totalValue > 0 ? (vasValue / totalValue) * 100 : 0;
+  const cdPct = totalValue > 0 ? (cdValue / totalValue) * 100 : 0;
+  const accPct = totalValue > 0 ? (accValue / totalValue) * 100 : 0;
+  const totalAttach = vasValue + cdValue + accValue;
+  const totalAttachPct = totalValue > 0 ? (totalAttach / totalValue) * 100 : 0;
+  const bucket = getAttachBucket(totalAttachPct);
+
+  const storeDisplayName = profile?.full_name || "Store";
+  const scoreDisplay = sales.scoreLabel.trim() || liveTimestamp;
+
+  const cellBase: React.CSSProperties = {
+    border: "1px solid #CBD5E1",
+    padding: "10px 14px",
+    fontSize: "13px",
+    lineHeight: "1.35",
+    color: "#0F172A",
+    fontFamily: SYSTEM_FONT,
+  };
+
+  const renderReportCard = (fixed600: boolean) => (
     <div
       style={{
-        width: fixedWidth ? "600px" : "100%",
+        width: fixed600 ? "600px" : "100%",
         backgroundColor: "#FFFFFF",
-        border: "1px solid #E2E8F0",
-        borderRadius: "16px",
-        overflow: "hidden",
-        fontFamily: "Inter, Arial, sans-serif",
+        fontFamily: SYSTEM_FONT,
+        color: "#0F172A",
+        border: "1px solid #CBD5E1",
+        boxSizing: "border-box",
       }}
     >
-      {/* Accent Header */}
-      <div style={{ backgroundColor: activeTheme.bg, color: "#FFFFFF", padding: "20px 24px" }}>
-        <div style={{ fontSize: "11px", opacity: 0.85, textTransform: "uppercase", letterSpacing: "0.06em" }}>
-          Team Operations Report
+      {/* Header Banner */}
+      <div
+        style={{
+          backgroundColor: activeTheme.headerBg,
+          color: "#FFFFFF",
+          padding: "14px 16px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "12px",
+          flexWrap: fixed600 ? "nowrap" : "wrap",
+          fontWeight: 700,
+          fontSize: "14px",
+        }}
+      >
+        <div style={{ minWidth: 0 }}>Store Name: {storeDisplayName}</div>
+        <div style={{ whiteSpace: "nowrap", fontSize: "13px" }}>
+          Score @ {scoreDisplay}
         </div>
-        <div style={{ fontSize: "22px", fontWeight: 700, marginTop: "4px" }}>
-          {activeTemplate?.title || "Report Preview"}
-        </div>
-        {activeTemplate?.subtitle && (
-          <div style={{ fontSize: "13px", opacity: 0.9, marginTop: "2px" }}>
-            {activeTemplate.subtitle}
-          </div>
-        )}
-        {activeTemplate?.show_date_stamp && (
-          <div style={{ fontSize: "12px", opacity: 0.85, marginTop: "8px" }}>
-            {dateStamp}
-          </div>
-        )}
       </div>
 
-      {/* Body */}
-      <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px" }}>
-        {activeTemplate?.include_kpi_summary && (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-            <div style={{ backgroundColor: activeTheme.soft, borderRadius: "12px", padding: "12px 14px" }}>
-              <div style={{ fontSize: "12px", color: activeTheme.text }}>Fields Completed</div>
-              <div style={{ fontSize: "22px", fontWeight: 700, color: "#0F172A" }}>
-                {(activeTemplate.fields || []).filter((f) => String(entryValues[f.id] || "").trim() !== "").length}
-                /{activeTemplate.fields.length}
-              </div>
-            </div>
-            <div style={{ backgroundColor: activeTheme.soft, borderRadius: "12px", padding: "12px 14px" }}>
-              <div style={{ fontSize: "12px", color: activeTheme.text }}>Numeric Total</div>
-              <div style={{ fontSize: "22px", fontWeight: 700, color: "#0F172A" }}>
-                {numericTotal.toLocaleString("en-US")}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {layout === "modern-card" ? (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-            {(activeTemplate?.fields || []).map((field) => (
-              <div
-                key={field.id}
+      <div style={{ padding: "14px", display: "flex", flexDirection: "column", gap: "14px" }}>
+        {/* Section 1: Sales & Achievement Table */}
+        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+          <tbody>
+            <tr>
+              <td style={{ ...cellBase, width: "42%", fontWeight: 600 }}>LYSDT</td>
+              <td style={{ ...cellBase, width: "30%", textAlign: "right", fontWeight: 600 }}>
+                {lysdt.toLocaleString("en-IN")}
+              </td>
+              <td style={{ ...cellBase, width: "28%", backgroundColor: "#F8FAFC" }} />
+            </tr>
+            <tr>
+              <td style={{ ...cellBase, fontWeight: 600 }}>TGT Quantity</td>
+              <td style={{ ...cellBase, textAlign: "right", fontWeight: 600 }}>
+                {tgtQty.toLocaleString("en-IN")}
+              </td>
+              <td style={{ ...cellBase, textAlign: "center", fontWeight: 700, backgroundColor: "#F8FAFC" }}>
+                : % of ACH
+              </td>
+            </tr>
+            <tr>
+              <td style={{ ...cellBase, fontWeight: 600 }}>Ach Quantity</td>
+              <td style={{ ...cellBase, textAlign: "right", fontWeight: 600 }}>
+                {achQty.toLocaleString("en-IN")}
+              </td>
+              <td
                 style={{
-                  border: "1px solid #E2E8F0",
-                  borderRadius: "12px",
-                  padding: "12px",
-                  backgroundColor: "#F8FAFC",
+                  ...cellBase,
+                  textAlign: "center",
+                  fontWeight: 700,
+                  fontSize: "15px",
+                  backgroundColor: activeTheme.headerBg,
+                  color: "#FFFFFF",
                 }}
               >
-                <div style={{ fontSize: "11px", color: "#64748B", fontWeight: 500 }}>
-                  {field.label}
-                </div>
-                <div style={{ fontSize: "15px", color: "#0F172A", fontWeight: 600, marginTop: "4px", wordBreak: "break-word" }}>
-                  {entryValues[field.id] || "—"}
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #E2E8F0", borderRadius: "12px", overflow: "hidden" }}>
+                {achPct}%
+              </td>
+            </tr>
+            <tr>
+              <td style={{ ...cellBase, fontWeight: 600 }}>Total Value</td>
+              <td style={{ ...cellBase, textAlign: "right", fontWeight: 600 }}>
+                {totalValue.toLocaleString("en-IN")}
+              </td>
+              <td style={{ ...cellBase, backgroundColor: "#F8FAFC" }} />
+            </tr>
+          </tbody>
+        </table>
+
+        {/* Section 2: Attach Parameters Table */}
+        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+          <thead>
+            <tr>
+              <th
+                style={{
+                  ...cellBase,
+                  width: "42%",
+                  backgroundColor: activeTheme.headerBg,
+                  color: "#FFFFFF",
+                  textAlign: "left",
+                  fontWeight: 700,
+                }}
+              >
+                Parameters
+              </th>
+              <th
+                style={{
+                  ...cellBase,
+                  width: "30%",
+                  backgroundColor: activeTheme.headerBg,
+                  color: "#FFFFFF",
+                  textAlign: "right",
+                  fontWeight: 700,
+                }}
+              >
+                Value
+              </th>
+              <th
+                style={{
+                  ...cellBase,
+                  width: "28%",
+                  backgroundColor: activeTheme.headerBg,
+                  color: "#FFFFFF",
+                  textAlign: "center",
+                  fontWeight: 700,
+                }}
+              >
+                % Attach
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style={{ ...cellBase, fontWeight: 500 }}>VAS value</td>
+              <td style={{ ...cellBase, textAlign: "right" }}>
+                {vasValue.toLocaleString("en-IN")}
+              </td>
+              <td style={{ ...cellBase, textAlign: "center", fontWeight: 600 }}>
+                {vasPct.toFixed(1)}%
+              </td>
+            </tr>
+            <tr>
+              <td style={{ ...cellBase, fontWeight: 500 }}>CD Value</td>
+              <td style={{ ...cellBase, textAlign: "right" }}>
+                {cdValue.toLocaleString("en-IN")}
+              </td>
+              <td style={{ ...cellBase, textAlign: "center", fontWeight: 600 }}>
+                {cdPct.toFixed(1)}%
+              </td>
+            </tr>
+            <tr>
+              <td style={{ ...cellBase, fontWeight: 500 }}>Acc Value</td>
+              <td style={{ ...cellBase, textAlign: "right" }}>
+                {accValue.toLocaleString("en-IN")}
+              </td>
+              <td style={{ ...cellBase, textAlign: "center", fontWeight: 600 }}>
+                {accPct.toFixed(1)}%
+              </td>
+            </tr>
+            <tr>
+              <td
+                style={{
+                  ...cellBase,
+                  fontWeight: 700,
+                  backgroundColor: activeTheme.highlightBg,
+                  color: activeTheme.highlightText,
+                }}
+              >
+                Total attach
+              </td>
+              <td
+                style={{
+                  ...cellBase,
+                  textAlign: "right",
+                  fontWeight: 700,
+                  backgroundColor: activeTheme.highlightBg,
+                  color: activeTheme.highlightText,
+                }}
+              >
+                {totalAttach.toLocaleString("en-IN")}
+              </td>
+              <td
+                style={{
+                  ...cellBase,
+                  textAlign: "center",
+                  fontWeight: 700,
+                  backgroundColor: activeTheme.highlightBg,
+                  color: activeTheme.highlightText,
+                }}
+              >
+                {totalAttachPct.toFixed(1)}%
+              </td>
+            </tr>
+            <tr>
+              <td
+                colSpan={3}
+                style={{
+                  ...cellBase,
+                  textAlign: "center",
+                  backgroundColor: "#F8FAFC",
+                  fontWeight: 600,
+                }}
+              >
+                <span style={{ marginRight: "8px", color: "#334155" }}>
+                  % Attach Bucket:
+                </span>
+                <span
+                  style={{
+                    display: "inline-block",
+                    padding: "3px 12px",
+                    borderRadius: "9999px",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    backgroundColor: bucket.bg,
+                    color: bucket.text,
+                    border: `1px solid ${bucket.border}`,
+                  }}
+                >
+                  {bucket.label}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        {/* Section 3: Dynamic Focus Parameters (hidden when Admin hasn't added any) */}
+        {focusFields.length > 0 && (
+          <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
             <thead>
-              <tr style={{ backgroundColor: activeTheme.soft }}>
-                <th style={{ textAlign: "left", padding: "10px 12px", fontSize: "12px", color: activeTheme.text, borderBottom: "1px solid #E2E8F0" }}>
-                  Field
+              <tr>
+                <th
+                  style={{
+                    ...cellBase,
+                    width: "52%",
+                    backgroundColor: activeTheme.headerBg,
+                    color: "#FFFFFF",
+                    textAlign: "left",
+                    fontWeight: 700,
+                  }}
+                >
+                  Field (Focus Parameters)
                 </th>
-                <th style={{ textAlign: "right", padding: "10px 12px", fontSize: "12px", color: activeTheme.text, borderBottom: "1px solid #E2E8F0" }}>
+                <th
+                  style={{
+                    ...cellBase,
+                    width: "48%",
+                    backgroundColor: activeTheme.headerBg,
+                    color: "#FFFFFF",
+                    textAlign: "right",
+                    fontWeight: 700,
+                  }}
+                >
                   Value
                 </th>
               </tr>
             </thead>
             <tbody>
-              {(activeTemplate?.fields || []).map((field, idx) => (
-                <tr key={field.id} style={{ borderBottom: idx < activeTemplate!.fields.length - 1 ? "1px solid #E2E8F0" : "none" }}>
-                  <td style={{ padding: "10px 12px", fontSize: "13px", color: "#475569" }}>
-                    {field.label}
-                  </td>
-                  <td style={{ padding: "10px 12px", fontSize: "13px", color: "#0F172A", fontWeight: 600, textAlign: "right", wordBreak: "break-word" }}>
-                    {entryValues[field.id] || "—"}
+              {focusFields.map((field) => (
+                <tr key={field.id}>
+                  <td style={{ ...cellBase, fontWeight: 500 }}>{field.label}</td>
+                  <td
+                    style={{
+                      ...cellBase,
+                      textAlign: "right",
+                      fontWeight: 600,
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    {focusValues[field.id]?.trim() || "—"}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
-
-        <div style={{ fontSize: "11px", color: "#94A3B8", textAlign: "right", borderTop: "1px solid #F1F5F9", paddingTop: "10px" }}>
-          Generated by {profile?.full_name || "Team Member"}
-        </div>
       </div>
     </div>
   );
 
   return (
-    <AppShell title="Report Studio" subtitle="Enter data, style, and export PNG">
+    <AppShell title="Reports" subtitle="Local scorecard generator & PNG export">
       {message && (
         <div
           className={`px-4 py-2.5 rounded-xl text-[13px] font-medium border ${
@@ -588,42 +858,144 @@ export default function ReportsPage() {
         </div>
       )}
 
-      {loading ? (
-        <Card className="text-center text-[14px] text-[#64748B] py-10">
-          Loading report templates...
-        </Card>
-      ) : templates.length === 0 ? (
-        <Card className="text-center text-[14px] text-[#64748B] py-10">
-          No report formats created by an admin yet.
-        </Card>
-      ) : (
-        <>
-          {/* 1. Template Selection & Dynamic Input Fields */}
-          <Card className="flex flex-col gap-4">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-semibold text-[#0F172A]">
-                1. Select Report Format
-              </span>
-              <select
-                value={selectedTemplateId}
-                onChange={(e) => {
-                  setSelectedTemplateId(e.target.value);
-                  setEntryValues({});
-                }}
-              >
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+      {/* Inputs Card (Local React state only — never saved to Supabase) */}
+      <Card className="flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[14px] font-semibold text-[#0F172A]">
+            Sales &amp; Achievement Data
+          </span>
+          <span className="text-[12px] text-[#64748B] tabular-nums">{liveTimestamp}</span>
+        </div>
 
-            {activeTemplate && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#E2E8F0]">
-                {activeTemplate.fields.map((field) => (
+        <label className="flex flex-col gap-1">
+          <span className="text-[12px] font-medium text-[#475569]">
+            Score @ Label (optional — defaults to live timestamp)
+          </span>
+          <input
+            type="text"
+            maxLength={60}
+            value={sales.scoreLabel}
+            onChange={(e) => setSales((s) => ({ ...s, scoreLabel: e.target.value }))}
+            placeholder={liveTimestamp}
+          />
+        </label>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="flex flex-col gap-1">
+            <span className="text-[12px] font-medium text-[#475569]">LYSDT</span>
+            <input
+              type="number"
+              min="0"
+              value={sales.lysdt}
+              onChange={(e) => setSales((s) => ({ ...s, lysdt: e.target.value }))}
+              placeholder="0"
+              className="tabular-nums"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[12px] font-medium text-[#475569]">TGT Quantity</span>
+            <input
+              type="number"
+              min="0"
+              value={sales.tgtQty}
+              onChange={(e) => setSales((s) => ({ ...s, tgtQty: e.target.value }))}
+              placeholder="0"
+              className="tabular-nums"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[12px] font-medium text-[#475569]">Ach Quantity</span>
+            <input
+              type="number"
+              min="0"
+              value={sales.achQty}
+              onChange={(e) => setSales((s) => ({ ...s, achQty: e.target.value }))}
+              placeholder="0"
+              className="tabular-nums"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[12px] font-medium text-[#475569]">Total Value</span>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={sales.totalValue}
+              onChange={(e) => setSales((s) => ({ ...s, totalValue: e.target.value }))}
+              placeholder="0"
+              className="tabular-nums"
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#E2E8F0]">
+          <label className="flex flex-col gap-1 min-w-0">
+            <span className="text-[12px] font-medium text-[#475569] truncate">VAS value</span>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={sales.vasValue}
+              onChange={(e) => setSales((s) => ({ ...s, vasValue: e.target.value }))}
+              placeholder="0"
+              className="tabular-nums px-2.5"
+            />
+          </label>
+          <label className="flex flex-col gap-1 min-w-0">
+            <span className="text-[12px] font-medium text-[#475569] truncate">CD Value</span>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={sales.cdValue}
+              onChange={(e) => setSales((s) => ({ ...s, cdValue: e.target.value }))}
+              placeholder="0"
+              className="tabular-nums px-2.5"
+            />
+          </label>
+          <label className="flex flex-col gap-1 min-w-0">
+            <span className="text-[12px] font-medium text-[#475569] truncate">Acc Value</span>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={sales.accValue}
+              onChange={(e) => setSales((s) => ({ ...s, accValue: e.target.value }))}
+              placeholder="0"
+              className="tabular-nums px-2.5"
+            />
+          </label>
+        </div>
+
+        {/* Admin-defined Focus Parameters (hidden if empty) */}
+        {!loading && templates.length > 0 && (
+          <div className="flex flex-col gap-3 pt-3 border-t border-[#E2E8F0]">
+            {templates.length > 1 && (
+              <label className="flex flex-col gap-1">
+                <span className="text-[12px] font-semibold text-[#0F172A]">
+                  Focus Parameter Format
+                </span>
+                <select
+                  value={selectedTemplateId}
+                  onChange={(e) => {
+                    setSelectedTemplateId(e.target.value);
+                    setFocusValues({});
+                  }}
+                >
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            {focusFields.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {focusFields.map((field) => (
                   <label key={field.id} className="flex flex-col gap-1">
-                    <span className="text-[13px] font-medium text-[#0F172A]">
+                    <span className="text-[12px] font-medium text-[#475569]">
                       {field.label}
                     </span>
                     <input
@@ -634,98 +1006,64 @@ export default function ReportsPage() {
                           ? "date"
                           : "text"
                       }
-                      value={entryValues[field.id] || ""}
+                      value={focusValues[field.id] || ""}
                       onChange={(e) =>
-                        setEntryValues((prev) => ({
+                        setFocusValues((prev) => ({
                           ...prev,
                           [field.id]: e.target.value,
                         }))
                       }
-                      placeholder={field.type === "Number" ? "0" : `Enter ${field.label}`}
+                      placeholder={`Enter ${field.label}`}
                     />
                   </label>
                 ))}
               </div>
             )}
-          </Card>
-
-          {/* 2. Theme Swatches & Layout Chips */}
-          <Card className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[13px] font-semibold text-[#0F172A]">
-                2. Theme Color
-              </span>
-              <div className="flex items-center gap-2.5">
-                {THEMES.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    aria-label={t.name}
-                    title={t.name}
-                    onClick={() => setThemeId(t.id)}
-                    style={{ backgroundColor: t.bg }}
-                    className={cn(
-                      "w-7 h-7 rounded-full cursor-pointer transition-transform",
-                      themeId === t.id
-                        ? "ring-2 ring-offset-2 ring-[#0F172A] scale-110"
-                        : "opacity-80 hover:opacity-100"
-                    )}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setLayout("modern-card")}
-                className={cn(
-                  "py-2 px-3 rounded-full text-[13px] font-medium border cursor-pointer transition-colors",
-                  layout === "modern-card"
-                    ? "bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]"
-                    : "bg-white text-[#475569] border-[#E2E8F0]"
-                )}
-              >
-                Modern Card
-              </button>
-              <button
-                type="button"
-                onClick={() => setLayout("clean-table")}
-                className={cn(
-                  "py-2 px-3 rounded-full text-[13px] font-medium border cursor-pointer transition-colors",
-                  layout === "clean-table"
-                    ? "bg-[#EFF6FF] text-[#2563EB] border-[#2563EB]"
-                    : "bg-white text-[#475569] border-[#E2E8F0]"
-                )}
-              >
-                Clean Table
-              </button>
-            </div>
-          </Card>
-
-          {/* 3. Live Preview */}
-          <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-semibold text-[#0F172A]">
-              3. Live Preview
-            </span>
-            {renderPreviewContent(false)}
           </div>
+        )}
+      </Card>
 
-          {/* Hidden fixed 600px render for razor-sharp WhatsApp/mobile PNG capture */}
-          <div
-            aria-hidden="true"
-            style={{ position: "fixed", left: "-9999px", top: 0, width: "600px" }}
-          >
-            <div ref={exportRef}>{renderPreviewContent(true)}</div>
-          </div>
+      {/* Theme Selector */}
+      <Card className="flex items-center justify-between gap-3">
+        <span className="text-[13px] font-semibold text-[#0F172A]">Header Theme</span>
+        <div className="flex items-center gap-2.5">
+          {REPORT_THEMES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              title={t.name}
+              aria-label={t.name}
+              onClick={() => setThemeId(t.id)}
+              style={{ backgroundColor: t.headerBg }}
+              className={cn(
+                "w-7 h-7 rounded-full cursor-pointer transition-transform",
+                themeId === t.id
+                  ? "ring-2 ring-offset-2 ring-[#0F172A] scale-110"
+                  : "opacity-80 hover:opacity-100"
+              )}
+            />
+          ))}
+        </div>
+      </Card>
 
-          {/* 4. Save Report as PNG */}
-          <Button size="lg" fullWidth onClick={handleExportPng} disabled={exporting}>
-            <Download className="w-4 h-4" />
-            <span>{exporting ? "Generating 600px PNG..." : "Save Report as PNG"}</span>
-          </Button>
-        </>
-      )}
+      {/* Live Preview */}
+      <div className="flex flex-col gap-2">
+        <span className="text-[13px] font-semibold text-[#0F172A]">Live Preview</span>
+        <div className="overflow-x-auto rounded-lg">{renderReportCard(false)}</div>
+      </div>
+
+      {/* Off-screen fixed 600px container for ultra-sharp scale:3 PNG export */}
+      <div
+        aria-hidden="true"
+        style={{ position: "fixed", left: "-9999px", top: 0, width: "600px", background: "#FFFFFF" }}
+      >
+        <div ref={exportRef}>{renderReportCard(true)}</div>
+      </div>
+
+      <Button size="lg" fullWidth onClick={handleExportPng} disabled={exporting}>
+        <Download className="w-4 h-4" />
+        <span>{exporting ? "Generating crisp PNG..." : "Save Report as PNG"}</span>
+      </Button>
     </AppShell>
   );
 }
