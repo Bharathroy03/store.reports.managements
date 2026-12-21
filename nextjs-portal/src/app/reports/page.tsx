@@ -12,16 +12,44 @@ import type { ReportField, ReportFieldType, ReportTemplate } from "@/lib/types";
 import { cn, safeErrorMessage, uid } from "@/lib/utils";
 
 const REPORT_THEMES = [
-  { id: "royal-blue", name: "Royal Blue", headerBg: "#1E3A8A", highlightBg: "#EFF6FF", highlightText: "#1E3A8A" },
-  { id: "emerald", name: "Emerald", headerBg: "#065F46", highlightBg: "#ECFDF5", highlightText: "#065F46" },
-  { id: "dark-slate", name: "Dark Slate", headerBg: "#0F172A", highlightBg: "#F1F5F9", highlightText: "#0F172A" },
-  { id: "purple", name: "Purple", headerBg: "#5B21B6", highlightBg: "#F5F3FF", highlightText: "#5B21B6" },
+  {
+    id: "royal-blue",
+    name: "Deep Navy",
+    gradient: "linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%)",
+    accent: "#1E3A8A",
+    softBg: "#EFF6FF",
+    softBorder: "#BFDBFE",
+  },
+  {
+    id: "emerald",
+    name: "Emerald",
+    gradient: "linear-gradient(135deg, #064E3B 0%, #059669 100%)",
+    accent: "#065F46",
+    softBg: "#ECFDF5",
+    softBorder: "#A7F3D0",
+  },
+  {
+    id: "dark-slate",
+    name: "Dark Slate",
+    gradient: "linear-gradient(135deg, #0F172A 0%, #334155 100%)",
+    accent: "#0F172A",
+    softBg: "#F1F5F9",
+    softBorder: "#CBD5E1",
+  },
+  {
+    id: "purple",
+    name: "Purple",
+    gradient: "linear-gradient(135deg, #3B0764 0%, #6D28D9 100%)",
+    accent: "#5B21B6",
+    softBg: "#F5F3FF",
+    softBorder: "#DDD6FE",
+  },
 ] as const;
 
 type ThemeId = (typeof REPORT_THEMES)[number]["id"];
 
 const SYSTEM_FONT =
-  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+  'Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
 function formatIndiaTimestamp(date = new Date()): string {
   const formatted = new Intl.DateTimeFormat("en-IN", {
@@ -48,12 +76,12 @@ function getAttachBucket(pct: number): {
   border: string;
 } {
   if (pct > 10) {
-    return { label: "Above 10%", bg: "#DCFCE7", text: "#166534", border: "#22C55E" };
+    return { label: "Above 10%", bg: "#DCFCE7", text: "#166534", border: "#86EFAC" };
   }
   if (pct > 5) {
-    return { label: "5-10%", bg: "#DBEAFE", text: "#1E40AF", border: "#3B82F6" };
+    return { label: "5-10%", bg: "#FEF3C7", text: "#92400E", border: "#FCD34D" };
   }
-  return { label: "0-5%", bg: "#FEF3C7", text: "#92400E", border: "#F59E0B" };
+  return { label: "0-5%", bg: "#FEE2E2", text: "#991B1B", border: "#FCA5A5" };
 }
 
 function emptyReportField(): ReportField {
@@ -564,13 +592,28 @@ export default function ReportsPage() {
 
   const storeDisplayName = profile?.full_name || "Store";
   const scoreDisplay = sales.scoreLabel.trim() || liveTimestamp;
+  const filledFocusFields = focusFields.filter(
+    (f) => String(focusValues[f.id] || "").trim().length > 0
+  );
 
   const cellBase: React.CSSProperties = {
-    border: "1px solid #CBD5E1",
-    padding: "10px 14px",
+    padding: "12px 16px",
     fontSize: "13px",
-    lineHeight: "1.35",
+    lineHeight: "1.4",
     color: "#0F172A",
+    fontFamily: SYSTEM_FONT,
+    fontVariantNumeric: "tabular-nums",
+    borderBottom: "1px solid #E2E8F0",
+  };
+
+  const thBase: React.CSSProperties = {
+    padding: "12px 16px",
+    fontSize: "12px",
+    lineHeight: "1.3",
+    fontWeight: 700,
+    letterSpacing: "0.04em",
+    textTransform: "uppercase",
+    color: "#FFFFFF",
     fontFamily: SYSTEM_FONT,
   };
 
@@ -580,265 +623,368 @@ export default function ReportsPage() {
         width: fixed600 ? "600px" : "100%",
         backgroundColor: "#FFFFFF",
         fontFamily: SYSTEM_FONT,
+        fontVariantNumeric: "tabular-nums",
         color: "#0F172A",
-        border: "1px solid #CBD5E1",
+        border: "1px solid #E2E8F0",
+        borderRadius: "16px",
+        overflow: "hidden",
         boxSizing: "border-box",
       }}
     >
-      {/* Header Banner */}
+      {/* Top Executive Banner */}
       <div
         style={{
-          backgroundColor: activeTheme.headerBg,
+          background: activeTheme.gradient,
           color: "#FFFFFF",
-          padding: "14px 16px",
+          padding: "20px 24px",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: "12px",
+          gap: "16px",
           flexWrap: fixed600 ? "nowrap" : "wrap",
-          fontWeight: 700,
-          fontSize: "14px",
         }}
       >
-        <div style={{ minWidth: 0 }}>Store Name: {storeDisplayName}</div>
-        <div style={{ whiteSpace: "nowrap", fontSize: "13px" }}>
-          Score @ {scoreDisplay}
+        <div style={{ minWidth: 0 }}>
+          <div
+            style={{
+              fontSize: "11px",
+              fontWeight: 600,
+              letterSpacing: "0.08em",
+              textTransform: "uppercase",
+              color: "#CBD5E1",
+              marginBottom: "4px",
+            }}
+          >
+            STORE
+          </div>
+          <div
+            style={{
+              fontSize: "18px",
+              fontWeight: 700,
+              color: "#FFFFFF",
+              lineHeight: 1.25,
+              wordBreak: "break-word",
+            }}
+          >
+            {storeDisplayName}
+          </div>
+        </div>
+
+        <div style={{ textAlign: "right", flexShrink: 0 }}>
+          <div
+            style={{
+              fontSize: "11px",
+              fontWeight: 600,
+              letterSpacing: "0.08em",
+              textTransform: "uppercase",
+              color: "#CBD5E1",
+              marginBottom: "4px",
+            }}
+          >
+            SCORE @
+          </div>
+          <div
+            style={{
+              fontSize: "14px",
+              fontWeight: 500,
+              color: "#CBD5E1",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {scoreDisplay}
+          </div>
         </div>
       </div>
 
-      <div style={{ padding: "14px", display: "flex", flexDirection: "column", gap: "14px" }}>
-        {/* Section 1: Sales & Achievement Table */}
-        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
-          <tbody>
-            <tr>
-              <td style={{ ...cellBase, width: "42%", fontWeight: 600 }}>LYSDT</td>
-              <td style={{ ...cellBase, width: "30%", textAlign: "right", fontWeight: 600 }}>
-                {lysdt.toLocaleString("en-IN")}
-              </td>
-              <td style={{ ...cellBase, width: "28%", backgroundColor: "#F8FAFC" }} />
-            </tr>
-            <tr>
-              <td style={{ ...cellBase, fontWeight: 600 }}>TGT Quantity</td>
-              <td style={{ ...cellBase, textAlign: "right", fontWeight: 600 }}>
-                {tgtQty.toLocaleString("en-IN")}
-              </td>
-              <td style={{ ...cellBase, textAlign: "center", fontWeight: 700, backgroundColor: "#F8FAFC" }}>
-                : % of ACH
-              </td>
-            </tr>
-            <tr>
-              <td style={{ ...cellBase, fontWeight: 600 }}>Ach Quantity</td>
-              <td style={{ ...cellBase, textAlign: "right", fontWeight: 600 }}>
-                {achQty.toLocaleString("en-IN")}
-              </td>
-              <td
-                style={{
-                  ...cellBase,
-                  textAlign: "center",
-                  fontWeight: 700,
-                  fontSize: "15px",
-                  backgroundColor: activeTheme.headerBg,
-                  color: "#FFFFFF",
-                }}
-              >
-                {achPct}%
-              </td>
-            </tr>
-            <tr>
-              <td style={{ ...cellBase, fontWeight: 600 }}>Total Value</td>
-              <td style={{ ...cellBase, textAlign: "right", fontWeight: 600 }}>
-                {totalValue.toLocaleString("en-IN")}
-              </td>
-              <td style={{ ...cellBase, backgroundColor: "#F8FAFC" }} />
-            </tr>
-          </tbody>
-        </table>
+      {/* Generous 24px Outer Card Padding */}
+      <div style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "20px" }}>
+        {/* Section 1: Sales & Achievement */}
+        <div
+          style={{
+            border: "1px solid #E2E8F0",
+            borderRadius: "12px",
+            overflow: "hidden",
+            backgroundColor: "#FFFFFF",
+          }}
+        >
+          {/* Row 1: LYSDT (clean 2-column row) */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "12px 16px",
+              backgroundColor: "#FFFFFF",
+              borderBottom: "1px solid #E2E8F0",
+            }}
+          >
+            <span style={{ fontSize: "13px", fontWeight: 500, color: "#475569" }}>
+              LYSDT
+            </span>
+            <span style={{ fontSize: "14px", fontWeight: 700, color: "#0F172A" }}>
+              {lysdt.toLocaleString("en-IN")}
+            </span>
+          </div>
 
-        {/* Section 2: Attach Parameters Table */}
-        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
-          <thead>
-            <tr>
-              <th
+          {/* Middle 2 Rows: TGT Quantity & Ach Quantity + Spanning Achievement Callout Box */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "stretch",
+              borderBottom: "1px solid #E2E8F0",
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div
                 style={{
-                  ...cellBase,
-                  width: "42%",
-                  backgroundColor: activeTheme.headerBg,
-                  color: "#FFFFFF",
-                  textAlign: "left",
-                  fontWeight: 700,
-                }}
-              >
-                Parameters
-              </th>
-              <th
-                style={{
-                  ...cellBase,
-                  width: "30%",
-                  backgroundColor: activeTheme.headerBg,
-                  color: "#FFFFFF",
-                  textAlign: "right",
-                  fontWeight: 700,
-                }}
-              >
-                Value
-              </th>
-              <th
-                style={{
-                  ...cellBase,
-                  width: "28%",
-                  backgroundColor: activeTheme.headerBg,
-                  color: "#FFFFFF",
-                  textAlign: "center",
-                  fontWeight: 700,
-                }}
-              >
-                % Attach
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td style={{ ...cellBase, fontWeight: 500 }}>VAS value</td>
-              <td style={{ ...cellBase, textAlign: "right" }}>
-                {vasValue.toLocaleString("en-IN")}
-              </td>
-              <td style={{ ...cellBase, textAlign: "center", fontWeight: 600 }}>
-                {vasPct.toFixed(1)}%
-              </td>
-            </tr>
-            <tr>
-              <td style={{ ...cellBase, fontWeight: 500 }}>CD Value</td>
-              <td style={{ ...cellBase, textAlign: "right" }}>
-                {cdValue.toLocaleString("en-IN")}
-              </td>
-              <td style={{ ...cellBase, textAlign: "center", fontWeight: 600 }}>
-                {cdPct.toFixed(1)}%
-              </td>
-            </tr>
-            <tr>
-              <td style={{ ...cellBase, fontWeight: 500 }}>Acc Value</td>
-              <td style={{ ...cellBase, textAlign: "right" }}>
-                {accValue.toLocaleString("en-IN")}
-              </td>
-              <td style={{ ...cellBase, textAlign: "center", fontWeight: 600 }}>
-                {accPct.toFixed(1)}%
-              </td>
-            </tr>
-            <tr>
-              <td
-                style={{
-                  ...cellBase,
-                  fontWeight: 700,
-                  backgroundColor: activeTheme.highlightBg,
-                  color: activeTheme.highlightText,
-                }}
-              >
-                Total attach
-              </td>
-              <td
-                style={{
-                  ...cellBase,
-                  textAlign: "right",
-                  fontWeight: 700,
-                  backgroundColor: activeTheme.highlightBg,
-                  color: activeTheme.highlightText,
-                }}
-              >
-                {totalAttach.toLocaleString("en-IN")}
-              </td>
-              <td
-                style={{
-                  ...cellBase,
-                  textAlign: "center",
-                  fontWeight: 700,
-                  backgroundColor: activeTheme.highlightBg,
-                  color: activeTheme.highlightText,
-                }}
-              >
-                {totalAttachPct.toFixed(1)}%
-              </td>
-            </tr>
-            <tr>
-              <td
-                colSpan={3}
-                style={{
-                  ...cellBase,
-                  textAlign: "center",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  padding: "12px 16px",
                   backgroundColor: "#F8FAFC",
-                  fontWeight: 600,
+                  borderBottom: "1px solid #E2E8F0",
                 }}
               >
-                <span style={{ marginRight: "8px", color: "#334155" }}>
-                  % Attach Bucket:
+                <span style={{ fontSize: "13px", fontWeight: 500, color: "#475569" }}>
+                  TGT Quantity
                 </span>
-                <span
+                <span style={{ fontSize: "14px", fontWeight: 700, color: "#0F172A" }}>
+                  {tgtQty.toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  padding: "12px 16px",
+                  backgroundColor: "#FFFFFF",
+                }}
+              >
+                <span style={{ fontSize: "13px", fontWeight: 500, color: "#475569" }}>
+                  Ach Quantity
+                </span>
+                <span style={{ fontSize: "14px", fontWeight: 700, color: "#0F172A" }}>
+                  {achQty.toLocaleString("en-IN")}
+                </span>
+              </div>
+            </div>
+
+            {/* Highlighted Achievement Callout Box */}
+            <div
+              style={{
+                width: "148px",
+                padding: "10px 14px",
+                backgroundColor: "#F8FAFC",
+                borderLeft: "1px solid #E2E8F0",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <div
+                style={{
+                  width: "100%",
+                  backgroundColor: activeTheme.softBg,
+                  border: `1px solid ${activeTheme.softBorder}`,
+                  borderRadius: "10px",
+                  padding: "10px 12px",
+                  textAlign: "center",
+                }}
+              >
+                <div
                   style={{
-                    display: "inline-block",
-                    padding: "3px 12px",
-                    borderRadius: "9999px",
-                    fontSize: "12px",
-                    fontWeight: 700,
-                    backgroundColor: bucket.bg,
-                    color: bucket.text,
-                    border: `1px solid ${bucket.border}`,
+                    fontSize: "11px",
+                    fontWeight: 600,
+                    letterSpacing: "0.06em",
+                    textTransform: "uppercase",
+                    color: "#475569",
                   }}
                 >
-                  {bucket.label}
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                  % OF ACH
+                </div>
+                <div
+                  style={{
+                    fontSize: "22px",
+                    fontWeight: 800,
+                    color: activeTheme.accent,
+                    lineHeight: 1.2,
+                    marginTop: "2px",
+                  }}
+                >
+                  {achPct}%
+                </div>
+              </div>
+            </div>
+          </div>
 
-        {/* Section 3: Dynamic Focus Parameters (hidden when Admin hasn't added any) */}
-        {focusFields.length > 0 && (
+          {/* Row 4: Total Value (clean 2-column row) */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "12px 16px",
+              backgroundColor: "#F8FAFC",
+            }}
+          >
+            <span style={{ fontSize: "13px", fontWeight: 600, color: "#0F172A" }}>
+              Total Value
+            </span>
+            <span style={{ fontSize: "15px", fontWeight: 700, color: "#0F172A" }}>
+              {totalValue.toLocaleString("en-IN")}
+            </span>
+          </div>
+        </div>
+
+        {/* Section 2: Attach Parameters Table (50% / 25% / 25%) */}
+        <div
+          style={{
+            border: "1px solid #E2E8F0",
+            borderRadius: "12px",
+            overflow: "hidden",
+            backgroundColor: "#FFFFFF",
+          }}
+        >
           <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
             <thead>
-              <tr>
-                <th
-                  style={{
-                    ...cellBase,
-                    width: "52%",
-                    backgroundColor: activeTheme.headerBg,
-                    color: "#FFFFFF",
-                    textAlign: "left",
-                    fontWeight: 700,
-                  }}
-                >
-                  Field (Focus Parameters)
-                </th>
-                <th
-                  style={{
-                    ...cellBase,
-                    width: "48%",
-                    backgroundColor: activeTheme.headerBg,
-                    color: "#FFFFFF",
-                    textAlign: "right",
-                    fontWeight: 700,
-                  }}
-                >
-                  Value
-                </th>
+              <tr style={{ background: activeTheme.gradient }}>
+                <th style={{ ...thBase, width: "50%", textAlign: "left" }}>Parameters</th>
+                <th style={{ ...thBase, width: "25%", textAlign: "right" }}>Value</th>
+                <th style={{ ...thBase, width: "25%", textAlign: "right" }}>% Attach</th>
               </tr>
             </thead>
             <tbody>
-              {focusFields.map((field) => (
-                <tr key={field.id}>
-                  <td style={{ ...cellBase, fontWeight: 500 }}>{field.label}</td>
-                  <td
-                    style={{
-                      ...cellBase,
-                      textAlign: "right",
-                      fontWeight: 600,
-                      wordBreak: "break-word",
-                    }}
-                  >
-                    {focusValues[field.id]?.trim() || "—"}
-                  </td>
-                </tr>
-              ))}
+              <tr style={{ backgroundColor: "#FFFFFF" }}>
+                <td style={{ ...cellBase, fontWeight: 500, color: "#334155" }}>VAS value</td>
+                <td style={{ ...cellBase, textAlign: "right", fontWeight: 600 }}>
+                  {vasValue.toLocaleString("en-IN")}
+                </td>
+                <td style={{ ...cellBase, textAlign: "right", fontWeight: 600, color: "#475569" }}>
+                  {vasPct.toFixed(1)}%
+                </td>
+              </tr>
+              <tr style={{ backgroundColor: "#F8FAFC" }}>
+                <td style={{ ...cellBase, fontWeight: 500, color: "#334155" }}>CD Value</td>
+                <td style={{ ...cellBase, textAlign: "right", fontWeight: 600 }}>
+                  {cdValue.toLocaleString("en-IN")}
+                </td>
+                <td style={{ ...cellBase, textAlign: "right", fontWeight: 600, color: "#475569" }}>
+                  {cdPct.toFixed(1)}%
+                </td>
+              </tr>
+              <tr style={{ backgroundColor: "#FFFFFF" }}>
+                <td style={{ ...cellBase, fontWeight: 500, color: "#334155" }}>Acc Value</td>
+                <td style={{ ...cellBase, textAlign: "right", fontWeight: 600 }}>
+                  {accValue.toLocaleString("en-IN")}
+                </td>
+                <td style={{ ...cellBase, textAlign: "right", fontWeight: 600, color: "#475569" }}>
+                  {accPct.toFixed(1)}%
+                </td>
+              </tr>
+              <tr style={{ backgroundColor: "#F1F5F9" }}>
+                <td style={{ ...cellBase, fontWeight: 700, color: "#0F172A" }}>
+                  Total attach
+                </td>
+                <td style={{ ...cellBase, textAlign: "right", fontWeight: 700, color: "#0F172A" }}>
+                  {totalAttach.toLocaleString("en-IN")}
+                </td>
+                <td style={{ ...cellBase, textAlign: "right", fontWeight: 700, color: "#0F172A" }}>
+                  {totalAttachPct.toFixed(1)}%
+                </td>
+              </tr>
             </tbody>
           </table>
+
+          {/* Centered % Attach Bucket Container (ample padding so html2canvas never clips) */}
+          <div
+            style={{
+              padding: "12px 16px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "10px",
+              backgroundColor: "#FFFFFF",
+            }}
+          >
+            <span style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}>
+              % Attach Bucket:
+            </span>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "4px 12px",
+                borderRadius: "9999px",
+                fontSize: "12px",
+                fontWeight: 700,
+                lineHeight: "1.2",
+                backgroundColor: bucket.bg,
+                color: bucket.text,
+                border: `1px solid ${bucket.border}`,
+              }}
+            >
+              {bucket.label}
+            </span>
+          </div>
+        </div>
+
+        {/* Section 3: Dynamic Focus Parameters (only rendered when >=1 field has a value) */}
+        {filledFocusFields.length > 0 && (
+          <div
+            style={{
+              border: "1px solid #E2E8F0",
+              borderRadius: "12px",
+              overflow: "hidden",
+              backgroundColor: "#FFFFFF",
+            }}
+          >
+            <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+              <thead>
+                <tr style={{ background: activeTheme.gradient }}>
+                  <th style={{ ...thBase, width: "70%", textAlign: "left" }}>
+                    Focus Parameters
+                  </th>
+                  <th style={{ ...thBase, width: "30%", textAlign: "right" }}>Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filledFocusFields.map((field, idx) => (
+                  <tr
+                    key={field.id}
+                    style={{ backgroundColor: idx % 2 === 0 ? "#FFFFFF" : "#F8FAFC" }}
+                  >
+                    <td
+                      style={{
+                        ...cellBase,
+                        fontWeight: 500,
+                        color: "#334155",
+                        borderBottom:
+                          idx === filledFocusFields.length - 1 ? "none" : "1px solid #E2E8F0",
+                      }}
+                    >
+                      {field.label}
+                    </td>
+                    <td
+                      style={{
+                        ...cellBase,
+                        textAlign: "right",
+                        fontWeight: 700,
+                        color: "#0F172A",
+                        wordBreak: "break-word",
+                        borderBottom:
+                          idx === filledFocusFields.length - 1 ? "none" : "1px solid #E2E8F0",
+                      }}
+                    >
+                      {focusValues[field.id].trim()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>
@@ -1034,7 +1180,7 @@ export default function ReportsPage() {
               title={t.name}
               aria-label={t.name}
               onClick={() => setThemeId(t.id)}
-              style={{ backgroundColor: t.headerBg }}
+              style={{ background: t.gradient }}
               className={cn(
                 "w-7 h-7 rounded-full cursor-pointer transition-transform",
                 themeId === t.id
