@@ -199,9 +199,11 @@
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
 
+  var DEFAULT_MEMBER_PAGES = ['reports', 'create-report'];
+
   function sanitizeAllowedPages(pages, role) {
     if (role === 'admin') return ALL_PAGES.slice();
-    if (!Array.isArray(pages)) return ['reports'];
+    if (!Array.isArray(pages)) return DEFAULT_MEMBER_PAGES.slice();
     var out = [];
     pages.forEach(function (p) {
       if (typeof p === 'string' && ALL_PAGES.indexOf(p) !== -1 && out.indexOf(p) === -1) {
@@ -234,8 +236,23 @@
     forms: [],
     tasks: [],
     submissions: [],
-    reportFormat: defaultReportFormat()
+    reportFormat: defaultReportFormat(),
+    savedReports: []
   };
+
+  function mapSavedReportRow(row) {
+    return {
+      id: row.id,
+      createdBy: row.created_by,
+      headerTitle: row.header_title || 'Operations Report',
+      storeName: row.store_name || '',
+      customData: row.custom_data || {},
+      scorecard: row.scorecard || {},
+      theme: row.theme || 'royal-blue',
+      layout: row.layout || 'clean-card',
+      createdAt: row.created_at
+    };
+  }
 
   function mapProfileRow(row) {
     var role = row.role === 'admin' ? 'admin' : 'member';
@@ -366,13 +383,27 @@
       return true;
     }
 
+    if (table === 'saved_reports') {
+      if (evt === 'DELETE' && oldRow && oldRow.id) {
+        cache.savedReports = cache.savedReports.filter(function (r) { return r.id !== oldRow.id; });
+        return true;
+      }
+      if (row && row.id) {
+        var mr = mapSavedReportRow(row);
+        var rIdx = cache.savedReports.findIndex(function (r) { return r.id === mr.id; });
+        if (rIdx >= 0) cache.savedReports[rIdx] = mr;
+        else cache.savedReports.unshift(mr);
+        return true;
+      }
+    }
+
     return false;
   }
 
   function startRealtime() {
     stopRealtime();
     var sb = getClient();
-    var tables = ['profiles', 'forms', 'form_questions', 'tasks', 'form_submissions', 'report_formats'];
+    var tables = ['profiles', 'forms', 'form_questions', 'tasks', 'form_submissions', 'report_formats', 'saved_reports'];
     var ch = sb.channel('portal-live-sync');
 
     tables.forEach(function (tbl) {
@@ -515,7 +546,8 @@
             sb.from('form_questions').select('id, form_id, position, label, type, options, required').order('position', { ascending: true }),
             sb.from('tasks').select('id, form_id, assignee_id, due_date, status, completed_at, created_at').order('created_at', { ascending: false }),
             sb.from('form_submissions').select('id, form_id, task_id, submitted_by, answers, submitted_at').order('submitted_at', { ascending: false }),
-            sb.from('report_formats').select('header_title, logo_url, logo_name, required_fields, include_kpi, include_signature').eq('id', 1).maybeSingle()
+            sb.from('report_formats').select('header_title, logo_url, logo_name, required_fields, include_kpi, include_signature').eq('id', 1).maybeSingle(),
+            sb.from('saved_reports').select('id, created_by, header_title, store_name, custom_data, scorecard, theme, layout, created_at').order('created_at', { ascending: false })
           ]));
         } catch (err) {
           handlePotentialAuthError(err);
@@ -535,7 +567,7 @@
           email: userEmail,
           role: 'member',
           initials: computeInitials(userEmail),
-          allowedPages: ['reports']
+          allowedPages: ['reports', 'create-report']
         };
 
         var qByForm = {};
@@ -563,6 +595,10 @@
           };
         } else {
           cache.reportFormat = defaultReportFormat();
+        }
+
+        if (results[6] && !results[6].error) {
+          cache.savedReports = (results[6].data || []).map(mapSavedReportRow);
         }
       })();
 
@@ -1065,6 +1101,57 @@
         includeSignature: !!res.data.include_signature
       };
       return Store.getReportFormat();
+    },
+
+    // --- Saved Reports (Members & Admins) ---
+    getSavedReports: function () {
+      return cache.savedReports.slice();
+    },
+
+    saveReport: async function (data) {
+      if (!Store.isAdmin() && !Store.hasPageAccess('create-report')) {
+        throw makeSafeError('You do not have permission to create reports.', '42501');
+      }
+      checkRateLimit('write');
+      markLocalWrite();
+      var sb = getClient();
+      var user = cache.currentUser;
+      var headerTitle = String(data.headerTitle || 'Operations Report').trim().slice(0, 120);
+      var storeName = String(data.storeName || '').trim().slice(0, 120);
+
+      var res = await withTimeout(
+        sb.from('saved_reports')
+          .insert({
+            created_by: user.id,
+            header_title: headerTitle,
+            store_name: storeName,
+            custom_data: data.customData || {},
+            scorecard: data.scorecard || {},
+            theme: String(data.theme || 'royal-blue').slice(0, 32),
+            layout: String(data.layout || 'clean-card').slice(0, 32)
+          })
+          .select('id, created_by, header_title, store_name, custom_data, scorecard, theme, layout, created_at')
+          .single()
+      );
+      if (res.error) {
+        handlePotentialAuthError(res.error);
+        throw res.error;
+      }
+      var mapped = mapSavedReportRow(res.data);
+      cache.savedReports.unshift(mapped);
+      return mapped;
+    },
+
+    deleteSavedReport: async function (id) {
+      checkRateLimit('write');
+      markLocalWrite();
+      var sb = getClient();
+      var res = await withTimeout(sb.from('saved_reports').delete().eq('id', id));
+      if (res.error) {
+        handlePotentialAuthError(res.error);
+        throw res.error;
+      }
+      cache.savedReports = cache.savedReports.filter(function (r) { return r.id !== id; });
     }
   };
 

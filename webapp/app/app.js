@@ -1,3 +1,4 @@
+
 /* =====================================================================
    Team Operations Portal — App Controller
    (Realtime RBAC, Per-Page Access Control, Admin User CRUD, Clean URLs)
@@ -50,6 +51,7 @@
     formatDraft: null,
     scorecardTheme: 'royal-blue',
     scorecardLayout: 'clean-card',
+    customReportData: {},
     inFlight: false
   };
 
@@ -248,16 +250,35 @@
     });
   }
 
-  function exportElementAsPng(element, filename, btnEl, labelEl, idleText) {
+  function exportElementAsPng(element, filename, btnEl, labelEl, idleText, fixedWidth) {
     if (typeof window.html2canvas !== 'function') {
       showToast('Export tool is unavailable right now. Check your internet connection.', 'error');
       return;
     }
     labelEl.textContent = 'Exporting...';
     btnEl.disabled = true;
-    window.html2canvas(element, {
+
+    var target = element;
+    var tempWrap = null;
+    if (fixedWidth) {
+      tempWrap = document.createElement('div');
+      tempWrap.style.position = 'fixed';
+      tempWrap.style.left = '-9999px';
+      tempWrap.style.top = '0';
+      tempWrap.style.width = fixedWidth + 'px';
+      tempWrap.style.background = '#FFFFFF';
+      var clone = element.cloneNode(true);
+      clone.style.width = fixedWidth + 'px';
+      tempWrap.appendChild(clone);
+      document.body.appendChild(tempWrap);
+      target = clone;
+    }
+
+    window.html2canvas(target, {
       backgroundColor: '#FFFFFF',
       scale: 2,
+      width: fixedWidth || undefined,
+      windowWidth: fixedWidth || undefined,
       useCORS: true,
       logging: false
     }).then(function (canvas) {
@@ -271,6 +292,7 @@
       showToast('Could not generate PNG image.', 'error');
       labelEl.textContent = idleText;
     }).finally(function () {
+      if (tempWrap && tempWrap.parentNode) tempWrap.parentNode.removeChild(tempWrap);
       btnEl.disabled = false;
       setTimeout(function () {
         labelEl.textContent = idleText;
@@ -967,6 +989,42 @@
           '</tr>';
       }).join('');
     }
+
+    renderSavedReportsList();
+  }
+
+  function renderSavedReportsList() {
+    var list = Store.getSavedReports();
+    var currentUser = Store.getSessionUser();
+    var isAdmin = Store.isAdmin();
+    $('saved-reports-count').textContent = String(list.length);
+
+    if (list.length === 0) {
+      $('saved-reports-list').innerHTML =
+        '<div class="p-lg text-center rounded-lg border border-dashed border-light-outline-variant bg-light-surface-container-lowest text-body-sm text-light-on-surface-variant">' +
+        'No saved reports yet. Tap <strong>Create Report</strong> to fill and save one.' +
+        '</div>';
+      return;
+    }
+
+    $('saved-reports-list').innerHTML = list.map(function (r) {
+      var author = Store.getUserById(r.createdBy);
+      var canDel = isAdmin || (currentUser && r.createdBy === currentUser.id);
+      return (
+        '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md flex flex-wrap items-center justify-between gap-sm shadow-sm">' +
+          '<div class="min-w-0 flex-1">' +
+            '<div class="text-label-lg text-light-on-surface truncate">' + escapeHtml(r.storeName || r.headerTitle) + '</div>' +
+            '<div class="text-label-sm text-light-on-surface-variant truncate">' +
+              escapeHtml(r.headerTitle) + ' · ' + escapeHtml(author ? author.name : 'Member') + ' · ' + escapeHtml(formatDate(r.createdAt)) +
+            '</div>' +
+          '</div>' +
+          '<div class="flex items-center gap-xs shrink-0">' +
+            '<button type="button" data-open-saved-report="' + escapeHtml(r.id) + '" class="btn btn-outline-primary btn-sm">Open</button>' +
+            (canDel ? '<button type="button" data-delete-saved-report="' + escapeHtml(r.id) + '" aria-label="Delete saved report" class="btn-icon btn-icon-danger"><span class="material-symbols-outlined text-title-md">delete</span></button>' : '') +
+          '</div>' +
+        '</article>'
+      );
+    }).join('');
   }
 
   // --- VIEW: REPORT FORMAT SETUP ---
@@ -1072,7 +1130,72 @@
     } else {
       $('sc-preview-logo').hidden = true;
     }
+
+    renderCustomReportInputs(format);
     syncScorecard();
+  }
+
+  function renderCustomReportInputs(format) {
+    var fields = (format && Array.isArray(format.requiredFields)) ? format.requiredFields : [];
+    var wrap = $('sc-custom-fields-wrap');
+    var list = $('sc-custom-fields-list');
+    if (!fields.length) {
+      wrap.hidden = true;
+      list.innerHTML = '';
+      return;
+    }
+    wrap.hidden = false;
+    list.innerHTML = fields.map(function (f) {
+      var val = appState.customReportData[f.id] || '';
+      var inputType = f.type === 'Number' ? 'number' : 'text';
+      var fieldHtml = f.type === 'Long Text'
+        ? '<textarea rows="2" maxlength="500" data-sc-custom="' + escapeHtml(f.id) + '" placeholder="Enter ' + escapeHtml(f.name) + '" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm resize-none">' + escapeHtml(val) + '</textarea>'
+        : '<input type="' + inputType + '" maxlength="200" data-sc-custom="' + escapeHtml(f.id) + '" value="' + escapeHtml(val) + '" placeholder="Enter ' + escapeHtml(f.name) + '" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">';
+      return '<label class="flex flex-col gap-xs min-w-0' + (f.type === 'Long Text' ? ' sm:col-span-2' : '') + '">' +
+        '<span class="text-label-sm text-light-on-surface truncate">' + escapeHtml(f.name) + '</span>' +
+        fieldHtml +
+        '</label>';
+    }).join('');
+  }
+
+  function applyThemeToScorecard(themeKey) {
+    var themeClasses = {
+      'royal-blue': { bg: 'bg-light-primary', ring: 'ring-light-primary' },
+      'emerald': { bg: 'bg-light-success', ring: 'ring-light-success' },
+      'dark-slate': { bg: 'bg-light-on-surface', ring: 'ring-light-on-surface' }
+    };
+    var chosen = themeClasses[themeKey] ? themeKey : 'royal-blue';
+    appState.scorecardTheme = chosen;
+    document.querySelectorAll('.sc-theme-swatch').forEach(function (s) {
+      var t = s.getAttribute('data-theme');
+      s.setAttribute('aria-checked', String(t === chosen));
+      s.classList.remove('ring-2', 'ring-offset-2', 'ring-light-primary', 'ring-light-success', 'ring-light-on-surface');
+      if (t === chosen) {
+        s.classList.add('ring-2', 'ring-offset-2', themeClasses[t].ring);
+        s.classList.remove('ring-1', 'ring-light-outline-variant');
+      } else {
+        s.classList.add('ring-1', 'ring-light-outline-variant');
+      }
+    });
+    [$('sc-header-rows'), $('sc-p-ach-pct-cell'), $('sc-params-header'), $('sc-total-row')].forEach(function (el) {
+      el.classList.remove('bg-light-primary', 'bg-light-success', 'bg-light-on-surface');
+      el.classList.add(themeClasses[chosen].bg);
+    });
+  }
+
+  function applyLayoutToScorecard(layoutKey) {
+    var layout = layoutKey === 'executive-table' ? 'executive-table' : 'clean-card';
+    appState.scorecardLayout = layout;
+    document.querySelectorAll('.sc-layout-chip').forEach(function (c) {
+      var active = c.getAttribute('data-layout') === layout;
+      c.setAttribute('aria-checked', String(active));
+      c.className = 'sc-layout-chip chip w-full' + (active ? ' chip-active' : '');
+    });
+    var card = $('sc-preview-card');
+    card.classList.toggle('gap-sm', layout === 'executive-table');
+    card.classList.toggle('p-sm', layout === 'executive-table');
+    card.classList.toggle('gap-md', layout !== 'executive-table');
+    card.classList.toggle('p-md', layout !== 'executive-table');
   }
 
   function applyPctBadge(cellEl, pct) {
@@ -1117,6 +1240,22 @@
     applyPctBadge($('sc-p-vas-pct-cell'), vasPct);
     applyPctBadge($('sc-p-cd-pct-cell'), cdPct);
     applyPctBadge($('sc-p-acc-pct-cell'), accPct);
+
+    // Sync Admin-configured Report Format fields into preview card
+    var format = Store.getReportFormat();
+    var rFields = (format && Array.isArray(format.requiredFields)) ? format.requiredFields : [];
+    var customWrap = $('sc-preview-custom-wrap');
+    if (rFields.length === 0) {
+      customWrap.hidden = true;
+    } else {
+      customWrap.hidden = false;
+      $('sc-preview-custom-tbody').innerHTML = rFields.map(function (f) {
+        return '<tr>' +
+          '<td class="px-sm py-xs text-left text-body-sm text-light-on-surface-variant">' + escapeHtml(f.name) + '</td>' +
+          '<td class="px-sm py-xs text-right text-body-sm font-medium text-light-on-surface break-anywhere">' + escapeHtml(appState.customReportData[f.id] || '—') + '</td>' +
+          '</tr>';
+      }).join('');
+    }
   }
 
   // --- VIEW: USERS CRUD & REALTIME PAGE ACCESS ---
@@ -1502,6 +1641,41 @@
       appState.selectedReportDays = e.target.value;
       renderReportsView();
     });
+    $('saved-reports-list').addEventListener('click', async function (e) {
+      var openBtn = e.target.closest('button[data-open-saved-report]');
+      if (openBtn) {
+        var r = Store.getSavedReports().find(function (x) { return x.id === openBtn.getAttribute('data-open-saved-report'); });
+        if (!r) return;
+        var sc = r.scorecard || {};
+        $('sc-store-name').value = r.storeName || '';
+        $('sc-lysdt').value = sc.lysdt != null ? sc.lysdt : '';
+        $('sc-tgt-qty').value = sc.tgt != null ? sc.tgt : '';
+        $('sc-ach-qty').value = sc.ach != null ? sc.ach : '';
+        $('sc-total-value').value = sc.totalVal != null ? sc.totalVal : '';
+        $('sc-vas').value = sc.vas != null ? sc.vas : '';
+        $('sc-cd').value = sc.cd != null ? sc.cd : '';
+        $('sc-acc').value = sc.acc != null ? sc.acc : '';
+        appState.customReportData = Object.assign({}, r.customData || {});
+        applyThemeToScorecard(r.theme);
+        applyLayoutToScorecard(r.layout);
+        navigate('create-report');
+        showToast('Loaded saved report.');
+        return;
+      }
+      var delBtn = e.target.closest('button[data-delete-saved-report]');
+      if (delBtn) {
+        delBtn.disabled = true;
+        try {
+          await Store.deleteSavedReport(delBtn.getAttribute('data-delete-saved-report'));
+          showToast('Saved report deleted.');
+          renderSavedReportsList();
+        } catch (err) {
+          showError(err);
+        } finally {
+          delBtn.disabled = false;
+        }
+      }
+    });
 
     // Report Format Setup
     $('format-add-field-btn').addEventListener('click', function () {
@@ -1558,6 +1732,45 @@
     ['sc-store-name', 'sc-lysdt', 'sc-tgt-qty', 'sc-ach-qty', 'sc-total-value', 'sc-vas', 'sc-cd', 'sc-acc'].forEach(function (id) {
       $(id).addEventListener('input', syncScorecard);
     });
+    $('sc-custom-fields-list').addEventListener('input', function (e) {
+      var key = e.target.getAttribute('data-sc-custom');
+      if (!key) return;
+      appState.customReportData[key] = e.target.value;
+      syncScorecard();
+    });
+    $('sc-save-report-btn').addEventListener('click', async function () {
+      var btn = $('sc-save-report-btn');
+      var label = $('sc-save-report-label');
+      var format = Store.getReportFormat();
+      btn.disabled = true;
+      label.textContent = 'Saving...';
+      try {
+        await Store.saveReport({
+          headerTitle: format.headerTitle || 'Operations Report',
+          storeName: $('sc-store-name').value.trim(),
+          customData: Object.assign({}, appState.customReportData),
+          scorecard: {
+            lysdt: safeNonNegativeNum($('sc-lysdt').value),
+            tgt: safeNonNegativeNum($('sc-tgt-qty').value),
+            ach: safeNonNegativeNum($('sc-ach-qty').value),
+            totalVal: safeNonNegativeNum($('sc-total-value').value),
+            vas: safeNonNegativeNum($('sc-vas').value),
+            cd: safeNonNegativeNum($('sc-cd').value),
+            acc: safeNonNegativeNum($('sc-acc').value)
+          },
+          theme: appState.scorecardTheme,
+          layout: appState.scorecardLayout
+        });
+        showToast('Report saved to database!');
+        label.textContent = 'Saved!';
+        setTimeout(function () { label.textContent = 'Save Report'; }, 1400);
+      } catch (err) {
+        showError(err);
+        label.textContent = 'Save Report';
+      } finally {
+        btn.disabled = false;
+      }
+    });
     $('sc-tab-enter').addEventListener('click', function () {
       $('sc-tab-enter').className = 'btn btn-sm btn-outline-primary w-full border-light-primary bg-light-primary-container text-light-on-primary-container';
       $('sc-tab-design').className = 'btn btn-sm w-full text-light-on-surface-variant';
@@ -1569,51 +1782,19 @@
       $('sc-design-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
 
-    var themeClasses = {
-      'royal-blue': { bg: 'bg-light-primary', ring: 'ring-light-primary' },
-      'emerald': { bg: 'bg-light-success', ring: 'ring-light-success' },
-      'dark-slate': { bg: 'bg-light-on-surface', ring: 'ring-light-on-surface' }
-    };
     document.querySelectorAll('.sc-theme-swatch').forEach(function (swatch) {
       swatch.addEventListener('click', function () {
-        var selected = swatch.getAttribute('data-theme');
-        appState.scorecardTheme = selected;
-        document.querySelectorAll('.sc-theme-swatch').forEach(function (s) {
-          var t = s.getAttribute('data-theme');
-          s.setAttribute('aria-checked', String(t === selected));
-          s.classList.remove('ring-2', 'ring-offset-2', 'ring-light-primary', 'ring-light-success', 'ring-light-on-surface');
-          if (t === selected) {
-            s.classList.add('ring-2', 'ring-offset-2', themeClasses[t].ring);
-            s.classList.remove('ring-1', 'ring-light-outline-variant');
-          } else {
-            s.classList.add('ring-1', 'ring-light-outline-variant');
-          }
-        });
-        [$('sc-header-rows'), $('sc-p-ach-pct-cell'), $('sc-params-header'), $('sc-total-row')].forEach(function (el) {
-          el.classList.remove('bg-light-primary', 'bg-light-success', 'bg-light-on-surface');
-          el.classList.add(themeClasses[selected].bg);
-        });
+        applyThemeToScorecard(swatch.getAttribute('data-theme'));
       });
     });
     document.querySelectorAll('.sc-layout-chip').forEach(function (chip) {
       chip.addEventListener('click', function () {
-        var layout = chip.getAttribute('data-layout');
-        appState.scorecardLayout = layout;
-        document.querySelectorAll('.sc-layout-chip').forEach(function (c) {
-          var active = c.getAttribute('data-layout') === layout;
-          c.setAttribute('aria-checked', String(active));
-          c.className = 'sc-layout-chip chip w-full' + (active ? ' chip-active' : '');
-        });
-        var card = $('sc-preview-card');
-        card.classList.toggle('gap-sm', layout === 'executive-table');
-        card.classList.toggle('p-sm', layout === 'executive-table');
-        card.classList.toggle('gap-md', layout !== 'executive-table');
-        card.classList.toggle('p-md', layout !== 'executive-table');
+        applyLayoutToScorecard(chip.getAttribute('data-layout'));
       });
     });
     $('sc-export-png-btn').addEventListener('click', function () {
       var slug = ($('sc-store-name').value.trim() || 'store').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      exportElementAsPng($('sc-preview-card'), slug + '-scorecard.png', $('sc-export-png-btn'), $('sc-export-png-label'), 'Save Report as PNG');
+      exportElementAsPng($('sc-preview-card'), slug + '-report-600px.png', $('sc-export-png-btn'), $('sc-export-png-label'), 'Save Report as PNG', 600);
     });
 
     // Users CRUD

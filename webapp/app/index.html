@@ -268,6 +268,15 @@
             </div>
           </footer>
         </article>
+
+        <!-- Saved Reports List (members see own; admins see all) -->
+        <section class="flex flex-col gap-sm">
+          <div class="flex items-center justify-between gap-sm">
+            <h3 class="text-title-md text-light-on-surface">Saved Reports</h3>
+            <span id="saved-reports-count" class="text-label-sm text-light-on-surface-variant tabular-nums">0</span>
+          </div>
+          <div id="saved-reports-list" class="flex flex-col gap-sm"></div>
+        </section>
       </section>
 
       <!-- VIEW 5: REPORT FORMAT SETUP (Admin Only) -->
@@ -343,6 +352,10 @@
             <span class="text-label-md text-light-on-surface">Store Name</span>
             <input id="sc-store-name" type="text" maxlength="120" value="" placeholder="Enter store name" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-md">
           </label>
+          <div id="sc-custom-fields-wrap" hidden class="flex flex-col gap-sm pt-sm border-t border-light-outline-variant">
+            <span class="text-label-sm font-semibold text-light-primary uppercase tracking-wide">Report Format Fields</span>
+            <div id="sc-custom-fields-list" class="grid grid-cols-1 sm:grid-cols-2 gap-sm"></div>
+          </div>
           <div class="grid grid-cols-2 gap-sm">
             <label class="flex flex-col gap-xs min-w-0">
               <span class="text-label-sm text-light-on-surface truncate">LYSDT</span>
@@ -479,6 +492,18 @@
             </table>
           </div>
 
+          <div id="sc-preview-custom-wrap" hidden class="table-scroll border border-light-outline-variant rounded-md">
+            <table class="w-full border-collapse scorecard-table">
+              <thead>
+                <tr class="bg-light-surface border-b border-light-outline-variant">
+                  <th class="px-sm py-xs text-left text-label-sm text-light-on-surface-variant">Field</th>
+                  <th class="px-sm py-xs text-right text-label-sm text-light-on-surface-variant">Value</th>
+                </tr>
+              </thead>
+              <tbody id="sc-preview-custom-tbody" class="divide-y divide-light-outline-variant"></tbody>
+            </table>
+          </div>
+
           <footer id="sc-signature-box" hidden class="pt-md border-t border-light-outline-variant flex items-end justify-between gap-lg">
             <div class="flex-1 min-w-0">
               <div class="border-b border-light-outline h-7"></div>
@@ -491,10 +516,16 @@
           </footer>
         </article>
 
-        <button id="sc-export-png-btn" type="button" class="btn btn-primary btn-lg btn-block">
-          <span class="material-symbols-outlined text-title-md">download</span>
-          <span id="sc-export-png-label">Save Report as PNG</span>
-        </button>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-sm">
+          <button id="sc-save-report-btn" type="button" class="btn btn-outline-primary btn-lg w-full">
+            <span class="material-symbols-outlined text-title-md">save</span>
+            <span id="sc-save-report-label">Save Report</span>
+          </button>
+          <button id="sc-export-png-btn" type="button" class="btn btn-primary btn-lg w-full">
+            <span class="material-symbols-outlined text-title-md">download</span>
+            <span id="sc-export-png-label">Save Report as PNG</span>
+          </button>
+        </div>
       </section>
 
       <!-- VIEW 7: USERS MANAGEMENT (Admin CRUD + Realtime Page Permissions) -->
