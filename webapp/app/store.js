@@ -703,7 +703,28 @@
         throw makeSafeError('Password must be at least 8 characters long.');
       }
 
-      // 1. Prefer secure Edge Function if deployed (confirms email automatically)
+      // 1. Prefer Python Flask /api/admin/users (auto-confirms email, no rate limits)
+      try {
+        var apiCreateRes = await callFlaskAdminApi({
+          action: 'create',
+          name: name,
+          email: email,
+          password: password,
+          role: role,
+          allowed_pages: allowedPages
+        });
+        if (apiCreateRes && apiCreateRes.user) {
+          var mappedApiUser = mapProfileRow(apiCreateRes.user);
+          cache.users.push(mappedApiUser);
+          return { user: mappedApiUser, viaEdgeFn: true };
+        }
+      } catch (apiCreateErr) {
+        if (apiCreateErr && (apiCreateErr.code === '42501' || apiCreateErr.code === 'FN_ERROR')) {
+          throw apiCreateErr;
+        }
+      }
+
+      // 2. Fallback: Edge Function if deployed
       try {
         var fnRes = await invokeAdminUsersFn({
           action: 'create',
@@ -904,7 +925,18 @@
       checkRateLimit('write');
       markLocalWrite();
 
-      // Prefer Edge Function so auth.users record is deleted too
+      // Prefer Python Flask /api/admin/users so auth.users record is deleted too
+      try {
+        await callFlaskAdminApi({ action: 'delete', id: userId });
+        cache.users = cache.users.filter(function (u) { return u.id !== userId; });
+        return;
+      } catch (apiDelErr) {
+        if (apiDelErr && (apiDelErr.code === '42501' || apiDelErr.code === 'FN_ERROR')) {
+          throw apiDelErr;
+        }
+      }
+
+      // Fallback: Edge Function so auth.users record is deleted too
       try {
         await invokeAdminUsersFn({ action: 'delete', id: userId });
         cache.users = cache.users.filter(function (u) { return u.id !== userId; });
