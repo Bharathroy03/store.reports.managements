@@ -1,0 +1,300 @@
+"""Production-ready Python Flask backend for Team Operations Portal."""
+import os
+import re
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import requests
+from flask import Flask, Response, jsonify, make_response, request, send_from_directory
+
+BASE_DIR = Path(__file__).resolve().parent
+APP_DIR = BASE_DIR / "app"
+ROOT_ENV_LOCAL = BASE_DIR.parent / "nextjs-portal" / ".env.local"
+
+SPA_ROUTES = {
+    "/",
+    "/login",
+    "/forms",
+    "/forms/builder",
+    "/tasks",
+    "/reports",
+    "/reports/format",
+    "/reports/create",
+    "/users",
+    "/no-access",
+}
+
+ALL_PAGES = [
+    "forms",
+    "form-builder",
+    "tasks",
+    "reports",
+    "report-format",
+    "create-report",
+    "users",
+]
+
+EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
+
+
+def _load_env_file(path: Path) -> Dict[str, str]:
+    values: Dict[str, str] = {}
+    if not path.is_file():
+        return values
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        values[k.strip()] = v.strip().strip('"').strip("'")
+    return values
+
+
+def _get_supabase_config() -> Tuple[str, str]:
+    file_env = _load_env_file(ROOT_ENV_LOCAL)
+    url = (
+        os.environ.get("SUPABASE_URL")
+        or os.environ.get("NEXT_PUBLIC_SUPABASE_URL")
+        or file_env.get("SUPABASE_URL")
+        or file_env.get("NEXT_PUBLIC_SUPABASE_URL")
+        or ""
+    ).strip().rstrip("/")
+    service_key = (
+        os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+        or file_env.get("SUPABASE_SERVICE_ROLE_KEY")
+        or ""
+    ).strip()
+    return url, service_key
+
+
+def _sanitize_pages(pages: Any, role: str) -> List[str]:
+    if role == "admin":
+        return list(ALL_PAGES)
+    if not isinstance(pages, list):
+        return ["reports"]
+    seen: List[str] = []
+    for p in pages:
+        if isinstance(p, str) and p in ALL_PAGES and p not in seen:
+            seen.append(p)
+    return seen
+
+
+def _make_initials(name: str) -> str:
+    parts = [p for p in name.strip().split() if p]
+    if not parts:
+        return "TM"
+    if len(parts) == 1:
+        return parts[0][:2].upper()
+    return (parts[0][0] + parts[-1][0]).upper()
+
+
+app = Flask(__name__, static_folder=None)
+
+
+@app.after_request
+def add_security_headers(response: Response) -> Response:
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+
+@app.get("/api/health")
+def health() -> Response:
+    return jsonify({"status": "ok", "service": "team-operations-portal", "backend": "flask"})
+
+
+@app.post("/api/admin/users")
+def admin_users() -> Tuple[Response, int]:
+    supabase_url, service_key = _get_supabase_config()
+    if not supabase_url or not service_key:
+        return jsonify({"error": "Server admin credentials are not configured."}), 500
+
+    auth_header = request.headers.get("Authorization", "")
+    token = re.sub(r"^Bearer\s+", "", auth_header, flags=re.IGNORECASE).strip()
+    if not token:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    admin_headers = {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Content-Type": "application/json",
+    }
+
+    # Verify caller JWT & admin role
+    user_res = requests.get(
+        f"{supabase_url}/auth/v1/user",
+        headers={"apikey": service_key, "Authorization": f"Bearer {token}"},
+        timeout=10,
+    )
+    if not user_res.ok:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    caller = user_res.json() or {}
+    caller_id = caller.get("id", "")
+    if not caller_id:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    prof_res = requests.get(
+        f"{supabase_url}/rest/v1/profiles",
+        params={"id": f"eq.{caller_id}", "select": "role"},
+        headers=admin_headers,
+        timeout=10,
+    )
+    prof_rows = prof_res.json() if prof_res.ok else []
+    if not prof_rows or prof_rows[0].get("role") != "admin":
+        return jsonify({"error": "Admin access required"}), 403
+
+    body = request.get_json(silent=True) or {}
+    action = str(body.get("action") or "").strip()
+
+    if action == "create":
+        name = str(body.get("name") or "").strip()
+        email = str(body.get("email") or "").strip().lower()
+        password = str(body.get("password") or "")
+        role = "admin" if body.get("role") == "admin" else "member"
+        allowed_pages = _sanitize_pages(body.get("allowed_pages"), role)
+
+        if len(name) < 2 or len(name) > 80:
+            return jsonify({"error": "Name must be between 2 and 80 characters."}), 400
+        if not EMAIL_RE.match(email):
+            return jsonify({"error": "Please enter a valid email address."}), 400
+        if len(password) < 8 or len(password) > 128:
+            return jsonify({"error": "Password must be at least 8 characters."}), 400
+
+        create_res = requests.post(
+            f"{supabase_url}/auth/v1/admin/users",
+            headers=admin_headers,
+            json={
+                "email": email,
+                "password": password,
+                "email_confirm": True,
+                "user_metadata": {"name": name},
+            },
+            timeout=10,
+        )
+        created = create_res.json() if create_res.content else {}
+        new_id: Optional[str] = created.get("id")
+        if not create_res.ok or not new_id:
+            msg = str(created.get("msg") or created.get("message") or "").lower()
+            err_text = "An account with this email already exists." if "already" in msg else "Could not create user."
+            return jsonify({"error": err_text}), 400
+
+        profile_row = {
+            "id": new_id,
+            "name": name,
+            "email": email,
+            "role": role,
+            "initials": _make_initials(name),
+            "allowed_pages": allowed_pages,
+        }
+        upsert_res = requests.post(
+            f"{supabase_url}/rest/v1/profiles",
+            params={"on_conflict": "id"},
+            headers={**admin_headers, "Prefer": "resolution=merge-duplicates,return=representation"},
+            json=profile_row,
+            timeout=10,
+        )
+        if not upsert_res.ok:
+            requests.delete(f"{supabase_url}/auth/v1/admin/users/{new_id}", headers=admin_headers, timeout=10)
+            return jsonify({"error": "Could not save user profile."}), 500
+        return jsonify({"user": profile_row}), 201
+
+    if action == "update":
+        user_id = str(body.get("id") or "").strip()
+        if not user_id:
+            return jsonify({"error": "User ID is required."}), 400
+        role = "admin" if body.get("role") == "admin" else "member"
+        name = str(body.get("name") or "").strip()
+        password = str(body.get("password") or "")
+        allowed_pages = _sanitize_pages(body.get("allowed_pages"), role)
+
+        if user_id == caller_id and role != "admin":
+            return jsonify({"error": "You cannot remove admin role from your own account."}), 400
+        if len(name) < 2 or len(name) > 80:
+            return jsonify({"error": "Name must be between 2 and 80 characters."}), 400
+
+        if password:
+            if len(password) < 8 or len(password) > 128:
+                return jsonify({"error": "Password must be at least 8 characters."}), 400
+            pw_res = requests.put(
+                f"{supabase_url}/auth/v1/admin/users/{user_id}",
+                headers=admin_headers,
+                json={"password": password, "user_metadata": {"name": name}},
+                timeout=10,
+            )
+            if not pw_res.ok:
+                return jsonify({"error": "Could not update password."}), 400
+
+        upd_res = requests.patch(
+            f"{supabase_url}/rest/v1/profiles",
+            params={"id": f"eq.{user_id}"},
+            headers={**admin_headers, "Prefer": "return=representation"},
+            json={
+                "name": name,
+                "initials": _make_initials(name),
+                "role": role,
+                "allowed_pages": allowed_pages,
+            },
+            timeout=10,
+        )
+        rows = upd_res.json() if upd_res.ok else []
+        if not upd_res.ok or not rows:
+            return jsonify({"error": "Could not update user profile."}), 500
+        return jsonify({"user": rows[0]}), 200
+
+    if action == "delete":
+        user_id = str(body.get("id") or "").strip()
+        if not user_id:
+            return jsonify({"error": "User ID is required."}), 400
+        if user_id == caller_id:
+            return jsonify({"error": "You cannot delete your own account."}), 400
+
+        requests.delete(
+            f"{supabase_url}/rest/v1/profiles",
+            params={"id": f"eq.{user_id}"},
+            headers=admin_headers,
+            timeout=10,
+        )
+        del_res = requests.delete(
+            f"{supabase_url}/auth/v1/admin/users/{user_id}",
+            headers=admin_headers,
+            timeout=10,
+        )
+        if not del_res.ok:
+            return jsonify({"error": "Could not delete auth user."}), 500
+        return jsonify({"deleted": True}), 200
+
+    return jsonify({"error": "Unsupported action."}), 400
+
+
+@app.route("/", defaults={"req_path": ""})
+@app.route("/<path:req_path>")
+def serve_spa(req_path: str) -> Response:
+    clean = "/" + req_path.strip("/") if req_path.strip("/") else "/"
+    target = (APP_DIR / req_path).resolve()
+
+    if req_path and target.is_file() and APP_DIR in target.parents:
+        resp = make_response(send_from_directory(APP_DIR, req_path))
+        if req_path.endswith((".css", ".js", ".svg", ".png", ".jpg", ".webp")):
+            resp.headers["Cache-Control"] = "public, max-age=60"
+        else:
+            resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+    if clean in SPA_ROUTES:
+        resp = make_response(send_from_directory(APP_DIR, "index.html"))
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+    not_found = APP_DIR / "404.html"
+    if not_found.is_file():
+        resp = make_response(send_from_directory(APP_DIR, "404.html"), 404)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+    return make_response("Not Found", 404)
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "5500"))
+    app.run(host="127.0.0.1", port=port, threaded=True)

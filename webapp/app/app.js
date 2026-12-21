@@ -1106,7 +1106,7 @@
   }
 
   function resetCreateReportForm() {
-    ['sc-store-name', 'sc-lysdt', 'sc-tgt-qty', 'sc-ach-qty', 'sc-total-value', 'sc-vas', 'sc-cd', 'sc-acc'].forEach(function (id) {
+    ['sc-lysdt', 'sc-tgt-qty', 'sc-ach-qty', 'sc-total-value', 'sc-vas', 'sc-cd', 'sc-acc'].forEach(function (id) {
       if ($(id)) $(id).value = '';
     });
     appState.customReportData = {};
@@ -1161,7 +1161,7 @@
     var storeName = (user && user.name) ? user.name : 'Store';
     var nowLabel = formatDateTimeNow();
     $('sc-timestamp-label').textContent = nowLabel;
-    var scoreLabel = $('sc-store-name').value.trim() || nowLabel;
+    var scoreLabel = nowLabel;
 
     var lysdt = safeNonNegativeNum($('sc-lysdt').value);
     var tgt = safeNonNegativeNum($('sc-tgt-qty').value);
@@ -1785,7 +1785,7 @@
     });
 
     // Scorecard Builder (local-only state, resets immediately after PNG download)
-    ['sc-store-name', 'sc-lysdt', 'sc-tgt-qty', 'sc-ach-qty', 'sc-total-value', 'sc-vas', 'sc-cd', 'sc-acc'].forEach(function (id) {
+    ['sc-lysdt', 'sc-tgt-qty', 'sc-ach-qty', 'sc-total-value', 'sc-vas', 'sc-cd', 'sc-acc'].forEach(function (id) {
       $(id).addEventListener('input', syncScorecard);
     });
     $('sc-custom-fields-list').addEventListener('input', function (e) {
