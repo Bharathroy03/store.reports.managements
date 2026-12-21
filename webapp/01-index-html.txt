@@ -8,6 +8,7 @@
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
   <script src="./tailwind-config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono&display=swap" rel="stylesheet">
@@ -17,7 +18,7 @@
 <body class="font-body bg-light-surface text-light-on-surface antialiased">
 
   <!-- =================================================================
-       VIEW 0: LOGIN
+       VIEW 0: LOGIN / SIGN UP (Supabase Auth)
        ================================================================= -->
   <section id="view-login" class="app-view min-h-screen w-full bg-light-surface flex flex-col items-center justify-center p-lg sm:p-2xl">
     <article class="w-full max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-2xl sm:p-4xl shadow-sm flex flex-col gap-2xl">
@@ -32,14 +33,25 @@
         </div>
         <div class="flex flex-col gap-xs">
           <h1 class="font-headline text-headline-lg text-light-on-surface text-balance">Team Operations Portal</h1>
-          <p class="font-body text-body-md text-light-on-surface-variant text-pretty">Sign in to manage tasks and forms</p>
+          <p id="auth-subtitle" class="font-body text-body-md text-light-on-surface-variant text-pretty">Sign in to manage tasks and forms</p>
         </div>
       </header>
 
+      <!-- Auth Mode Tabs -->
+      <div role="tablist" aria-label="Authentication mode" class="grid grid-cols-2 gap-xs p-xs rounded-md bg-light-surface border border-light-outline-variant">
+        <button id="auth-tab-signin" role="tab" type="button" aria-selected="true" class="py-xs px-sm rounded bg-light-surface-container-lowest text-light-primary shadow-sm text-label-md cursor-pointer">Sign In</button>
+        <button id="auth-tab-signup" role="tab" type="button" aria-selected="false" class="py-xs px-sm rounded text-light-on-surface-variant text-label-md cursor-pointer">Create Account</button>
+      </div>
+
       <form id="login-form" class="flex flex-col gap-xl" novalidate>
+        <label id="signup-name-field" hidden class="flex flex-col gap-sm w-full">
+          <span class="font-body text-label-md text-light-on-surface">Full name</span>
+          <input id="login-name" name="name" type="text" placeholder="Alex Morgan" autocomplete="name" class="w-full px-lg py-md rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-outline focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change ease-state-change">
+        </label>
+
         <label class="flex flex-col gap-sm w-full">
           <span class="font-body text-label-md text-light-on-surface">Email address</span>
-          <input id="login-email" name="email" type="email" required value="admin@company.com" placeholder="alex.morgan@company.com" autocomplete="email" class="w-full px-lg py-md rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-outline focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change ease-state-change">
+          <input id="login-email" name="email" type="email" required placeholder="alex.morgan@company.com" autocomplete="email" class="w-full px-lg py-md rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-outline focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change ease-state-change">
         </label>
 
         <div class="flex flex-col gap-sm w-full">
@@ -48,7 +60,7 @@
             <button id="forgot-password-btn" type="button" class="font-body text-label-sm text-light-primary hover:text-light-primary-hover focus-visible:outline-none focus-visible:underline cursor-pointer">Forgot password?</button>
           </div>
           <div class="relative flex items-center w-full">
-            <input id="login-password" name="password" type="password" required value="admin123" placeholder="Enter your password" autocomplete="current-password" class="w-full pl-lg pr-4xl py-md rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-outline focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change ease-state-change">
+            <input id="login-password" name="password" type="password" required placeholder="Enter your password" autocomplete="current-password" class="w-full pl-lg pr-4xl py-md rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-outline focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change ease-state-change">
             <button id="toggle-password-btn" type="button" aria-label="Show password" class="absolute right-sm inline-flex items-center justify-center p-xs rounded text-light-on-surface-variant hover:text-light-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary cursor-pointer">
               <span id="toggle-password-icon" class="material-symbols-outlined text-title-md">visibility</span>
             </button>
@@ -56,22 +68,16 @@
         </div>
 
         <p id="login-feedback" role="alert" hidden class="font-body text-body-sm text-light-error"></p>
+        <p id="login-success" role="status" hidden class="font-body text-body-sm text-light-success"></p>
 
-        <button id="login-submit-btn" type="submit" class="w-full inline-flex items-center justify-center gap-sm px-2xl py-md rounded bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 active:opacity-95 transition-colors duration-state-change ease-state-change cursor-pointer">
+        <button id="login-submit-btn" type="submit" class="w-full inline-flex items-center justify-center gap-sm px-2xl py-md rounded bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 active:opacity-95 disabled:opacity-60 transition-colors duration-state-change ease-state-change cursor-pointer">
           <span id="login-submit-label">Sign In</span>
         </button>
       </form>
 
-      <div class="p-md rounded-md bg-light-surface border border-light-outline-variant text-body-sm text-light-on-surface-variant flex flex-col gap-xs">
-        <span class="text-label-sm text-light-on-surface">Demo Accounts</span>
-        <div class="flex items-center justify-between gap-sm">
-          <span class="font-mono text-mono-sm">admin@company.com / admin123</span>
-          <button type="button" data-demo-email="admin@company.com" data-demo-pass="admin123" class="demo-fill-btn text-label-sm text-light-primary hover:underline cursor-pointer">Admin</button>
-        </div>
-        <div class="flex items-center justify-between gap-sm">
-          <span class="font-mono text-mono-sm">elena@company.com / member123</span>
-          <button type="button" data-demo-email="elena@company.com" data-demo-pass="member123" class="demo-fill-btn text-label-sm text-light-primary hover:underline cursor-pointer">Member</button>
-        </div>
+      <div class="p-md rounded-md bg-light-surface border border-light-outline-variant text-body-sm text-light-on-surface-variant flex items-start gap-sm">
+        <span class="material-symbols-outlined text-title-md text-light-success shrink-0">verified_user</span>
+        <span>Connected to <strong>Supabase Auth</strong>. The first account created automatically becomes the workspace <strong>Admin</strong>.</span>
       </div>
 
       <footer class="pt-md border-t border-light-outline-variant/50 text-center">
@@ -263,7 +269,7 @@
                 <span class="material-symbols-outlined text-title-md">add_photo_alternate</span>
               </div>
               <span id="format-logo-title" class="text-label-lg text-light-on-surface">Upload Brand Logo</span>
-              <span id="format-logo-subtitle" class="text-label-sm text-light-on-surface-variant">PNG, JPG, or SVG, max 2 MB</span>
+              <span id="format-logo-subtitle" class="text-label-sm text-light-on-surface-variant">PNG, JPG, or SVG, max 500 KB</span>
               <input id="format-logo-input" type="file" accept="image/png,image/svg+xml,image/jpeg" class="sr-only">
             </label>
             <button id="format-logo-clear-btn" type="button" hidden class="self-start text-label-sm text-light-error hover:underline cursor-pointer">Remove logo</button>
@@ -479,9 +485,9 @@
         <div class="flex items-center justify-between gap-sm">
           <div>
             <h2 class="font-headline text-headline-md text-light-on-surface">Team Members</h2>
-            <p class="text-body-sm text-light-on-surface-variant">Manage portal access and workspace roles.</p>
+            <p class="text-body-sm text-light-on-surface-variant">New members join via Create Account on Sign In. Admins can assign roles below.</p>
           </div>
-          <button id="reset-demo-data-btn" type="button" class="px-md py-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-label-sm text-light-on-surface-variant hover:text-light-error cursor-pointer shrink-0">Reset Demo Data</button>
+          <button id="refresh-data-btn" type="button" class="px-md py-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-label-sm text-light-on-surface-variant hover:text-light-primary cursor-pointer shrink-0">Refresh</button>
         </div>
         <div id="users-list-container" class="flex flex-col gap-sm"></div>
       </section>
@@ -527,6 +533,7 @@
   <!-- Toast Container -->
   <div id="toast-container" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-xs items-center pointer-events-none"></div>
 
+  <script src="./supabase-config.js"></script>
   <script src="./store.js"></script>
   <script src="./app.js"></script>
 </body>

@@ -1,0 +1,193 @@
+========================================================================
+TEAM OPERATIONS PORTAL — SUPABASE SETUP (SCHEMA + AUTH + RLS POLICIES)
+========================================================================
+
+SECURITY REMINDER
+-----------------
+- ONLY use your Publishable / Anon key (sb_publishable_...) in browser
+  frontend code (index.html / supabase-config.js).
+- NEVER put your Secret key (sb_secret_...) in frontend code or GitHub.
+  If you ever pasted a secret key into chat or a repo, rotate it right
+  away in Supabase Dashboard -> Settings -> API Keys.
+
+STEP 1: RUN THIS SQL IN SUPABASE SQL EDITOR
+-------------------------------------------
+Open your Supabase Dashboard -> SQL Editor -> New Query, paste the SQL
+below, and click "Run".
+
+-- Profiles linked to Supabase Auth users
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id         UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  email      TEXT UNIQUE NOT NULL,
+  role       TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'member')),
+  initials   TEXT NOT NULL DEFAULT 'TM',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Automatically create a profile row on signup
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  display_name TEXT;
+  user_initials TEXT;
+BEGIN
+  display_name := COALESCE(NEW.raw_user_meta_data->>'name', split_part(NEW.email, '@', 1));
+  user_initials := UPPER(LEFT(display_name, 2));
+  INSERT INTO public.profiles (id, name, email, role, initials)
+  VALUES (NEW.id, display_name, NEW.email, 'member', user_initials)
+  ON CONFLICT (id) DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- Helper function to check admin role
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.profiles
+    WHERE id = auth.uid() AND role = 'admin'
+  );
+$$;
+
+-- Forms & Questions
+CREATE TABLE IF NOT EXISTS public.forms (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title      TEXT NOT NULL,
+  subtitle   TEXT DEFAULT '',
+  created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.form_questions (
+  id       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  form_id  UUID NOT NULL REFERENCES public.forms(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL DEFAULT 0,
+  label    TEXT NOT NULL,
+  type     TEXT NOT NULL CHECK (type IN ('Short Text', 'Dropdown', 'Number')),
+  options  JSONB NOT NULL DEFAULT '[]'::jsonb,
+  required BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+-- Assigned Tasks
+CREATE TABLE IF NOT EXISTS public.tasks (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  form_id      UUID NOT NULL REFERENCES public.forms(id) ON DELETE CASCADE,
+  assignee_id  UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  assigned_by  UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  due_date     DATE NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Completed')),
+  completed_at TIMESTAMPTZ,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Form Submissions
+CREATE TABLE IF NOT EXISTS public.form_submissions (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  form_id      UUID NOT NULL REFERENCES public.forms(id) ON DELETE CASCADE,
+  task_id      UUID REFERENCES public.tasks(id) ON DELETE SET NULL,
+  submitted_by UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  answers      JSONB NOT NULL DEFAULT '{}'::jsonb,
+  submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Report Format Template
+CREATE TABLE IF NOT EXISTS public.report_formats (
+  id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  header_title      TEXT NOT NULL DEFAULT 'Daily Operations Summary',
+  logo_url          TEXT DEFAULT '',
+  required_fields   JSONB NOT NULL DEFAULT '[]'::jsonb,
+  include_kpi       BOOLEAN NOT NULL DEFAULT TRUE,
+  include_signature BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_by        UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Enable Row Level Security (RLS) on all tables
+ALTER TABLE public.profiles         ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.forms            ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.form_questions   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tasks            ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.form_submissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.report_formats   ENABLE ROW LEVEL SECURITY;
+
+-- Profiles policies
+CREATE POLICY "Authenticated users can view profiles"
+  ON public.profiles FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Users can update own profile"
+  ON public.profiles FOR UPDATE TO authenticated
+  USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
+CREATE POLICY "Admins can manage profiles"
+  ON public.profiles FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Forms & Questions policies
+CREATE POLICY "Authenticated users can view forms"
+  ON public.forms FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Admins can manage forms"
+  ON public.forms FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "Authenticated users can view questions"
+  ON public.form_questions FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Admins can manage questions"
+  ON public.form_questions FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Tasks policies
+CREATE POLICY "Members view own tasks; admins view all"
+  ON public.tasks FOR SELECT TO authenticated
+  USING (assignee_id = auth.uid() OR public.is_admin());
+CREATE POLICY "Admins can insert and delete tasks"
+  ON public.tasks FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+CREATE POLICY "Assignees can mark own tasks completed"
+  ON public.tasks FOR UPDATE TO authenticated
+  USING (assignee_id = auth.uid() OR public.is_admin())
+  WITH CHECK (assignee_id = auth.uid() OR public.is_admin());
+
+-- Form Submissions policies
+CREATE POLICY "Members insert own submissions"
+  ON public.form_submissions FOR INSERT TO authenticated
+  WITH CHECK (submitted_by = auth.uid());
+CREATE POLICY "Members view own submissions; admins view all"
+  ON public.form_submissions FOR SELECT TO authenticated
+  USING (submitted_by = auth.uid() OR public.is_admin());
+
+-- Report Formats policies
+CREATE POLICY "Authenticated users can view report format"
+  ON public.report_formats FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Admins can manage report format"
+  ON public.report_formats FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+STEP 2: CREATE YOUR FIRST ADMIN USER
+------------------------------------
+1. Go to Supabase Dashboard -> Authentication -> Users -> Add User.
+2. Create your admin account (e.g., admin@company.com).
+3. In SQL Editor, promote that user to admin:
+
+   UPDATE public.profiles
+   SET role = 'admin'
+   WHERE email = 'admin@company.com';
+
+STEP 3: PROVIDE YOUR SUPABASE PROJECT URL
+-----------------------------------------
+Find it in Supabase Dashboard -> Settings -> API -> Project URL.
+It looks like:  https://xxxxxxxxxxxx.supabase.co
+
+Once you share ONLY the Project URL (never your secret key), we can
+wire supabase-js directly into webapp/app/ using your publishable key.

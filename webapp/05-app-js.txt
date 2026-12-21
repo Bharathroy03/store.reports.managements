@@ -8,6 +8,7 @@
   var Store = window.AppStore;
 
   var appState = {
+    authMode: 'signin',
     currentRoute: 'tasks',
     taskFilter: 'All',
     editingForm: null,
@@ -58,7 +59,7 @@
     container.appendChild(el);
     setTimeout(function () {
       el.remove();
-    }, 2400);
+    }, 2800);
   }
 
   function openModal(title, bodyHtml) {
@@ -197,8 +198,36 @@
     else if (route === 'users') renderUsersView();
   }
 
-  // --- VIEW: LOGIN ---
+  // --- VIEW: LOGIN / SIGN UP ---
+  function setAuthMode(mode) {
+    appState.authMode = mode;
+    var isSignup = mode === 'signup';
+    $('signup-name-field').hidden = !isSignup;
+    $('forgot-password-btn').hidden = isSignup;
+    $('auth-subtitle').textContent = isSignup ? 'Create your portal account' : 'Sign in to manage tasks and forms';
+    $('login-submit-label').textContent = isSignup ? 'Create Account' : 'Sign In';
+    $('login-feedback').hidden = true;
+    $('login-success').hidden = true;
+
+    $('auth-tab-signin').setAttribute('aria-selected', String(!isSignup));
+    $('auth-tab-signup').setAttribute('aria-selected', String(isSignup));
+    if (isSignup) {
+      $('auth-tab-signup').classList.add('bg-light-surface-container-lowest', 'text-light-primary', 'shadow-sm');
+      $('auth-tab-signup').classList.remove('text-light-on-surface-variant');
+      $('auth-tab-signin').classList.remove('bg-light-surface-container-lowest', 'text-light-primary', 'shadow-sm');
+      $('auth-tab-signin').classList.add('text-light-on-surface-variant');
+    } else {
+      $('auth-tab-signin').classList.add('bg-light-surface-container-lowest', 'text-light-primary', 'shadow-sm');
+      $('auth-tab-signin').classList.remove('text-light-on-surface-variant');
+      $('auth-tab-signup').classList.remove('bg-light-surface-container-lowest', 'text-light-primary', 'shadow-sm');
+      $('auth-tab-signup').classList.add('text-light-on-surface-variant');
+    }
+  }
+
   function initLogin() {
+    $('auth-tab-signin').addEventListener('click', function () { setAuthMode('signin'); });
+    $('auth-tab-signup').addEventListener('click', function () { setAuthMode('signup'); });
+
     $('toggle-password-btn').addEventListener('click', function () {
       var input = $('login-password');
       var isHidden = input.type === 'password';
@@ -206,39 +235,74 @@
       $('toggle-password-icon').textContent = isHidden ? 'visibility_off' : 'visibility';
     });
 
-    $('forgot-password-btn').addEventListener('click', function () {
-      showToast('Contact your workspace admin to reset your password.');
+    $('forgot-password-btn').addEventListener('click', async function () {
+      var email = $('login-email').value.trim();
+      var feedback = $('login-feedback');
+      var success = $('login-success');
+      feedback.hidden = true;
+      success.hidden = true;
+      if (!email) {
+        feedback.textContent = 'Enter your email address first, then click Forgot password.';
+        feedback.hidden = false;
+        return;
+      }
+      try {
+        await Store.resetPassword(email);
+        success.textContent = 'Password reset email sent. Check your inbox.';
+        success.hidden = false;
+      } catch (err) {
+        feedback.textContent = err.message || 'Could not send password reset email.';
+        feedback.hidden = false;
+      }
     });
 
-    document.querySelectorAll('.demo-fill-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        $('login-email').value = btn.getAttribute('data-demo-email');
-        $('login-password').value = btn.getAttribute('data-demo-pass');
-      });
-    });
-
-    $('login-form').addEventListener('submit', function (e) {
+    $('login-form').addEventListener('submit', async function (e) {
       e.preventDefault();
+      var name = $('login-name').value.trim();
       var email = $('login-email').value.trim();
       var pass = $('login-password').value;
       var feedback = $('login-feedback');
-
-      if (!email || !pass) {
-        feedback.textContent = 'Enter both your email address and password to sign in.';
-        feedback.hidden = false;
-        return;
-      }
-
-      var user = Store.login(email, pass);
-      if (!user) {
-        feedback.textContent = 'Invalid email or password. Use a demo account below.';
-        feedback.hidden = false;
-        return;
-      }
+      var success = $('login-success');
+      var submitBtn = $('login-submit-btn');
+      var submitLabel = $('login-submit-label');
 
       feedback.hidden = true;
-      showToast('Welcome back, ' + user.name + '!');
-      navigate('tasks');
+      success.hidden = true;
+
+      if (!email || !pass || (appState.authMode === 'signup' && !name)) {
+        feedback.textContent = appState.authMode === 'signup'
+          ? 'Enter your full name, email address, and password.'
+          : 'Enter both your email address and password to sign in.';
+        feedback.hidden = false;
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitLabel.textContent = appState.authMode === 'signup' ? 'Creating Account...' : 'Signing In...';
+
+      try {
+        if (appState.authMode === 'signup') {
+          var res = await Store.signUp(name, email, pass);
+          if (res.needsEmailConfirmation) {
+            success.textContent = 'Account created! Check your email to confirm, then sign in.';
+            success.hidden = false;
+            setAuthMode('signin');
+          } else {
+            showToast('Welcome, ' + res.user.name + '!');
+            navigate('tasks');
+          }
+        } else {
+          var user = await Store.login(email, pass);
+          showToast('Welcome back, ' + user.name + '!');
+          navigate('tasks');
+        }
+      } catch (err) {
+        feedback.textContent = err.message || 'Authentication failed. Please try again.';
+        feedback.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+        submitLabel.textContent = appState.authMode === 'signup' ? 'Create Account' : 'Sign In';
+      }
     });
   }
 
@@ -252,10 +316,7 @@
       subtitle: forms.length + (forms.length === 1 ? ' template' : ' templates'),
       actionsHtml: '<button id="logout-header-btn" type="button" class="px-md py-xs rounded border border-light-outline-variant text-label-sm text-light-on-surface-variant hover:text-light-on-surface cursor-pointer">Sign Out</button>',
       onBindActions: function () {
-        $('logout-header-btn').onclick = function () {
-          Store.logout();
-          navigate('login');
-        };
+        $('logout-header-btn').onclick = handleLogout;
       }
     });
 
@@ -263,7 +324,7 @@
 
     var container = $('forms-list-container');
     if (forms.length === 0) {
-      container.innerHTML = '<div class="p-2xl text-center rounded-lg border border-dashed border-light-outline-variant bg-light-surface-container-lowest text-body-sm text-light-on-surface-variant">No forms yet. Click New Form to create one.</div>';
+      container.innerHTML = '<div class="p-2xl text-center rounded-lg border border-dashed border-light-outline-variant bg-light-surface-container-lowest text-body-sm text-light-on-surface-variant">No forms yet. Admins can click New Form to create one.</div>';
       return;
     }
 
@@ -296,7 +357,8 @@
 
   function startNewForm() {
     appState.editingForm = {
-      id: Store.uid('f'),
+      id: null,
+      isNew: true,
       title: 'Untitled Form',
       subtitle: 'Add instructions for your team.',
       questions: [
@@ -320,12 +382,21 @@
       backTo: 'forms',
       actionsHtml: '<button id="builder-save-btn" type="button" class="inline-flex items-center gap-xs px-lg py-sm rounded bg-light-primary text-light-on-primary text-label-lg hover:bg-light-primary-hover cursor-pointer"><span class="material-symbols-outlined text-title-md">check</span><span>Save Form</span></button>',
       onBindActions: function () {
-        $('builder-save-btn').onclick = function () {
-          form.title = $('builder-form-title').value.trim() || 'Untitled Form';
-          form.subtitle = $('builder-form-subtitle').value.trim();
-          Store.saveForm(form);
-          showToast('Form saved!');
-          navigate('forms');
+        $('builder-save-btn').onclick = async function () {
+          var btn = $('builder-save-btn');
+          btn.disabled = true;
+          try {
+            form.title = $('builder-form-title').value.trim() || 'Untitled Form';
+            form.subtitle = $('builder-form-subtitle').value.trim();
+            await Store.saveForm(form);
+            appState.editingForm = null;
+            showToast('Form saved to Supabase!');
+            navigate('forms');
+          } catch (err) {
+            showToast(err.message || 'Could not save form.', 'error');
+          } finally {
+            btn.disabled = false;
+          }
         };
       }
     });
@@ -400,7 +471,7 @@
         : '<button id="logout-header-btn" type="button" class="px-md py-xs rounded border border-light-outline-variant text-label-sm text-light-on-surface-variant cursor-pointer">Sign Out</button>',
       onBindActions: function () {
         if ($('assign-task-btn')) $('assign-task-btn').onclick = openAssignTaskModal;
-        if ($('logout-header-btn')) $('logout-header-btn').onclick = function () { Store.logout(); navigate('login'); };
+        if ($('logout-header-btn')) $('logout-header-btn').onclick = handleLogout;
       }
     });
 
@@ -412,7 +483,9 @@
 
     var container = $('tasks-list-container');
     if (filtered.length === 0) {
-      container.innerHTML = '<div class="p-2xl text-center rounded-lg border border-dashed border-light-outline-variant bg-light-surface-container-lowest text-body-sm text-light-on-surface-variant">No tasks match this filter.</div>';
+      container.innerHTML = '<div class="p-2xl text-center rounded-lg border border-dashed border-light-outline-variant bg-light-surface-container-lowest text-body-sm text-light-on-surface-variant">' +
+        (user.role === 'admin' ? 'No tasks yet. Click + Assign Task to create one.' : 'No tasks match this filter.') +
+        '</div>';
       return;
     }
 
@@ -473,17 +546,21 @@
       '</form>'
     );
 
-    $('assign-task-form').onsubmit = function (e) {
+    $('assign-task-form').onsubmit = async function (e) {
       e.preventDefault();
       var fd = new FormData(e.target);
-      Store.addTask({
-        formId: fd.get('formId'),
-        assigneeId: fd.get('assigneeId'),
-        dueDate: fd.get('dueDate')
-      });
-      closeModal();
-      showToast('Task assigned!');
-      renderTasksView();
+      try {
+        await Store.addTask({
+          formId: fd.get('formId'),
+          assigneeId: fd.get('assigneeId'),
+          dueDate: fd.get('dueDate')
+        });
+        closeModal();
+        showToast('Task assigned!');
+        renderTasksView();
+      } catch (err) {
+        showToast(err.message || 'Could not assign task.', 'error');
+      }
     };
   }
 
@@ -516,7 +593,7 @@
       '</form>'
     );
 
-    $('fill-form-submit').onsubmit = function (e) {
+    $('fill-form-submit').onsubmit = async function (e) {
       e.preventDefault();
       var fd = new FormData(e.target);
       var answers = {};
@@ -524,16 +601,20 @@
         answers[q.id] = String(fd.get(q.id) || '').trim();
       });
       var user = Store.getSessionUser();
-      Store.submitForm({
-        formId: form.id,
-        taskId: taskId || null,
-        submittedBy: user.id,
-        answers: answers
-      });
-      closeModal();
-      showToast(taskId ? 'Response submitted & task completed!' : 'Response submitted!');
-      if (appState.currentRoute === 'tasks') renderTasksView();
-      if (appState.currentRoute === 'reports') renderReportsView();
+      try {
+        await Store.submitForm({
+          formId: form.id,
+          taskId: taskId || null,
+          submittedBy: user.id,
+          answers: answers
+        });
+        closeModal();
+        showToast(taskId ? 'Response saved & task completed!' : 'Response saved!');
+        if (appState.currentRoute === 'tasks') renderTasksView();
+        if (appState.currentRoute === 'reports') renderReportsView();
+      } catch (err) {
+        showToast(err.message || 'Could not submit response.', 'error');
+      }
     };
   }
 
@@ -563,7 +644,6 @@
     }).join('');
     $('report-date-selector').value = appState.selectedReportDays;
 
-    // Apply saved report format preferences
     var format = Store.getReportFormat();
     $('report-brand-header').textContent = (format.headerTitle || 'Team Operations Portal') + ' · Admin Report';
     $('report-kpi-section').hidden = !format.includeKpi;
@@ -587,14 +667,10 @@
       return new Date(s.submittedAt).getTime() >= cutoff;
     });
 
-    var completedCount = tasks.filter(function (t) { return t.status === 'Completed'; }).length;
-    var pendingCount = tasks.filter(function (t) { return t.status === 'Pending'; }).length;
-
     $('kpi-submissions').textContent = String(submissions.length);
-    $('kpi-completed').textContent = String(completedCount);
-    $('kpi-pending').textContent = String(pendingCount);
+    $('kpi-completed').textContent = String(tasks.filter(function (t) { return t.status === 'Completed'; }).length);
+    $('kpi-pending').textContent = String(tasks.filter(function (t) { return t.status === 'Pending'; }).length);
 
-    // Performance by team member
     var memberRows = Store.getUsers().map(function (u) {
       var userTasks = tasks.filter(function (t) { return t.assigneeId === u.id; });
       if (userTasks.length === 0) return '';
@@ -606,7 +682,6 @@
 
     $('report-member-tbody').innerHTML = memberRows || '<tr><td colspan="3" class="px-md py-md text-center text-body-sm text-light-on-surface-variant">No assigned tasks for this form yet.</td></tr>';
 
-    // Dynamic responses table
     var qs = form ? (form.questions || []) : [];
     $('report-responses-thead').innerHTML =
       '<tr class="border-b border-light-outline-variant bg-light-surface">' +
@@ -641,11 +716,19 @@
       backTo: 'reports',
       actionsHtml: '<button id="format-save-btn" type="button" class="px-lg py-sm rounded-full bg-light-primary text-light-on-primary text-label-lg hover:bg-light-primary-hover cursor-pointer">Save Format</button>',
       onBindActions: function () {
-        $('format-save-btn').onclick = function () {
-          draft.headerTitle = $('format-header-title').value.trim() || 'Daily Operations Summary';
-          Store.saveReportFormat(draft);
-          showToast('Report format saved!');
-          navigate('reports');
+        $('format-save-btn').onclick = async function () {
+          var btn = $('format-save-btn');
+          btn.disabled = true;
+          try {
+            draft.headerTitle = $('format-header-title').value.trim() || 'Daily Operations Summary';
+            await Store.saveReportFormat(draft);
+            showToast('Report format saved to Supabase!');
+            navigate('reports');
+          } catch (err) {
+            showToast(err.message || 'Could not save report format.', 'error');
+          } finally {
+            btn.disabled = false;
+          }
         };
       }
     });
@@ -670,7 +753,7 @@
       $('format-logo-preview').hidden = true;
       $('format-logo-placeholder-icon').hidden = false;
       $('format-logo-title').textContent = 'Upload Brand Logo';
-      $('format-logo-subtitle').textContent = 'PNG, JPG, or SVG, max 2 MB';
+      $('format-logo-subtitle').textContent = 'PNG, JPG, or SVG, max 500 KB';
       $('format-logo-clear-btn').hidden = true;
     }
   }
@@ -774,17 +857,10 @@
 
     configureHeader({
       title: 'Users',
-      subtitle: users.length + ' team members',
-      actionsHtml: (currentUser.role === 'admin'
-        ? '<button id="add-user-btn" type="button" class="px-md py-sm rounded bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover cursor-pointer">+ Add User</button>'
-        : '') +
-        '<button id="logout-header-btn" type="button" class="px-md py-xs rounded border border-light-outline-variant text-label-sm text-light-on-surface-variant cursor-pointer">Sign Out</button>',
+      subtitle: users.length + (users.length === 1 ? ' member' : ' members'),
+      actionsHtml: '<button id="logout-header-btn" type="button" class="px-md py-xs rounded border border-light-outline-variant text-label-sm text-light-on-surface-variant cursor-pointer">Sign Out</button>',
       onBindActions: function () {
-        if ($('add-user-btn')) $('add-user-btn').onclick = openAddUserModal;
-        $('logout-header-btn').onclick = function () {
-          Store.logout();
-          navigate('login');
-        };
+        $('logout-header-btn').onclick = handleLogout;
       }
     });
 
@@ -792,49 +868,37 @@
       var roleBadge = u.role === 'admin'
         ? 'bg-light-primary-container text-light-on-primary-container'
         : 'bg-light-surface border border-light-outline-variant text-light-on-surface-variant';
-      var canDelete = currentUser.role === 'admin' && u.id !== currentUser.id;
+      var isSelf = u.id === currentUser.id;
+      var adminControls = (currentUser.role === 'admin' && !isSelf)
+        ? '<select data-role-user="' + escapeHtml(u.id) + '" aria-label="Role" class="px-sm py-xs rounded border border-light-outline-variant text-label-sm bg-light-surface-container-lowest">' +
+            '<option value="member"' + (u.role === 'member' ? ' selected' : '') + '>Member</option>' +
+            '<option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>Admin</option>' +
+          '</select>' +
+          '<button type="button" data-delete-user="' + escapeHtml(u.id) + '" aria-label="Remove profile" class="p-xs rounded text-light-on-surface-variant hover:text-light-error cursor-pointer"><span class="material-symbols-outlined text-title-md">delete</span></button>'
+        : '<span class="px-sm py-xs rounded-full text-label-sm capitalize ' + roleBadge + '">' + escapeHtml(u.role) + '</span>';
+
       return (
         '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg flex items-center justify-between gap-md">' +
           '<div class="flex items-center gap-md min-w-0">' +
             '<div class="w-10 h-10 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center text-label-lg shrink-0">' + escapeHtml(u.initials) + '</div>' +
             '<div class="min-w-0">' +
-              '<div class="text-label-lg text-light-on-surface truncate">' + escapeHtml(u.name) + (u.id === currentUser.id ? ' (You)' : '') + '</div>' +
+              '<div class="text-label-lg text-light-on-surface truncate">' + escapeHtml(u.name) + (isSelf ? ' (You)' : '') + '</div>' +
               '<div class="text-body-sm text-light-on-surface-variant truncate">' + escapeHtml(u.email) + '</div>' +
             '</div>' +
           '</div>' +
-          '<div class="flex items-center gap-sm shrink-0">' +
-            '<span class="px-sm py-xs rounded-full text-label-sm capitalize ' + roleBadge + '">' + escapeHtml(u.role) + '</span>' +
-            (canDelete ? '<button type="button" data-delete-user="' + escapeHtml(u.id) + '" aria-label="Remove user" class="p-xs rounded text-light-on-surface-variant hover:text-light-error cursor-pointer"><span class="material-symbols-outlined text-title-md">delete</span></button>' : '') +
-          '</div>' +
+          '<div class="flex items-center gap-sm shrink-0">' + adminControls + '</div>' +
         '</article>'
       );
     }).join('');
   }
 
-  function openAddUserModal() {
-    openModal('Add Team Member',
-      '<form id="add-user-form" class="flex flex-col gap-md">' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Full Name</span><input name="name" required placeholder="Jamie Rivera" class="w-full px-md py-sm rounded border border-light-outline-variant"></label>' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Email Address</span><input name="email" type="email" required placeholder="jamie@company.com" class="w-full px-md py-sm rounded border border-light-outline-variant"></label>' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Role</span><select name="role" class="w-full px-md py-sm rounded border border-light-outline-variant"><option value="member">Member</option><option value="admin">Admin</option></select></label>' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Temporary Password</span><input name="password" value="member123" required class="w-full px-md py-sm rounded border border-light-outline-variant font-mono"></label>' +
-        '<button type="submit" class="w-full py-sm rounded bg-light-primary text-light-on-primary text-label-lg hover:bg-light-primary-hover cursor-pointer">Create User</button>' +
-      '</form>'
-    );
-
-    $('add-user-form').onsubmit = function (e) {
-      e.preventDefault();
-      var fd = new FormData(e.target);
-      Store.addUser({
-        name: fd.get('name'),
-        email: fd.get('email'),
-        role: fd.get('role'),
-        password: fd.get('password')
-      });
-      closeModal();
-      showToast('Team member added!');
-      renderUsersView();
-    };
+  async function handleLogout() {
+    try {
+      await Store.logout();
+      navigate('login');
+    } catch (err) {
+      showToast(err.message || 'Sign out failed.', 'error');
+    }
   }
 
   // --- Global Event Wiring ---
@@ -851,7 +915,7 @@
 
     // Forms List
     $('new-form-btn').addEventListener('click', startNewForm);
-    $('forms-list-container').addEventListener('click', function (e) {
+    $('forms-list-container').addEventListener('click', async function (e) {
       var btn = e.target.closest('button[data-action]');
       if (!btn) return;
       var action = btn.getAttribute('data-action');
@@ -859,11 +923,16 @@
       if (action === 'fill') openFillFormModal(id, null);
       else if (action === 'edit') {
         appState.editingForm = JSON.parse(JSON.stringify(Store.getFormById(id)));
+        appState.editingForm.isNew = false;
         navigate('form-builder');
       } else if (action === 'delete') {
-        Store.deleteForm(id);
-        showToast('Form deleted.');
-        renderFormsView();
+        try {
+          await Store.deleteForm(id);
+          showToast('Form deleted.');
+          renderFormsView();
+        } catch (err) {
+          showToast(err.message || 'Could not delete form.', 'error');
+        }
       }
     });
 
@@ -912,8 +981,7 @@
       }
       var del = e.target.closest('button[data-q-delete]');
       if (del) {
-        var dIdx = Number(del.getAttribute('data-q-delete'));
-        appState.editingForm.questions.splice(dIdx, 1);
+        appState.editingForm.questions.splice(Number(del.getAttribute('data-q-delete')), 1);
         renderBuilderQuestions();
         return;
       }
@@ -939,7 +1007,7 @@
         renderTasksView();
       });
     });
-    $('tasks-list-container').addEventListener('click', function (e) {
+    $('tasks-list-container').addEventListener('click', async function (e) {
       var openBtn = e.target.closest('button[data-open-task]');
       if (openBtn) {
         var t = Store.getTasks().find(function (x) { return x.id === openBtn.getAttribute('data-open-task'); });
@@ -948,9 +1016,13 @@
       }
       var delBtn = e.target.closest('button[data-delete-task]');
       if (delBtn) {
-        Store.deleteTask(delBtn.getAttribute('data-delete-task'));
-        showToast('Task removed.');
-        renderTasksView();
+        try {
+          await Store.deleteTask(delBtn.getAttribute('data-delete-task'));
+          showToast('Task removed.');
+          renderTasksView();
+        } catch (err) {
+          showToast(err.message || 'Could not delete task.', 'error');
+        }
       }
     });
 
@@ -1002,8 +1074,8 @@
     $('format-logo-input').addEventListener('change', function (e) {
       var file = e.target.files && e.target.files[0];
       if (!file) return;
-      if (file.size > 2 * 1024 * 1024) {
-        showToast('Logo must be 2 MB or smaller.', 'error');
+      if (file.size > 500 * 1024) {
+        showToast('Logo must be 500 KB or smaller.', 'error');
         return;
       }
       var reader = new FileReader();
@@ -1089,28 +1161,57 @@
     });
 
     // Users
-    $('users-list-container').addEventListener('click', function (e) {
+    $('users-list-container').addEventListener('change', async function (e) {
+      var userId = e.target.getAttribute('data-role-user');
+      if (!userId) return;
+      try {
+        await Store.updateUserRole(userId, e.target.value);
+        showToast('Role updated.');
+      } catch (err) {
+        showToast(err.message || 'Could not update role.', 'error');
+        renderUsersView();
+      }
+    });
+    $('users-list-container').addEventListener('click', async function (e) {
       var del = e.target.closest('button[data-delete-user]');
       if (!del) return;
-      Store.deleteUser(del.getAttribute('data-delete-user'));
-      showToast('Team member removed.');
-      renderUsersView();
+      try {
+        await Store.deleteUser(del.getAttribute('data-delete-user'));
+        showToast('Team member profile removed.');
+        renderUsersView();
+      } catch (err) {
+        showToast(err.message || 'Could not remove profile.', 'error');
+      }
     });
-    $('reset-demo-data-btn').addEventListener('click', function () {
-      Store.resetAll();
-      showToast('Demo data restored.');
-      navigate('tasks');
+    $('refresh-data-btn').addEventListener('click', async function () {
+      try {
+        await Store.syncAll();
+        showToast('Synced with Supabase.');
+        renderUsersView();
+      } catch (err) {
+        showToast(err.message || 'Refresh failed.', 'error');
+      }
     });
   }
 
   // --- Bootstrap ---
-  initLogin();
-  initEvents();
+  async function bootstrap() {
+    initLogin();
+    initEvents();
 
-  var initialRoute = window.location.hash.replace(/^#/, '') || 'tasks';
-  if (Store.getSessionUser()) {
-    navigate(initialRoute === 'login' ? 'tasks' : initialRoute);
-  } else {
-    navigate('login');
+    var initialRoute = window.location.hash.replace(/^#/, '') || 'tasks';
+    try {
+      var user = await Store.initSession();
+      if (user) {
+        navigate(initialRoute === 'login' ? 'tasks' : initialRoute);
+      } else {
+        navigate('login');
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not connect to Supabase.', 'error');
+      navigate('login');
+    }
   }
+
+  bootstrap();
 })();

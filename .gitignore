@@ -1,0 +1,17 @@
+# Environment & Secret Files — NEVER commit these to GitHub
+.env
+.env.*
+!.env.example
+*.secret
+*.key
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Dependencies & Builds
+node_modules/
+dist/
+build/

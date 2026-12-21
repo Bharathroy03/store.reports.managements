@@ -1,170 +1,26 @@
 /* =====================================================================
-   Team Operations Portal — Client-Side Data Store (store.js)
+   Team Operations Portal — Supabase Data Store (store.js)
    =====================================================================
-   Persists all application state in localStorage so the app works
-   end-to-end without a backend. Replace these methods with fetch()
-   calls to the REST API listed in 00-architecture-spec.txt for prod.
+   Backed by Supabase Auth + Postgres with Row Level Security (RLS).
+   Uses an in-memory cache hydrated by syncAll() for snappy rendering.
    ===================================================================== */
 
 (function (global) {
   'use strict';
 
-  var STORAGE_KEY = 'top_portal_state_v1';
-  var SESSION_KEY = 'top_portal_session_v1';
+  function getClient() {
+    if (!global.supabaseClient) {
+      throw new Error('Supabase client is not initialized.');
+    }
+    return global.supabaseClient;
+  }
 
   function uid(prefix) {
-    return (prefix || 'id') + '_' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+    return (prefix || 'id') + '_' + Math.random().toString(36).slice(2, 9);
   }
 
-  function isoDaysAgo(days) {
-    var d = new Date();
-    d.setDate(d.getDate() - days);
-    return d.toISOString();
-  }
-
-  function dateInputDaysFromNow(days) {
-    var d = new Date();
-    d.setDate(d.getDate() + days);
-    return d.toISOString().slice(0, 10);
-  }
-
-  function createSeedState() {
-    var users = [
-      { id: 'u_admin', name: 'Alex Morgan', email: 'admin@company.com', password: 'admin123', role: 'admin', initials: 'AM' },
-      { id: 'u_elena', name: 'Elena Martinez', email: 'elena@company.com', password: 'member123', role: 'member', initials: 'EM' },
-      { id: 'u_jordan', name: 'Jordan Lee', email: 'jordan@company.com', password: 'member123', role: 'member', initials: 'JL' },
-      { id: 'u_sofia', name: 'Sofia Patel', email: 'sofia@company.com', password: 'member123', role: 'member', initials: 'SP' },
-      { id: 'u_marcus', name: 'Marcus Chen', email: 'marcus@company.com', password: 'member123', role: 'member', initials: 'MC' },
-      { id: 'u_devon', name: 'Devon Brooks', email: 'devon@company.com', password: 'member123', role: 'member', initials: 'DB' }
-    ];
-
-    var forms = [
-      {
-        id: 'f_daily',
-        title: 'Daily Store Checklist',
-        subtitle: 'Complete this daily walkthrough before opening at 8:00 AM to verify store readiness.',
-        updatedAt: isoDaysAgo(1),
-        questions: [
-          {
-            id: 'q_1',
-            label: 'Storefront entrance and signage clean?',
-            type: 'Dropdown',
-            options: ['Yes, ready', 'Needs attention', 'N/A'],
-            required: true
-          },
-          {
-            id: 'q_2',
-            label: 'Opening register cash float ($)',
-            type: 'Number',
-            options: [],
-            required: true
-          },
-          {
-            id: 'q_3',
-            label: 'Notes on overnight deliveries or maintenance',
-            type: 'Short Text',
-            options: [],
-            required: false
-          }
-        ]
-      },
-      {
-        id: 'f_temp',
-        title: 'Cold Storage Temperature Log',
-        subtitle: 'Verify chiller and freezer temperatures meet safety limits.',
-        updatedAt: isoDaysAgo(2),
-        questions: [
-          {
-            id: 'q_t1',
-            label: 'Chiller unit status',
-            type: 'Dropdown',
-            options: ['Normal (2-4°C)', 'Slightly warm', 'Out of range'],
-            required: true
-          },
-          {
-            id: 'q_t2',
-            label: 'Recorded temperature (°C)',
-            type: 'Number',
-            options: [],
-            required: true
-          },
-          {
-            id: 'q_t3',
-            label: 'Corrective action taken (if any)',
-            type: 'Short Text',
-            options: [],
-            required: false
-          }
-        ]
-      },
-      {
-        id: 'f_inv',
-        title: 'Weekly Inventory Audit',
-        subtitle: 'Spot-check high-value SKUs and report shrinkage.',
-        updatedAt: isoDaysAgo(4),
-        questions: [
-          {
-            id: 'q_i1',
-            label: 'Count status',
-            type: 'Dropdown',
-            options: ['Matched', 'Minor variance', 'Recount needed'],
-            required: true
-          },
-          {
-            id: 'q_i2',
-            label: 'Variance count (units)',
-            type: 'Number',
-            options: [],
-            required: true
-          }
-        ]
-      }
-    ];
-
-    var tasks = [
-      { id: 't_1', formId: 'f_daily', assigneeId: 'u_elena', dueDate: dateInputDaysFromNow(0), status: 'Pending', completedAt: null },
-      { id: 't_2', formId: 'f_temp', assigneeId: 'u_jordan', dueDate: dateInputDaysFromNow(0), status: 'Completed', completedAt: isoDaysAgo(0) },
-      { id: 't_3', formId: 'f_inv', assigneeId: 'u_sofia', dueDate: dateInputDaysFromNow(1), status: 'Pending', completedAt: null },
-      { id: 't_4', formId: 'f_daily', assigneeId: 'u_marcus', dueDate: dateInputDaysFromNow(-1), status: 'Completed', completedAt: isoDaysAgo(1) },
-      { id: 't_5', formId: 'f_daily', assigneeId: 'u_devon', dueDate: dateInputDaysFromNow(2), status: 'Pending', completedAt: null }
-    ];
-
-    var submissions = [
-      {
-        id: 's_1',
-        formId: 'f_daily',
-        taskId: null,
-        submittedBy: 'u_elena',
-        submittedAt: isoDaysAgo(1),
-        answers: { q_1: 'Yes, ready', q_2: '250', q_3: 'Entrance cleaned, signage lit.' }
-      },
-      {
-        id: 's_2',
-        formId: 'f_daily',
-        taskId: 't_4',
-        submittedBy: 'u_marcus',
-        submittedAt: isoDaysAgo(1),
-        answers: { q_1: 'Yes, ready', q_2: '300', q_3: 'No overnight issues.' }
-      },
-      {
-        id: 's_3',
-        formId: 'f_daily',
-        taskId: null,
-        submittedBy: 'u_devon',
-        submittedAt: isoDaysAgo(3),
-        answers: { q_1: 'Needs attention', q_2: '250', q_3: 'Side light bulb flickers.' }
-      },
-      {
-        id: 's_4',
-        formId: 'f_temp',
-        taskId: 't_2',
-        submittedBy: 'u_jordan',
-        submittedAt: isoDaysAgo(0),
-        answers: { q_t1: 'Normal (2-4°C)', q_t2: '3', q_t3: 'None needed.' }
-      }
-    ];
-
-    var reportFormat = {
+  function defaultReportFormat() {
+    return {
       headerTitle: 'Daily Operations Summary',
       logoDataUrl: '',
       logoName: '',
@@ -176,208 +32,402 @@
       includeKpi: true,
       includeSignature: false
     };
+  }
 
+  var cache = {
+    currentUser: null,
+    users: [],
+    forms: [],
+    tasks: [],
+    submissions: [],
+    reportFormat: defaultReportFormat()
+  };
+
+  function mapFormRow(row, questions) {
     return {
-      users: users,
-      forms: forms,
-      tasks: tasks,
-      submissions: submissions,
-      reportFormat: reportFormat
+      id: row.id,
+      title: row.title,
+      subtitle: row.subtitle || '',
+      updatedAt: row.updated_at || row.created_at,
+      questions: (questions || []).map(function (q) {
+        return {
+          id: q.id,
+          label: q.label,
+          type: q.type,
+          options: Array.isArray(q.options) ? q.options : [],
+          required: !!q.required
+        };
+      })
     };
   }
 
-  function loadState() {
-    try {
-      var raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        var parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.forms)) {
-          return parsed;
-        }
-      }
-    } catch (e) {
-      // Fall back to seed data if storage is unavailable or corrupted
-    }
-    var seeded = createSeedState();
-    saveState(seeded);
-    return seeded;
+  function mapTaskRow(row) {
+    return {
+      id: row.id,
+      formId: row.form_id,
+      assigneeId: row.assignee_id,
+      dueDate: row.due_date,
+      status: row.status,
+      completedAt: row.completed_at
+    };
   }
 
-  function saveState(nextState) {
-    state = nextState;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (e) {
-      // Ignore quota errors gracefully
-    }
-    return state;
-  }
-
-  var state = loadState();
-
-  function computeInitials(name) {
-    var parts = String(name || '').trim().split(/\s+/).filter(Boolean);
-    if (parts.length === 0) return 'TM';
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  function mapSubmissionRow(row) {
+    return {
+      id: row.id,
+      formId: row.form_id,
+      taskId: row.task_id,
+      submittedBy: row.submitted_by,
+      submittedAt: row.submitted_at,
+      answers: row.answers || {}
+    };
   }
 
   var Store = {
     uid: uid,
 
-    resetAll: function () {
-      var seeded = createSeedState();
-      saveState(seeded);
-      return seeded;
+    // --- Initialization & Sync ---
+    initSession: async function () {
+      var sb = getClient();
+      var res = await sb.auth.getSession();
+      if (res.error || !res.data || !res.data.session) {
+        cache.currentUser = null;
+        return null;
+      }
+      await Store.syncAll(res.data.session.user);
+      return cache.currentUser;
     },
 
-    // --- Auth / Session ---
-    getSessionUser: function () {
-      try {
-        var userId = localStorage.getItem(SESSION_KEY);
-        if (!userId) return null;
-        return state.users.find(function (u) { return u.id === userId; }) || null;
-      } catch (e) {
-        return null;
+    syncAll: async function (authUser) {
+      var sb = getClient();
+      if (!authUser) {
+        var userRes = await sb.auth.getUser();
+        if (userRes.error || !userRes.data || !userRes.data.user) {
+          cache.currentUser = null;
+          return;
+        }
+        authUser = userRes.data.user;
+      }
+
+      var results = await Promise.all([
+        sb.from('profiles').select('id, name, email, role, initials').order('created_at', { ascending: true }),
+        sb.from('forms').select('id, title, subtitle, created_at, updated_at').order('updated_at', { ascending: false }),
+        sb.from('form_questions').select('id, form_id, position, label, type, options, required').order('position', { ascending: true }),
+        sb.from('tasks').select('id, form_id, assignee_id, due_date, status, completed_at, created_at').order('created_at', { ascending: false }),
+        sb.from('form_submissions').select('id, form_id, task_id, submitted_by, answers, submitted_at').order('submitted_at', { ascending: false }),
+        sb.from('report_formats').select('header_title, logo_url, logo_name, required_fields, include_kpi, include_signature').eq('id', 1).maybeSingle()
+      ]);
+
+      var profilesRes = results[0];
+      var formsRes = results[1];
+      var questionsRes = results[2];
+      var tasksRes = results[3];
+      var subsRes = results[4];
+      var formatRes = results[5];
+
+      if (profilesRes.error) throw profilesRes.error;
+      if (formsRes.error) throw formsRes.error;
+      if (questionsRes.error) throw questionsRes.error;
+      if (tasksRes.error) throw tasksRes.error;
+      if (subsRes.error) throw subsRes.error;
+
+      cache.users = profilesRes.data || [];
+      cache.currentUser = cache.users.find(function (u) { return u.id === authUser.id; }) || {
+        id: authUser.id,
+        name: (authUser.user_metadata && authUser.user_metadata.name) || authUser.email.split('@')[0],
+        email: authUser.email,
+        role: 'member',
+        initials: String(authUser.email || 'TM').slice(0, 2).toUpperCase()
+      };
+
+      var qByForm = {};
+      (questionsRes.data || []).forEach(function (q) {
+        if (!qByForm[q.form_id]) qByForm[q.form_id] = [];
+        qByForm[q.form_id].push(q);
+      });
+
+      cache.forms = (formsRes.data || []).map(function (f) {
+        return mapFormRow(f, qByForm[f.id] || []);
+      });
+      cache.tasks = (tasksRes.data || []).map(mapTaskRow);
+      cache.submissions = (subsRes.data || []).map(mapSubmissionRow);
+
+      if (formatRes.data) {
+        cache.reportFormat = {
+          headerTitle: formatRes.data.header_title || 'Daily Operations Summary',
+          logoDataUrl: formatRes.data.logo_url || '',
+          logoName: formatRes.data.logo_name || '',
+          requiredFields: Array.isArray(formatRes.data.required_fields) ? formatRes.data.required_fields : [],
+          includeKpi: formatRes.data.include_kpi !== false,
+          includeSignature: !!formatRes.data.include_signature
+        };
+      } else {
+        cache.reportFormat = defaultReportFormat();
       }
     },
 
-    login: function (email, password) {
-      var cleanEmail = String(email || '').trim().toLowerCase();
-      var user = state.users.find(function (u) {
-        return u.email.toLowerCase() === cleanEmail && u.password === password;
-      });
-      if (!user) return null;
-      try {
-        localStorage.setItem(SESSION_KEY, user.id);
-      } catch (e) {}
-      return user;
+    // --- Auth ---
+    getSessionUser: function () {
+      return cache.currentUser;
     },
 
-    logout: function () {
-      try {
-        localStorage.removeItem(SESSION_KEY);
-      } catch (e) {}
+    login: async function (email, password) {
+      var sb = getClient();
+      var res = await sb.auth.signInWithPassword({
+        email: String(email || '').trim().toLowerCase(),
+        password: String(password || '')
+      });
+      if (res.error) throw res.error;
+      await Store.syncAll(res.data.user);
+      return cache.currentUser;
+    },
+
+    signUp: async function (name, email, password) {
+      var sb = getClient();
+      var res = await sb.auth.signUp({
+        email: String(email || '').trim().toLowerCase(),
+        password: String(password || ''),
+        options: {
+          data: { name: String(name || '').trim() }
+        }
+      });
+      if (res.error) throw res.error;
+      if (res.data && res.data.session && res.data.user) {
+        await Store.syncAll(res.data.user);
+        return { needsEmailConfirmation: false, user: cache.currentUser };
+      }
+      return { needsEmailConfirmation: true, user: null };
+    },
+
+    resetPassword: async function (email) {
+      var sb = getClient();
+      var res = await sb.auth.resetPasswordForEmail(String(email || '').trim().toLowerCase());
+      if (res.error) throw res.error;
+    },
+
+    logout: async function () {
+      var sb = getClient();
+      await sb.auth.signOut();
+      cache.currentUser = null;
+      cache.users = [];
+      cache.forms = [];
+      cache.tasks = [];
+      cache.submissions = [];
     },
 
     // --- Users ---
     getUsers: function () {
-      return state.users.slice();
+      return cache.users.slice();
     },
 
     getUserById: function (id) {
-      return state.users.find(function (u) { return u.id === id; }) || null;
+      return cache.users.find(function (u) { return u.id === id; }) || null;
     },
 
-    addUser: function (data) {
-      var user = {
-        id: uid('u'),
-        name: String(data.name || '').trim(),
-        email: String(data.email || '').trim().toLowerCase(),
-        password: String(data.password || 'member123'),
-        role: data.role === 'admin' ? 'admin' : 'member',
-        initials: computeInitials(data.name)
-      };
-      state.users.push(user);
-      saveState(state);
-      return user;
+    updateUserRole: async function (userId, nextRole) {
+      var sb = getClient();
+      var res = await sb.from('profiles')
+        .update({ role: nextRole === 'admin' ? 'admin' : 'member' })
+        .eq('id', userId)
+        .select('id, name, email, role, initials')
+        .single();
+      if (res.error) throw res.error;
+      var idx = cache.users.findIndex(function (u) { return u.id === userId; });
+      if (idx >= 0) cache.users[idx] = res.data;
+      if (cache.currentUser && cache.currentUser.id === userId) cache.currentUser = res.data;
+      return res.data;
     },
 
-    deleteUser: function (id) {
-      state.users = state.users.filter(function (u) { return u.id !== id; });
-      saveState(state);
+    deleteUser: async function (userId) {
+      var sb = getClient();
+      var res = await sb.from('profiles').delete().eq('id', userId);
+      if (res.error) throw res.error;
+      cache.users = cache.users.filter(function (u) { return u.id !== userId; });
     },
 
     // --- Forms ---
     getForms: function () {
-      return state.forms.slice();
+      return cache.forms.slice();
     },
 
     getFormById: function (id) {
-      return state.forms.find(function (f) { return f.id === id; }) || null;
+      return cache.forms.find(function (f) { return f.id === id; }) || null;
     },
 
-    saveForm: function (form) {
-      var idx = state.forms.findIndex(function (f) { return f.id === form.id; });
-      var saved = Object.assign({}, form, { updatedAt: new Date().toISOString() });
-      if (idx >= 0) {
-        state.forms[idx] = saved;
+    saveForm: async function (form) {
+      var sb = getClient();
+      var user = cache.currentUser;
+      var formId = form.id && !form.isNew ? form.id : null;
+      var savedRow;
+
+      if (formId) {
+        var upd = await sb.from('forms')
+          .update({
+            title: form.title || 'Untitled Form',
+            subtitle: form.subtitle || '',
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', formId)
+          .select('id, title, subtitle, created_at, updated_at')
+          .single();
+        if (upd.error) throw upd.error;
+        savedRow = upd.data;
       } else {
-        saved.id = saved.id || uid('f');
-        state.forms.unshift(saved);
+        var ins = await sb.from('forms')
+          .insert({
+            title: form.title || 'Untitled Form',
+            subtitle: form.subtitle || '',
+            created_by: user ? user.id : null
+          })
+          .select('id, title, subtitle, created_at, updated_at')
+          .single();
+        if (ins.error) throw ins.error;
+        savedRow = ins.data;
+        formId = savedRow.id;
       }
-      saveState(state);
-      return saved;
+
+      // Replace questions in order
+      var delQ = await sb.from('form_questions').delete().eq('form_id', formId);
+      if (delQ.error) throw delQ.error;
+
+      var insertedQuestions = [];
+      if (form.questions && form.questions.length > 0) {
+        var qRows = form.questions.map(function (q, idx) {
+          return {
+            form_id: formId,
+            position: idx,
+            label: q.label || 'Untitled question',
+            type: q.type || 'Short Text',
+            options: q.type === 'Dropdown' ? (q.options || []) : [],
+            required: !!q.required
+          };
+        });
+        var insQ = await sb.from('form_questions')
+          .insert(qRows)
+          .select('id, form_id, position, label, type, options, required')
+          .order('position', { ascending: true });
+        if (insQ.error) throw insQ.error;
+        insertedQuestions = insQ.data || [];
+      }
+
+      var mapped = mapFormRow(savedRow, insertedQuestions);
+      var existingIdx = cache.forms.findIndex(function (f) { return f.id === mapped.id; });
+      if (existingIdx >= 0) cache.forms[existingIdx] = mapped;
+      else cache.forms.unshift(mapped);
+      return mapped;
     },
 
-    deleteForm: function (id) {
-      state.forms = state.forms.filter(function (f) { return f.id !== id; });
-      state.tasks = state.tasks.filter(function (t) { return t.formId !== id; });
-      state.submissions = state.submissions.filter(function (s) { return s.formId !== id; });
-      saveState(state);
+    deleteForm: async function (id) {
+      var sb = getClient();
+      var res = await sb.from('forms').delete().eq('id', id);
+      if (res.error) throw res.error;
+      cache.forms = cache.forms.filter(function (f) { return f.id !== id; });
+      cache.tasks = cache.tasks.filter(function (t) { return t.formId !== id; });
+      cache.submissions = cache.submissions.filter(function (s) { return s.formId !== id; });
     },
 
     // --- Tasks ---
     getTasks: function () {
-      return state.tasks.slice();
+      return cache.tasks.slice();
     },
 
-    addTask: function (data) {
-      var task = {
-        id: uid('t'),
-        formId: data.formId,
-        assigneeId: data.assigneeId,
-        dueDate: data.dueDate,
-        status: 'Pending',
-        completedAt: null
-      };
-      state.tasks.unshift(task);
-      saveState(state);
-      return task;
+    addTask: async function (data) {
+      var sb = getClient();
+      var user = cache.currentUser;
+      var res = await sb.from('tasks')
+        .insert({
+          form_id: data.formId,
+          assignee_id: data.assigneeId,
+          assigned_by: user ? user.id : null,
+          due_date: data.dueDate,
+          status: 'Pending'
+        })
+        .select('id, form_id, assignee_id, due_date, status, completed_at')
+        .single();
+      if (res.error) throw res.error;
+      var mapped = mapTaskRow(res.data);
+      cache.tasks.unshift(mapped);
+      return mapped;
     },
 
-    deleteTask: function (id) {
-      state.tasks = state.tasks.filter(function (t) { return t.id !== id; });
-      saveState(state);
+    deleteTask: async function (id) {
+      var sb = getClient();
+      var res = await sb.from('tasks').delete().eq('id', id);
+      if (res.error) throw res.error;
+      cache.tasks = cache.tasks.filter(function (t) { return t.id !== id; });
     },
 
     // --- Submissions ---
     getSubmissions: function () {
-      return state.submissions.slice();
+      return cache.submissions.slice();
     },
 
-    submitForm: function (data) {
-      var submission = {
-        id: uid('s'),
-        formId: data.formId,
-        taskId: data.taskId || null,
-        submittedBy: data.submittedBy,
-        submittedAt: new Date().toISOString(),
-        answers: data.answers || {}
-      };
-      state.submissions.unshift(submission);
+    submitForm: async function (data) {
+      var sb = getClient();
+      var subRes = await sb.from('form_submissions')
+        .insert({
+          form_id: data.formId,
+          task_id: data.taskId || null,
+          submitted_by: data.submittedBy,
+          answers: data.answers || {}
+        })
+        .select('id, form_id, task_id, submitted_by, answers, submitted_at')
+        .single();
+      if (subRes.error) throw subRes.error;
+      var mappedSub = mapSubmissionRow(subRes.data);
+      cache.submissions.unshift(mappedSub);
 
       if (data.taskId) {
-        var task = state.tasks.find(function (t) { return t.id === data.taskId; });
-        if (task) {
-          task.status = 'Completed';
-          task.completedAt = submission.submittedAt;
+        var updTask = await sb.from('tasks')
+          .update({
+            status: 'Completed',
+            completed_at: mappedSub.submittedAt
+          })
+          .eq('id', data.taskId);
+        if (updTask.error) throw updTask.error;
+
+        var localTask = cache.tasks.find(function (t) { return t.id === data.taskId; });
+        if (localTask) {
+          localTask.status = 'Completed';
+          localTask.completedAt = mappedSub.submittedAt;
         }
       }
 
-      saveState(state);
-      return submission;
+      return mappedSub;
     },
 
     // --- Report Format ---
     getReportFormat: function () {
-      return JSON.parse(JSON.stringify(state.reportFormat));
+      return JSON.parse(JSON.stringify(cache.reportFormat));
     },
 
-    saveReportFormat: function (format) {
-      state.reportFormat = JSON.parse(JSON.stringify(format));
-      saveState(state);
-      return state.reportFormat;
+    saveReportFormat: async function (format) {
+      var sb = getClient();
+      var user = cache.currentUser;
+      var res = await sb.from('report_formats')
+        .upsert({
+          id: 1,
+          header_title: format.headerTitle || 'Daily Operations Summary',
+          logo_url: format.logoDataUrl || '',
+          logo_name: format.logoName || '',
+          required_fields: format.requiredFields || [],
+          include_kpi: !!format.includeKpi,
+          include_signature: !!format.includeSignature,
+          updated_by: user ? user.id : null,
+          updated_at: new Date().toISOString()
+        })
+        .select('header_title, logo_url, logo_name, required_fields, include_kpi, include_signature')
+        .single();
+      if (res.error) throw res.error;
+      cache.reportFormat = {
+        headerTitle: res.data.header_title,
+        logoDataUrl: res.data.logo_url || '',
+        logoName: res.data.logo_name || '',
+        requiredFields: Array.isArray(res.data.required_fields) ? res.data.required_fields : [],
+        includeKpi: res.data.include_kpi !== false,
+        includeSignature: !!res.data.include_signature
+      };
+      return Store.getReportFormat();
     }
   };
 
