@@ -8,6 +8,7 @@ import { useAuth } from "./AuthProvider";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/Button";
 import { DeveloperFooter } from "./DeveloperFooter";
+import { InstallAppButton } from "./InstallAppButton";
 
 interface AppShellProps {
   title: string;
@@ -33,14 +34,11 @@ export function AppShell({ title, subtitle, headerRight, children }: AppShellPro
       <header className="sticky top-0 z-20 bg-white border-b border-[#E2E8F0]">
         <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="w-9 h-9 rounded-xl bg-[#2563EB] text-white flex items-center justify-center shrink-0">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <rect x="3" y="3" width="8" height="8" rx="2" fill="currentColor" />
-                <rect x="13" y="3" width="8" height="8" rx="2" fill="currentColor" fillOpacity="0.45" />
-                <rect x="3" y="13" width="8" height="8" rx="2" fill="currentColor" fillOpacity="0.45" />
-                <path d="M14.5 17L16.5 19L20 15" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </div>
+            <img
+              src="/logo.png"
+              alt="Team Operations Portal"
+              className="w-9 h-9 rounded-xl object-cover border border-[#E2E8F0] bg-white shrink-0"
+            />
             <div className="min-w-0">
               <h1 className="text-[16px] font-semibold text-[#0F172A] truncate leading-tight">
                 {title}
@@ -52,6 +50,7 @@ export function AppShell({ title, subtitle, headerRight, children }: AppShellPro
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <InstallAppButton />
             {headerRight}
             <Button
               variant="ghost"

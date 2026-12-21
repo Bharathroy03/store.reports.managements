@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
@@ -18,6 +18,16 @@ const jakarta = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: "Team Operations Portal",
   description: "Mobile-first team operations portal for dynamic forms, task assignments, reports, and PNG scorecards.",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Team Ops",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#1E3A8A",
 };
 
 export default function RootLayout({

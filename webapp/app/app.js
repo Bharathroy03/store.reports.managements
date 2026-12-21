@@ -440,33 +440,12 @@
   }
 
   // --- VIEW: LOGIN / SIGN UP ---
-  function setAuthMode(mode) {
-    appState.authMode = mode;
-    var isSignup = mode === 'signup';
-    $('signup-name-field').hidden = !isSignup;
-    $('password-hint').hidden = !isSignup;
-    $('forgot-password-btn').hidden = isSignup;
-    $('auth-subtitle').textContent = isSignup ? 'Create your portal account' : 'Sign in to manage tasks and forms';
-    $('login-submit-label').textContent = isSignup ? 'Create Account' : 'Sign In';
-    $('login-password').setAttribute('autocomplete', isSignup ? 'new-password' : 'current-password');
-    $('login-feedback').hidden = true;
-    $('login-success').hidden = true;
-
-    $('auth-tab-signin').setAttribute('aria-selected', String(!isSignup));
-    $('auth-tab-signup').setAttribute('aria-selected', String(isSignup));
-    $('auth-tab-signup').className = 'btn btn-sm w-full ' + (isSignup ? 'btn-secondary shadow-sm' : 'text-light-on-surface-variant');
-    $('auth-tab-signin').className = 'btn btn-sm w-full ' + (!isSignup ? 'btn-secondary shadow-sm' : 'text-light-on-surface-variant');
-  }
-
   function initLogin() {
     if (window.SUPABASE_CONFIG_ERROR) {
       $('config-error-banner').textContent = window.SUPABASE_CONFIG_ERROR;
       $('config-error-banner').hidden = false;
       $('login-submit-btn').disabled = true;
     }
-
-    $('auth-tab-signin').addEventListener('click', function () { setAuthMode('signin'); });
-    $('auth-tab-signup').addEventListener('click', function () { setAuthMode('signup'); });
 
     $('toggle-password-btn').addEventListener('click', function () {
       var input = $('login-password');
@@ -499,7 +478,6 @@
     $('login-form').addEventListener('submit', async function (e) {
       e.preventDefault();
       if (appState.inFlight) return;
-      var name = $('login-name').value.trim();
       var email = $('login-email').value.trim();
       var pass = $('login-password').value;
       var feedback = $('login-feedback');
@@ -520,46 +498,22 @@
         feedback.hidden = false;
         return;
       }
-      if (appState.authMode === 'signup') {
-        if (name.length < 2 || name.length > 80) {
-          feedback.textContent = 'Full name must be between 2 and 80 characters.';
-          feedback.hidden = false;
-          return;
-        }
-        if (pass.length < 8) {
-          feedback.textContent = 'Password must be at least 8 characters long.';
-          feedback.hidden = false;
-          return;
-        }
-      }
 
       appState.inFlight = true;
       submitBtn.disabled = true;
-      submitLabel.textContent = appState.authMode === 'signup' ? 'Creating Account...' : 'Signing In...';
+      submitLabel.textContent = 'Signing In...';
 
       try {
-        if (appState.authMode === 'signup') {
-          var res = await Store.signUp(name, email, pass);
-          if (res.needsEmailConfirmation) {
-            success.textContent = 'Account created! Check your email to confirm, then sign in.';
-            success.hidden = false;
-            setAuthMode('signin');
-          } else {
-            showToast('Welcome, ' + res.user.name + '!');
-            navigate(Store.getDefaultRoute(), { replace: true });
-          }
-        } else {
-          var user = await Store.login(email, pass);
-          showToast('Welcome back, ' + user.name + '!');
-          navigate(Store.getDefaultRoute(), { replace: true });
-        }
+        var user = await Store.login(email, pass);
+        showToast('Welcome back, ' + user.name + '!');
+        navigate(Store.getDefaultRoute(), { replace: true });
       } catch (err) {
         feedback.textContent = Store.safeErrorMessage(err);
         feedback.hidden = false;
       } finally {
         appState.inFlight = false;
         submitBtn.disabled = false;
-        submitLabel.textContent = appState.authMode === 'signup' ? 'Create Account' : 'Sign In';
+        submitLabel.textContent = 'Sign In';
       }
     });
   }
@@ -1386,7 +1340,11 @@
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Password (min 8 chars)</span><input name="password" type="password" required minlength="8" maxlength="128" placeholder="Temporary password" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Role</span><select id="cu-role" name="role" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"><option value="member">Member (restricted)</option><option value="admin">Admin (all access)</option></select></label>' +
         '<div class="flex flex-col gap-xs"><span class="text-label-md">Allowed Pages</span><div id="cu-pages-wrap">' + renderPageCheckboxGrid(['reports'], false) + '</div></div>' +
-        '<button type="submit" id="cu-submit-btn" class="btn btn-primary btn-lg btn-block">Create User</button>' +
+        '<label class="flex items-start gap-sm p-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm text-light-on-surface cursor-pointer">' +
+          '<input id="cu-admin-approve" name="adminApproved" type="checkbox" required class="mt-0.5 rounded border-light-outline-variant text-light-primary focus:ring-light-primary">' +
+          '<span><strong>Admin Approval:</strong> I approve creating this user account.</span>' +
+        '</label>' +
+        '<button type="submit" id="cu-submit-btn" class="btn btn-primary btn-lg btn-block">Approve &amp; Create User</button>' +
       '</form>'
     );
 
@@ -1398,6 +1356,10 @@
     $('admin-create-user-form').onsubmit = async function (e) {
       e.preventDefault();
       var fd = new FormData(e.target);
+      if (!$('cu-admin-approve').checked) {
+        showToast('Admin approval is required before creating a user.', 'error');
+        return;
+      }
       var role = fd.get('role');
       var allowedPages = role === 'admin' ? Store.ALL_PAGES.slice() : fd.getAll('allowedPages');
       var btn = $('cu-submit-btn');

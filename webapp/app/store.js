@@ -627,29 +627,8 @@
       return cache.currentUser;
     },
 
-    signUp: async function (name, email, password) {
-      checkRateLimit('auth');
-      var cleanName = String(name || '').trim();
-      var cleanPass = String(password || '');
-      if (cleanName.length < 2 || cleanName.length > 80) {
-        throw makeSafeError('Full name must be between 2 and 80 characters.');
-      }
-      if (cleanPass.length < 8) {
-        throw makeSafeError('Password must be at least 8 characters long.');
-      }
-      var sb = getClient();
-      var res = await withTimeout(sb.auth.signUp({
-        email: String(email || '').trim().toLowerCase(),
-        password: cleanPass,
-        options: { data: { name: cleanName } }
-      }));
-      if (res.error) throw res.error;
-      if (res.data && res.data.session && res.data.user) {
-        await Store.syncAll(res.data.user);
-        startRealtime();
-        return { needsEmailConfirmation: false, user: cache.currentUser };
-      }
-      return { needsEmailConfirmation: true, user: null };
+    signUp: async function () {
+      throw makeSafeError('Account creation requires admin approval. Contact your workspace admin.', '403');
     },
 
     resetPassword: async function (email) {
