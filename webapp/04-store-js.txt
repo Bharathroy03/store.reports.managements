@@ -95,6 +95,9 @@
     if (raw.indexOf('password should be at least') !== -1) {
       return 'Password must be at least 8 characters long.';
     }
+    if (code === 'over_email_send_rate_limit' || raw.indexOf('email rate limit') !== -1) {
+      return 'Supabase email limit reached. Turn off "Confirm email" in Supabase Auth or deploy the admin-users Edge Function.';
+    }
     if (code === '429' || raw.indexOf('rate limit') !== -1 || raw.indexOf('too many requests') !== -1) {
       return 'Too many requests. Please wait a moment and try again.';
     }
