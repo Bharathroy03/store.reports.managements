@@ -2,6 +2,13 @@
    Team Operations Portal — Custom Base Styles (styles.css)
    ===================================================================== */
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
 .material-symbols-outlined,
 .material-symbols-rounded,
 .material-symbols-sharp,
@@ -37,9 +44,32 @@
   }
 }
 
+/* Loading spinner for slow networks */
+.spinner-ring {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 9999px;
+  display: inline-block;
+  animation: spin 700ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Toast notification animation */
+#toast-container {
+  max-width: calc(100vw - 24px);
+}
+
 #toast-container .toast-item {
   animation: toastIn 180ms ease-out;
+  text-align: center;
+  word-break: break-word;
 }
 
 @keyframes toastIn {
@@ -58,7 +88,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Clean custom scrollbars on mobile-first containers */
+/* Mobile-safe touch targets & safe-area bottom nav padding */
+#bottom-nav {
+  padding-bottom: max(4px, env(safe-area-inset-bottom));
+}
+
+main {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+/* Clean scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -81,6 +120,7 @@
 @media print {
   header,
   nav,
+  #network-banner,
   .no-print {
     display: none !important;
   }
