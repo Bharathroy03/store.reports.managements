@@ -298,6 +298,9 @@ export default function ReportsPage() {
         backgroundColor: "#FFFFFF",
         width: 600,
         windowWidth: 600,
+        height: exportRef.current.scrollHeight,
+        scrollX: 0,
+        scrollY: 0,
         logging: false,
       });
 
@@ -902,30 +905,38 @@ export default function ReportsPage() {
             </tbody>
           </table>
 
-          {/* Centered % Attach Bucket Container (ample padding so html2canvas never clips) */}
+          {/* Centered % Attach Bucket Container (inline-block for crisp html2canvas rendering without clipping) */}
           <div
             style={{
-              padding: "12px 16px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "10px",
+              padding: "14px 16px",
+              textAlign: "center",
               backgroundColor: "#FFFFFF",
+              borderTop: "1px solid #E2E8F0",
+              lineHeight: 1.5,
             }}
           >
-            <span style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}>
+            <span
+              style={{
+                display: "inline-block",
+                verticalAlign: "middle",
+                fontSize: "12.5px",
+                fontWeight: 600,
+                color: "#475569",
+                marginRight: "8px",
+              }}
+            >
               % Attach Bucket:
             </span>
             <span
               style={{
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                padding: "4px 12px",
-                borderRadius: "9999px",
-                fontSize: "12px",
+                display: "inline-block",
+                verticalAlign: "middle",
+                padding: "5px 14px",
+                borderRadius: "16px",
+                fontSize: "12.5px",
                 fontWeight: 700,
-                lineHeight: "1.2",
+                lineHeight: "1.25",
+                whiteSpace: "nowrap",
                 backgroundColor: bucket.bg,
                 color: bucket.text,
                 border: `1px solid ${bucket.border}`,

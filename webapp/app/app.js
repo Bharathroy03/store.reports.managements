@@ -273,6 +273,8 @@
       tempWrap.style.background = '#FFFFFF';
       var clone = element.cloneNode(true);
       clone.style.width = fixedWidth + 'px';
+      clone.style.height = 'auto';
+      clone.style.overflow = 'visible';
       tempWrap.appendChild(clone);
       document.body.appendChild(tempWrap);
       target = clone;
@@ -283,6 +285,9 @@
       scale: 3,
       width: fixedWidth || undefined,
       windowWidth: fixedWidth || undefined,
+      height: target.scrollHeight || undefined,
+      scrollX: 0,
+      scrollY: 0,
       useCORS: true,
       logging: false
     }).then(function (canvas) {
@@ -1286,9 +1291,9 @@
               '</tr>' +
             '</tbody>' +
           '</table>' +
-          '<div style="padding:12px 16px;display:flex;align-items:center;justify-content:center;gap:10px;background:#FFFFFF;">' +
-            '<span style="font-size:12.5px;font-weight:600;color:#475569;">% Attach Bucket:</span>' +
-            '<span style="display:inline-flex;align-items:center;justify-content:center;padding:4px 12px;border-radius:9999px;font-size:12.5px;font-weight:700;line-height:1.2;background:' + bucket.bg + ';color:' + bucket.text + ';border:1px solid ' + bucket.border + ';">' + bucket.label + '</span>' +
+          '<div style="padding:14px 16px;text-align:center;background:#FFFFFF;border-top:1px solid #E2E8F0;line-height:1.5;">' +
+            '<span style="display:inline-block;vertical-align:middle;font-size:12.5px;font-weight:600;color:#475569;margin-right:8px;">% Attach Bucket:</span>' +
+            '<span style="display:inline-block;vertical-align:middle;padding:5px 14px;border-radius:16px;font-size:12.5px;font-weight:700;line-height:1.25;white-space:nowrap;background:' + bucket.bg + ';color:' + bucket.text + ';border:1px solid ' + bucket.border + ';">' + bucket.label + '</span>' +
           '</div>' +
         '</div>' +
         focusHtml +
