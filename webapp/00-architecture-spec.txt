@@ -1,0 +1,212 @@
+========================================================================
+TEAM OPERATIONS PORTAL — WEB APPLICATION ARCHITECTURE & BUILD SPEC
+========================================================================
+
+1. OVERVIEW
+-----------
+Team Operations Portal is a mobile-first operations management web
+application for retail/field teams. It enables admins and managers to:
+  - Authenticate users with role-based access (Admin / Member)
+  - Build dynamic checklists and forms (Short Text, Dropdown, Number)
+  - Assign forms as tasks to team members with due dates
+  - Collect real form submissions that auto-complete assigned tasks
+  - View live analytics, team performance, and dynamic response tables
+  - Configure reusable report formats (logo, header, fields, options)
+  - Generate and export store scorecard reports as high-res PNG images
+  - Manage team members and roles
+
+2. FILE MAP (THIS FOLDER — RENAME .txt TO RUN)
+----------------------------------------------
+  00-architecture-spec.txt   -> Architecture, DB schema, API spec
+  01-index-html.txt          -> index.html (SPA shell & all views)
+  02-styles-css.txt          -> styles.css (design helpers & transitions)
+  03-tailwind-config-js.txt  -> tailwind-config.js (design tokens)
+  04-store-js.txt            -> store.js (localStorage DB & seed data)
+  05-app-js.txt              -> app.js (router, UI logic, PNG export)
+  06-run-instructions.txt    -> Step-by-step setup & demo credentials
+
+3. RECOMMENDED PRODUCTION FOLDER STRUCTURE
+------------------------------------------
+When moving from standalone HTML/JS to a full-stack project:
+
+  team-operations-portal/
+  ├── frontend/
+  │   ├── index.html
+  │   ├── src/
+  │   │   ├── styles/tokens.css
+  │   │   ├── config/tailwind.config.js
+  │   │   ├── api/client.js           (replace store.js localStorage calls)
+  │   │   ├── components/             (Header, BottomNav, Modal, Card, Toggle)
+  │   │   └── pages/
+  │   │       ├── LoginPage
+  │   │       ├── FormsPage & FormBuilderPage
+  │   │       ├── TasksPage & FormFillModal
+  │   │       ├── ReportsPage
+  │   │       ├── ReportFormatSetupPage
+  │   │       ├── CreateExportReportPage
+  │   │       └── UsersPage
+  │   └── package.json
+  └── backend/
+      ├── src/
+      │   ├── routes/                 (auth, users, forms, tasks, submissions, reports)
+      │   ├── middleware/auth.js      (JWT verification + RBAC)
+      │   └── db/schema.sql
+      └── .env.example
+
+4. DATA MODELS & DATABASE SCHEMA (PostgreSQL / Supabase SQL)
+------------------------------------------------------------
+
+CREATE TABLE users (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name          TEXT NOT NULL,
+  email         TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  role          TEXT NOT NULL CHECK (role IN ('admin', 'member')),
+  initials      TEXT NOT NULL,
+  active        BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE forms (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title       TEXT NOT NULL,
+  subtitle    TEXT DEFAULT '',
+  status      TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+  created_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE form_questions (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  form_id     UUID NOT NULL REFERENCES forms(id) ON DELETE CASCADE,
+  position    INTEGER NOT NULL,
+  label       TEXT NOT NULL,
+  type        TEXT NOT NULL CHECK (type IN ('Short Text', 'Dropdown', 'Number')),
+  options     JSONB DEFAULT '[]'::jsonb,
+  required    BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE tasks (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  form_id      UUID NOT NULL REFERENCES forms(id) ON DELETE CASCADE,
+  assignee_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  assigned_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+  due_date     DATE NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Completed')),
+  completed_at TIMESTAMPTZ,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE form_submissions (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  form_id      UUID NOT NULL REFERENCES forms(id) ON DELETE CASCADE,
+  task_id      UUID REFERENCES tasks(id) ON DELETE SET NULL,
+  submitted_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  answers      JSONB NOT NULL,
+  submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE report_formats (
+  id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  header_title      TEXT NOT NULL,
+  logo_url          TEXT,
+  required_fields   JSONB NOT NULL DEFAULT '[]'::jsonb,
+  include_kpi       BOOLEAN NOT NULL DEFAULT TRUE,
+  include_signature BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_by        UUID REFERENCES users(id) ON DELETE SET NULL,
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE scorecard_reports (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  format_id      UUID REFERENCES report_formats(id) ON DELETE SET NULL,
+  store_name     TEXT NOT NULL,
+  report_time    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  lysdt          NUMERIC NOT NULL DEFAULT 0,
+  tgt_qty        NUMERIC NOT NULL DEFAULT 0,
+  ach_qty        NUMERIC NOT NULL DEFAULT 0,
+  total_value    NUMERIC NOT NULL DEFAULT 0,
+  vas_value      NUMERIC NOT NULL DEFAULT 0,
+  cd_value       NUMERIC NOT NULL DEFAULT 0,
+  acc_value      NUMERIC NOT NULL DEFAULT 0,
+  theme          TEXT NOT NULL DEFAULT 'royal-blue',
+  layout         TEXT NOT NULL DEFAULT 'clean-card',
+  created_by     UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+5. REST API ENDPOINTS
+---------------------
+  Auth:
+    POST   /api/auth/login              Sign in, return JWT + user profile
+    POST   /api/auth/logout             Invalidate session/token
+    GET    /api/auth/me                 Get current authenticated user
+
+  Users (Admin):
+    GET    /api/users                   List team members
+    POST   /api/users                   Create team member
+    PATCH  /api/users/:id               Update name/role/active status
+    DELETE /api/users/:id               Remove/deactivate user
+
+  Forms:
+    GET    /api/forms                   List forms with question counts
+    GET    /api/forms/:id               Get form with ordered questions
+    POST   /api/forms                   Create form + questions (Admin)
+    PUT    /api/forms/:id               Update form + replace questions (Admin)
+    DELETE /api/forms/:id               Delete form (Admin)
+
+  Tasks:
+    GET    /api/tasks?status=&assignee= List tasks (Members see own tasks)
+    POST   /api/tasks                   Assign task to member (Admin)
+    PATCH  /api/tasks/:id               Update due date / assignee / status
+    DELETE /api/tasks/:id               Delete task (Admin)
+
+  Submissions:
+    POST   /api/submissions             Submit form answers & complete task
+    GET    /api/submissions?formId=&from=&to=  Query submissions for reports
+
+  Reports & Formats:
+    GET    /api/reports/summary?formId=&from=&to=  KPIs + member rates + rows
+    GET    /api/reports/format          Get active report format config
+    PUT    /api/reports/format          Save report format config (Admin)
+    POST   /api/reports/scorecards      Save scorecard snapshot
+    GET    /api/reports/scorecards      List saved scorecards
+
+6. ROLE-BASED ACCESS CONTROL (RBAC)
+-----------------------------------
+  Capability                        Admin   Member
+  --------------------------------  ------  ------
+  Sign in / Sign out                Yes     Yes
+  View & fill assigned tasks        Yes     Yes (own tasks)
+  Build / edit / delete forms       Yes     No
+  Assign tasks to team members      Yes     No
+  View analytics & export reports   Yes     No
+  Configure report format           Yes     No
+  Manage users & roles              Yes     No
+
+7. SECURITY CHECKLIST FOR PRODUCTION
+------------------------------------
+  [ ] Hash passwords with bcrypt or Argon2 (never store plaintext).
+  [ ] Issue HTTP-only Secure SameSite=Lax session cookies or short-lived JWTs.
+  [ ] Enforce RBAC on every backend API endpoint (not just hidden UI).
+  [ ] Validate all form inputs and file uploads server-side (logo <= 2 MB, PNG/SVG/JPG).
+  [ ] Sanitize SVG uploads or rasterize to PNG to prevent stored XSS.
+  [ ] Escape all user-generated text when rendering tables/previews (prevent XSS).
+  [ ] Use parameterized SQL queries / ORM (prevent SQL injection).
+  [ ] Enable HTTPS and configure strict CORS / Content-Security-Policy headers.
+
+8. DESIGN SYSTEM TOKENS
+-----------------------
+  Primary Color       : #2563EB (Royal Blue), Hover: #0053DB
+  Surface             : #F8FAFC (Soft Light Gray)
+  Card Surface        : #FFFFFF (Card White)
+  Text Primary        : #0F172A (Dark Slate)
+  Text Secondary      : #3F465C
+  Outline Variant     : #E2E8F0
+  Success             : #12853D (Container: #DCFCE7, Text: #166534)
+  Warning             : #AE5F05 (Container: #FEF3C7, Text: #92400E)
+  Error               : #BA1A1A (On Error: #FFFFFF)
+  Fonts               : Inter (UI), Spline Sans Mono (numeric values)
+  Icons               : Material Symbols Outlined
+  Motion              : 150ms ease-out (state changes)

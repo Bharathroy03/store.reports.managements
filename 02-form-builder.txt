@@ -1,0 +1,415 @@
+<!-- Dynamic Form Builder -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Forms — Team Operations Portal</title>
+
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    /** @type {import('tailwindcss').Config} */
+    globalThis.tailwind = globalThis.tailwind || {};
+    globalThis.tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'royal-blue': '#2563EB',
+            'soft-light-gray': '#F8FAFC',
+            'dark-slate': '#0F172A',
+            'card-white': '#FFFFFF',
+            'light-primary': '#2563EB',
+            'light-on-primary': '#FFFFFF',
+            'light-primary-hover': '#0053DB',
+            'light-primary-container': '#EEF0FF',
+            'light-on-primary-container': '#002A78',
+            'light-surface': '#F8FAFC',
+            'light-on-surface': '#0F172A',
+            'light-surface-container-lowest': '#FFFFFF',
+            'light-on-surface-variant': '#3F465C',
+            'light-outline': '#6F778E',
+            'light-outline-variant': '#E2E8F0',
+            'light-warning': '#AE5F05',
+            'light-warning-container': '#FEF3C7',
+            'light-on-warning-container': '#92400E',
+            'light-success': '#12853D',
+            'light-success-container': '#DCFCE7',
+            'light-on-success-container': '#166534',
+            'light-error': '#BA1A1A',
+            'light-on-error': '#FFFFFF',
+            'dark-primary': '#618BFF',
+            'dark-on-primary': '#00174B',
+            'dark-primary-hover': '#8CA8FF',
+            'dark-primary-container': '#002A78',
+            'dark-on-primary-container': '#DBE1FF',
+            'dark-surface': '#0F172A',
+            'dark-on-surface': '#FEFBFF',
+            'dark-surface-container-lowest': '#131B2E',
+            'dark-on-surface-variant': '#A3ABC4',
+            'dark-outline': '#8990A8',
+            'dark-outline-variant': '#283044',
+            'dark-warning': '#FBBF24',
+            'dark-warning-container': '#451A03',
+            'dark-on-warning-container': '#FDE68A',
+            'dark-success': '#4ADE80',
+            'dark-success-container': '#052E16',
+            'dark-on-success-container': '#BBF7D0',
+            'dark-error': '#FFB4AB',
+            'dark-on-error': '#410002',
+          },
+          borderRadius: {
+            'sm': '4px',
+            'DEFAULT': '8px',
+            'md': '12px',
+            'lg': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'xs': '4px',
+            'sm': '8px',
+            'md': '12px',
+            'lg': '16px',
+            'xl': '20px',
+            '2xl': '24px',
+            '3xl': '32px',
+            '4xl': '40px',
+            'section': '48px',
+          },
+          fontFamily: {
+            'headline': ['"Inter"', 'sans-serif'],
+            'title': ['"Inter"', 'sans-serif'],
+            'body': ['"Inter"', 'sans-serif'],
+            'label': ['"Inter"', 'sans-serif'],
+            'mono': ['"Spline Sans Mono"', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+            'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+            'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+            'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+            'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+          },
+          transitionDuration: {
+            'state-change': '150ms',
+            'surface-enter': '220ms',
+          },
+          transitionDelay: {
+            'state-change': '0ms',
+            'surface-enter': '0ms',
+          },
+          transitionTimingFunction: {
+            'state-change': 'ease-out',
+            'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+          },
+        },
+      },
+    };
+    if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+  </script>
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+
+  <style>
+    .material-symbols-outlined,
+    .material-symbols-rounded,
+    .material-symbols-sharp,
+    .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] {
+      display: none !important;
+    }
+  </style>
+</head>
+<body class="font-body bg-light-surface text-light-on-surface antialiased">
+  <div class="min-h-[884px] w-full bg-light-surface flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Compact Mobile-First Top App Bar -->
+    <header class="sticky top-0 z-20 w-full px-lg py-md bg-light-surface-container-lowest border-b border-light-outline-variant flex items-center justify-between gap-md">
+      <div class="flex items-center gap-md min-w-0">
+        <div class="w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center shrink-0" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="8" height="8" rx="2" fill="currentColor"></rect>
+            <rect x="13" y="3" width="8" height="8" rx="2" fill="currentColor" fill-opacity="0.45"></rect>
+            <rect x="3" y="13" width="8" height="8" rx="2" fill="currentColor" fill-opacity="0.45"></rect>
+            <path d="M14.5 17L16.5 19L20 15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <span id="header-form-title" data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface truncate">Daily Store Checklist</span>
+          <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Form Builder · Draft</span>
+        </div>
+      </div>
+
+      <!-- COMPONENT: button-primary -->
+      <button id="save-form-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-xs px-lg py-sm rounded bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 shrink-0 transition-colors duration-state-change ease-state-change cursor-pointer">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">check</span>
+        <span id="save-form-label" data-design-text-token="label-lg">Save Form</span>
+      </button>
+    </header>
+
+    <!-- Main Form Canvas -->
+    <main class="flex-1 w-full max-w-2xl mx-auto p-lg pb-24 flex flex-col gap-lg">
+      <!-- Editable Form Header Card -->
+      <!-- COMPONENT: card-elevated -->
+      <section data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" aria-label="Form details" class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg shadow-sm overflow-hidden">
+        <div class="h-1.5 w-full bg-light-primary"></div>
+        <div class="p-xl flex flex-col gap-sm">
+          <label class="flex flex-col gap-xs">
+            <span data-design-text-token="label-sm" class="sr-only font-body text-label-sm">Form Title</span>
+            <input id="form-title-input" type="text" value="Daily Store Checklist" aria-label="Form title" class="w-full px-0 py-xs border-0 border-b border-transparent focus:border-light-primary focus:ring-0 bg-transparent font-headline text-headline-md text-light-on-surface placeholder:text-light-outline transition-colors duration-state-change ease-state-change">
+          </label>
+          <label class="flex flex-col gap-xs">
+            <span data-design-text-token="label-sm" class="sr-only font-body text-label-sm">Form Subtitle</span>
+            <input id="form-subtitle-input" type="text" value="Complete this daily walkthrough before opening at 8:00 AM to verify store readiness." aria-label="Form subtitle" class="w-full px-0 py-xs border-0 border-b border-transparent focus:border-light-primary focus:ring-0 bg-transparent font-body text-body-sm text-light-on-surface-variant placeholder:text-light-outline transition-colors duration-state-change ease-state-change">
+          </label>
+        </div>
+      </section>
+
+      <!-- Stacked Question Builder Cards -->
+      <div id="questions-list" class="flex flex-col gap-lg">
+        <!-- Question Card 1: Dropdown -->
+        <article data-component-id="card-question-1" data-component-type="card" data-component-variant="elevated" class="question-card w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-xl shadow-sm flex flex-col gap-md">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Question 1</span>
+            <button type="button" aria-label="Reorder question" class="text-light-outline hover:text-light-on-surface-variant cursor-grab active:cursor-grabbing p-xs rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+              <span class="material-symbols-outlined text-title-md">drag_indicator</span>
+            </button>
+          </div>
+
+          <label class="flex flex-col gap-xs">
+            <span data-design-text-token="label-sm" class="sr-only font-body text-label-sm">Question text</span>
+            <input type="text" value="Storefront entrance and signage clean?" placeholder="Enter question text" class="w-full px-md py-sm rounded bg-light-surface border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-outline focus:outline-none focus:bg-light-surface-container-lowest focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change ease-state-change">
+          </label>
+
+          <label class="flex flex-col gap-xs">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Answer Type</span>
+            <select aria-label="Question type" class="w-full px-md py-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change ease-state-change">
+              <option value="Short Text">Short Text</option>
+              <option value="Dropdown" selected>Dropdown</option>
+              <option value="Number">Number</option>
+            </select>
+          </label>
+
+          <div class="flex flex-col gap-xs px-md py-sm rounded bg-light-surface border border-light-outline-variant">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Options: Yes, ready · Needs attention · N/A</span>
+          </div>
+
+          <footer class="pt-md border-t border-light-outline-variant flex items-center justify-between gap-md">
+            <div class="flex items-center gap-sm">
+              <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Required</span>
+              <button type="button" role="switch" aria-checked="true" aria-label="Required" class="required-toggle relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-primary p-xs transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 cursor-pointer">
+                <span class="toggle-knob inline-block h-4 w-4 translate-x-5 rounded-full bg-light-on-primary transition-transform duration-state-change ease-state-change"></span>
+              </button>
+            </div>
+
+            <button type="button" aria-label="Delete question" class="delete-question-btn inline-flex items-center justify-center p-sm rounded text-light-on-surface-variant hover:text-light-error hover:bg-light-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change ease-state-change cursor-pointer">
+              <span class="material-symbols-outlined text-title-md">delete</span>
+            </button>
+          </footer>
+        </article>
+
+        <!-- Question Card 2: Number -->
+        <article data-component-id="card-question-2" data-component-type="card" data-component-variant="elevated" class="question-card w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-xl shadow-sm flex flex-col gap-md">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Question 2</span>
+            <button type="button" aria-label="Reorder question" class="text-light-outline hover:text-light-on-surface-variant cursor-grab active:cursor-grabbing p-xs rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+              <span class="material-symbols-outlined text-title-md">drag_indicator</span>
+            </button>
+          </div>
+
+          <label class="flex flex-col gap-xs">
+            <span data-design-text-token="label-sm" class="sr-only font-body text-label-sm">Question text</span>
+            <input type="text" value="Opening register cash float ($)" placeholder="Enter question text" class="w-full px-md py-sm rounded bg-light-surface border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-outline focus:outline-none focus:bg-light-surface-container-lowest focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change ease-state-change">
+          </label>
+
+          <label class="flex flex-col gap-xs">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Answer Type</span>
+            <select aria-label="Question type" class="w-full px-md py-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change ease-state-change">
+              <option value="Short Text">Short Text</option>
+              <option value="Dropdown">Dropdown</option>
+              <option value="Number" selected>Number</option>
+            </select>
+          </label>
+
+          <div class="flex items-center px-md py-sm rounded bg-light-surface border border-light-outline-variant">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">Numeric value (e.g. 250.00)</span>
+          </div>
+
+          <footer class="pt-md border-t border-light-outline-variant flex items-center justify-between gap-md">
+            <div class="flex items-center gap-sm">
+              <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Required</span>
+              <button type="button" role="switch" aria-checked="true" aria-label="Required" class="required-toggle relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-primary p-xs transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 cursor-pointer">
+                <span class="toggle-knob inline-block h-4 w-4 translate-x-5 rounded-full bg-light-on-primary transition-transform duration-state-change ease-state-change"></span>
+              </button>
+            </div>
+
+            <button type="button" aria-label="Delete question" class="delete-question-btn inline-flex items-center justify-center p-sm rounded text-light-on-surface-variant hover:text-light-error hover:bg-light-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change ease-state-change cursor-pointer">
+              <span class="material-symbols-outlined text-title-md">delete</span>
+            </button>
+          </footer>
+        </article>
+
+        <!-- Question Card 3: Short Text -->
+        <article data-component-id="card-question-3" data-component-type="card" data-component-variant="elevated" class="question-card w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-xl shadow-sm flex flex-col gap-md">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Question 3</span>
+            <button type="button" aria-label="Reorder question" class="text-light-outline hover:text-light-on-surface-variant cursor-grab active:cursor-grabbing p-xs rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+              <span class="material-symbols-outlined text-title-md">drag_indicator</span>
+            </button>
+          </div>
+
+          <label class="flex flex-col gap-xs">
+            <span data-design-text-token="label-sm" class="sr-only font-body text-label-sm">Question text</span>
+            <input type="text" value="Notes on overnight deliveries or maintenance" placeholder="Enter question text" class="w-full px-md py-sm rounded bg-light-surface border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-outline focus:outline-none focus:bg-light-surface-container-lowest focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change ease-state-change">
+          </label>
+
+          <label class="flex flex-col gap-xs">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Answer Type</span>
+            <select aria-label="Question type" class="w-full px-md py-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change ease-state-change">
+              <option value="Short Text" selected>Short Text</option>
+              <option value="Dropdown">Dropdown</option>
+              <option value="Number">Number</option>
+            </select>
+          </label>
+
+          <div class="flex items-center px-md py-sm rounded bg-light-surface border border-light-outline-variant">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Short answer text</span>
+          </div>
+
+          <footer class="pt-md border-t border-light-outline-variant flex items-center justify-between gap-md">
+            <div class="flex items-center gap-sm">
+              <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Required</span>
+              <button type="button" role="switch" aria-checked="false" aria-label="Required" class="required-toggle relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-outline-variant p-xs transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 cursor-pointer">
+                <span class="toggle-knob inline-block h-4 w-4 translate-x-0 rounded-full bg-light-on-primary transition-transform duration-state-change ease-state-change"></span>
+              </button>
+            </div>
+
+            <button type="button" aria-label="Delete question" class="delete-question-btn inline-flex items-center justify-center p-sm rounded text-light-on-surface-variant hover:text-light-error hover:bg-light-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change ease-state-change cursor-pointer">
+              <span class="material-symbols-outlined text-title-md">delete</span>
+            </button>
+          </footer>
+        </article>
+      </div>
+
+      <!-- Add Question Action -->
+      <button id="add-question-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center gap-xs px-lg py-md rounded-lg bg-light-surface-container-lowest border border-light-outline-variant text-light-primary hover:bg-light-primary-container font-body text-label-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change ease-state-change cursor-pointer">
+        <span data-design-text-token="label-lg">+ Add Question</span>
+      </button>
+    </main>
+
+    <!-- Consistent 4-Tab Bottom Navigation Bar -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 left-0 right-0 z-30 bg-light-surface-container-lowest border-t border-light-outline-variant px-sm py-xs grid grid-cols-4 gap-xs">
+      <a href="#forms" aria-current="page" class="flex flex-col items-center justify-center gap-xs py-xs px-xs rounded bg-light-primary-container/60 text-light-primary transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">edit_document</span>
+        <span data-design-text-token="label-sm" class="font-body text-label-sm">Forms</span>
+      </a>
+
+      <a href="#tasks" class="flex flex-col items-center justify-center gap-xs py-xs px-xs rounded text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">task_alt</span>
+        <span data-design-text-token="label-sm" class="font-body text-label-sm">Tasks</span>
+      </a>
+
+      <a href="#reports" class="flex flex-col items-center justify-center gap-xs py-xs px-xs rounded text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">bar_chart</span>
+        <span data-design-text-token="label-sm" class="font-body text-label-sm">Reports</span>
+      </a>
+
+      <a href="#users" class="flex flex-col items-center justify-center gap-xs py-xs px-xs rounded text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">group</span>
+        <span data-design-text-token="label-sm" class="font-body text-label-sm">Users</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      var titleInput = document.getElementById('form-title-input');
+      var headerTitle = document.getElementById('header-form-title');
+      var saveBtn = document.getElementById('save-form-btn');
+      var saveLabel = document.getElementById('save-form-label');
+      var addBtn = document.getElementById('add-question-btn');
+      var questionsList = document.getElementById('questions-list');
+
+      // Sync editable title with top app bar
+      if (titleInput && headerTitle) {
+        titleInput.addEventListener('input', function () {
+          headerTitle.textContent = titleInput.value.trim() || 'Untitled Form';
+        });
+      }
+
+      // Save Form feedback
+      if (saveBtn && saveLabel) {
+        saveBtn.addEventListener('click', function () {
+          saveLabel.textContent = 'Saved';
+          setTimeout(function () {
+            saveLabel.textContent = 'Save Form';
+          }, 1200);
+        });
+      }
+
+      // Bind Required toggle & Delete button events for a question card
+      function bindCardEvents(card) {
+        var toggle = card.querySelector('.required-toggle');
+        var knob = card.querySelector('.toggle-knob');
+        if (toggle && knob) {
+          toggle.addEventListener('click', function () {
+            var isChecked = toggle.getAttribute('aria-checked') === 'true';
+            var nextState = !isChecked;
+            toggle.setAttribute('aria-checked', String(nextState));
+            if (nextState) {
+              toggle.classList.remove('bg-light-outline-variant');
+              toggle.classList.add('bg-light-primary');
+              knob.classList.remove('translate-x-0');
+              knob.classList.add('translate-x-5');
+            } else {
+              toggle.classList.remove('bg-light-primary');
+              toggle.classList.add('bg-light-outline-variant');
+              knob.classList.remove('translate-x-5');
+              knob.classList.add('translate-x-0');
+            }
+          });
+        }
+
+        var delBtn = card.querySelector('.delete-question-btn');
+        if (delBtn) {
+          delBtn.addEventListener('click', function () {
+            card.remove();
+          });
+        }
+      }
+
+      document.querySelectorAll('.question-card').forEach(bindCardEvents);
+
+      // Add new question card
+      if (addBtn && questionsList) {
+        addBtn.addEventListener('click', function () {
+          var count = questionsList.querySelectorAll('.question-card').length + 1;
+          var template = questionsList.querySelector('.question-card');
+          if (!template) return;
+          var clone = template.cloneNode(true);
+          clone.setAttribute('data-component-id', 'card-question-' + count);
+          var input = clone.querySelector('input[type="text"]');
+          if (input) input.value = 'New checklist question';
+          bindCardEvents(clone);
+          questionsList.appendChild(clone);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
