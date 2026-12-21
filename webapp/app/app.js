@@ -1781,6 +1781,17 @@
       });
     });
     $('sc-export-png-btn').addEventListener('click', function () {
+      var requiredIds = ['sc-total-value', 'sc-vas', 'sc-cd', 'sc-acc'];
+      var missingId = requiredIds.find(function (id) {
+        return !$(id) || String($(id).value || '').trim() === '';
+      });
+      if (missingId) {
+        setScorecardTab('enter');
+        if ($(missingId)) $(missingId).focus();
+        showToast('Please enter Total Value, VAS Value, CD Value, and Acc Value.', 'error');
+        return;
+      }
+
       syncScorecard();
       var user = Store.getSessionUser();
       var slug = ((user && user.name) || 'store').toLowerCase().replace(/[^a-z0-9]+/g, '-');
