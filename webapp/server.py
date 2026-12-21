@@ -279,6 +279,20 @@ def admin_users() -> Tuple[Response, int]:
             return jsonify({"error": "Could not update user profile."}), 500
         return jsonify({"user": rows[0]}), 200
 
+    if action == "bulk_update_access":
+        allowed_pages = _sanitize_pages(body.get("allowed_pages"), "member")
+        upd_res = requests.patch(
+            f"{supabase_url}/rest/v1/profiles",
+            params={"role": "eq.member"},
+            headers={**admin_headers, "Prefer": "return=representation"},
+            json={"allowed_pages": allowed_pages},
+            timeout=10,
+        )
+        rows = upd_res.json() if upd_res.ok else []
+        if not upd_res.ok:
+            return jsonify({"error": "Could not update member permissions."}), 500
+        return jsonify({"users": rows, "count": len(rows)}), 200
+
     if action == "delete":
         user_id = str(body.get("id") or "").strip()
         if not user_id:

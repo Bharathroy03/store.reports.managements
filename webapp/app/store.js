@@ -437,6 +437,31 @@
     });
   }
 
+  // Helper: call Python Flask /api/admin/users endpoint with current admin JWT
+  async function callFlaskAdminApi(payload) {
+    var sb = getClient();
+    var sessRes = await withTimeout(sb.auth.getSession(), 6000);
+    var token = sessRes && sessRes.data && sessRes.data.session && sessRes.data.session.access_token;
+    if (!token) throw makeSafeError('Session expired. Please sign in again.');
+
+    var res = await withTimeout(fetch('/api/admin/users', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + token
+      },
+      body: JSON.stringify(payload)
+    }), 12000);
+
+    var data = null;
+    try { data = await res.json(); } catch (_) { data = null; }
+    if (!res.ok) {
+      var err = makeSafeError((data && data.error) || 'Admin request failed.', res.status === 403 ? '42501' : 'FN_ERROR');
+      throw err;
+    }
+    return data;
+  }
+
   // Helper: call admin-users Edge Function if deployed
   async function invokeAdminUsersFn(payload) {
     if (adminFnUnavailable) {
@@ -767,7 +792,27 @@
         }
       }
 
-      // Standard profile/role/page permissions update directly via RLS + Realtime
+      // Standard profile/role/page permissions update: try Flask admin API first so RLS never silently drops updates
+      try {
+        var apiRes = await callFlaskAdminApi({
+          action: 'update',
+          id: userId,
+          name: name,
+          role: role,
+          allowed_pages: allowedPages
+        });
+        if (apiRes && apiRes.user) {
+          var mappedApi = mapProfileRow(apiRes.user);
+          var aIdx = cache.users.findIndex(function (u) { return u.id === userId; });
+          if (aIdx >= 0) cache.users[aIdx] = mappedApi;
+          if (cache.currentUser && cache.currentUser.id === userId) cache.currentUser = mappedApi;
+          return mappedApi;
+        }
+      } catch (apiErr) {
+        if (apiErr && apiErr.code === '42501') throw apiErr;
+      }
+
+      // Fallback: direct RLS update
       var sb = getClient();
       var res = await withTimeout(
         sb.from('profiles')
@@ -808,30 +853,47 @@
       markLocalWrite();
 
       var cleanPages = sanitizeAllowedPages(allowedPages, 'member');
-      var sb = getClient();
-      var res = await withTimeout(
-        sb.from('profiles')
-          .update({ allowed_pages: cleanPages })
-          .eq('role', 'member')
-          .select('id, name, email, role, initials, allowed_pages')
-      );
-      if (res.error) {
-        handlePotentialAuthError(res.error);
-        throw res.error;
+      var updatedRows = [];
+
+      // Prefer Flask /api/admin/users so service_role persists all member rows reliably
+      try {
+        var apiRes = await callFlaskAdminApi({
+          action: 'bulk_update_access',
+          allowed_pages: cleanPages
+        });
+        if (apiRes && Array.isArray(apiRes.users)) {
+          updatedRows = apiRes.users.map(mapProfileRow);
+        }
+      } catch (apiErr) {
+        if (apiErr && apiErr.code === '42501') throw apiErr;
       }
 
-      var updatedRows = Array.isArray(res.data) ? res.data.map(mapProfileRow) : [];
+      if (!updatedRows.length) {
+        var sb = getClient();
+        var res = await withTimeout(
+          sb.from('profiles')
+            .update({ allowed_pages: cleanPages })
+            .eq('role', 'member')
+            .select('id, name, email, role, initials, allowed_pages')
+        );
+        if (res.error) {
+          handlePotentialAuthError(res.error);
+          throw res.error;
+        }
+        updatedRows = Array.isArray(res.data) ? res.data.map(mapProfileRow) : [];
+      }
+
+      if (!updatedRows.length) {
+        throw makeSafeError('Could not save member permissions to database. Check admin RLS policy.', '42501');
+      }
+
       var byId = {};
       updatedRows.forEach(function (u) { byId[u.id] = u; });
 
       cache.users = cache.users.map(function (u) {
-        if (byId[u.id]) return byId[u.id];
-        if (u.role === 'member') {
-          return Object.assign({}, u, { allowedPages: cleanPages.slice() });
-        }
-        return u;
+        return byId[u.id] ? byId[u.id] : u;
       });
-      return updatedRows.length || cache.users.filter(function (u) { return u.role === 'member'; }).length;
+      return updatedRows.length;
     },
 
     deleteUser: async function (userId) {

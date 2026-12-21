@@ -1440,6 +1440,8 @@
       return;
     }
 
+    var currentMemberPages = Array.isArray(members[0].allowedPages) ? members[0].allowedPages.slice() : ['reports'];
+
     openModal('All Members Access (' + members.length + ')',
       '<form id="admin-bulk-access-form" class="flex flex-col gap-md">' +
         '<p class="text-body-sm text-light-on-surface-variant">Select which pages <strong>all ' + members.length + ' member accounts</strong> can access. Admin accounts keep full access.</p>' +
@@ -1448,7 +1450,7 @@
           '<button type="button" id="bulk-preset-all" class="btn btn-secondary btn-sm">Select All</button>' +
           '<button type="button" id="bulk-preset-none" class="btn btn-secondary btn-sm">Clear All</button>' +
         '</div>' +
-        '<div id="bulk-pages-wrap">' + renderPageCheckboxGrid(['reports'], false) + '</div>' +
+        '<div id="bulk-pages-wrap">' + renderPageCheckboxGrid(currentMemberPages, false) + '</div>' +
         '<button type="submit" id="bulk-submit-btn" class="btn btn-primary btn-lg btn-block">Apply to All ' + members.length + ' Members</button>' +
       '</form>'
     );
