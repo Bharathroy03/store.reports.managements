@@ -690,7 +690,7 @@
       var allowedPages = sanitizeAllowedPages(data.allowedPages, role);
 
       if (name.length < 2 || name.length > 80) {
-        throw makeSafeError('Full name must be between 2 and 80 characters.');
+        throw makeSafeError('Store name must be between 2 and 80 characters.');
       }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
         throw makeSafeError('Please enter a valid email address.');
@@ -763,7 +763,7 @@
       var allowedPages = sanitizeAllowedPages(updates.allowedPages, role);
 
       if (name.length < 2 || name.length > 80) {
-        throw makeSafeError('Full name must be between 2 and 80 characters.');
+        throw makeSafeError('Store name must be between 2 and 80 characters.');
       }
       if (cache.currentUser && userId === cache.currentUser.id && role !== 'admin') {
         throw makeSafeError('You cannot remove admin role from your own account.');

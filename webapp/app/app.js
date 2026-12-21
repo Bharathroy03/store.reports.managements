@@ -1335,10 +1335,10 @@
 
   function openCreateUserModal() {
     if (!Store.isAdmin()) return;
-    openModal('Create Team Member',
+    openModal('Create Store User',
       '<form id="admin-create-user-form" class="flex flex-col gap-md">' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Full Name</span><input name="name" type="text" required maxlength="80" placeholder="Enter full name" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Email Address</span><input name="email" type="email" required maxlength="254" placeholder="member@company.com" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Store Name</span><input name="name" type="text" required maxlength="80" placeholder="Enter store name" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Email Address</span><input name="email" type="email" required maxlength="254" placeholder="store@company.com" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Password (min 8 chars)</span><input name="password" type="password" required minlength="8" maxlength="128" placeholder="Temporary password" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Role</span><select id="cu-role" name="role" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"><option value="member">Member (restricted)</option><option value="admin">Admin (all access)</option></select></label>' +
         '<div class="flex flex-col gap-xs"><span class="text-label-md">Allowed Pages</span><div id="cu-pages-wrap">' + renderPageCheckboxGrid(['reports'], false) + '</div></div>' +
@@ -1387,7 +1387,7 @@
 
     openModal('Edit User & Page Access',
       '<form id="admin-edit-user-form" class="flex flex-col gap-md">' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Full Name</span><input name="name" type="text" required maxlength="80" value="' + escapeHtml(u.name) + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Store Name</span><input name="name" type="text" required maxlength="80" value="' + escapeHtml(u.name) + '" placeholder="Enter store name" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
         '<div class="text-body-sm text-light-on-surface-variant">Email: <strong>' + escapeHtml(u.email) + '</strong></div>' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Role</span><select id="eu-role" name="role" ' + (isSelf ? 'disabled' : '') + ' class="w-full px-md py-sm rounded-lg border border-light-outline-variant"><option value="member"' + (u.role === 'member' ? ' selected' : '') + '>Member (restricted)</option><option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>Admin (all access)</option></select></label>' +
         '<div class="flex flex-col gap-xs"><span class="text-label-md">Allowed Pages (updates live!)</span><div id="eu-pages-wrap">' + renderPageCheckboxGrid(u.allowedPages || [], u.role === 'admin') + '</div></div>' +

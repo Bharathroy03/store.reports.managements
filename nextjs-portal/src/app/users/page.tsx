@@ -158,14 +158,14 @@ export default function UsersPage() {
           </h2>
           <form onSubmit={handleCreateUser} className="flex flex-col gap-3">
             <label className="flex flex-col gap-1">
-              <span className="text-[13px] font-medium">Full Name</span>
+              <span className="text-[13px] font-medium">Store Name</span>
               <input
                 type="text"
                 required
                 maxLength={80}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="Enter full name"
+                placeholder="Enter store name"
               />
             </label>
 
@@ -176,7 +176,7 @@ export default function UsersPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="member@company.com"
+                placeholder="store@company.com"
               />
             </label>
 
