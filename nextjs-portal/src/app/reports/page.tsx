@@ -1013,19 +1013,6 @@ export default function ReportsPage() {
           <span className="text-[12px] text-[#64748B] tabular-nums">{liveTimestamp}</span>
         </div>
 
-        <label className="flex flex-col gap-1">
-          <span className="text-[12px] font-medium text-[#475569]">
-            Score @ Label (optional — defaults to live timestamp)
-          </span>
-          <input
-            type="text"
-            maxLength={60}
-            value={sales.scoreLabel}
-            onChange={(e) => setSales((s) => ({ ...s, scoreLabel: e.target.value }))}
-            placeholder={liveTimestamp}
-          />
-        </label>
-
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1">
             <span className="text-[12px] font-medium text-[#475569]">LYSDT</span>
