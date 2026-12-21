@@ -1,5 +1,5 @@
 /* =====================================================================
-   Team Operations Portal — Custom Base Styles (styles.css)
+   Team Operations Portal — Base Styles & Unified Button System
    ===================================================================== */
 
 html,
@@ -7,6 +7,16 @@ body {
   max-width: 100%;
   overflow-x: hidden;
   -webkit-text-size-adjust: 100%;
+}
+
+/* Text overflow & overlap protection */
+h1, h2, h3, p, td, th, span, a {
+  overflow-wrap: break-word;
+}
+
+.break-anywhere {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .material-symbols-outlined,
@@ -22,10 +32,174 @@ body {
   white-space: nowrap;
   direction: ltr;
   vertical-align: middle;
+  flex-shrink: 0;
 }
 
 [hidden] {
   display: none !important;
+}
+
+/* =====================================================================
+   UNIFIED BUTTON DESIGN SYSTEM (Consistent shape, size, & spacing)
+   ===================================================================== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: "Inter", sans-serif;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  text-decoration: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 150ms ease-out, color 150ms ease-out, border-color 150ms ease-out, opacity 150ms ease-out;
+}
+
+.btn:focus-visible {
+  outline: 2px solid #2563EB;
+  outline-offset: 2px;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 3-tier standardized button sizes */
+.btn-sm {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.btn-md {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+.btn-lg {
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 14px;
+}
+
+.btn-block {
+  width: 100%;
+}
+
+/* Square icon-only button */
+.btn-icon {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #3F465C;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+
+.btn-icon:hover {
+  background-color: #F1F5F9;
+  color: #0F172A;
+}
+
+.btn-icon:focus-visible {
+  outline: 2px solid #2563EB;
+  outline-offset: 2px;
+}
+
+.btn-icon:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.btn-icon-danger:hover {
+  background-color: #FEE2E2;
+  color: #BA1A1A;
+}
+
+/* Button variants */
+.btn-primary {
+  background-color: #2563EB;
+  color: #FFFFFF;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: #0053DB;
+}
+
+.btn-secondary {
+  background-color: #FFFFFF;
+  color: #0F172A;
+  border-color: #E2E8F0;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: #F8FAFC;
+  border-color: #CBD5E1;
+}
+
+.btn-outline-primary {
+  background-color: #FFFFFF;
+  color: #2563EB;
+  border-color: #CBD5E1;
+}
+
+.btn-outline-primary:hover:not(:disabled) {
+  background-color: #EEF0FF;
+  border-color: #2563EB;
+}
+
+.btn-dashed {
+  background-color: #FFFFFF;
+  color: #2563EB;
+  border: 1px dashed #93C5FD;
+}
+
+.btn-dashed:hover:not(:disabled) {
+  background-color: #EEF0FF;
+  border-color: #2563EB;
+}
+
+/* Filter & option chips (distinct pill shape, separate from action buttons) */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  border: 1px solid #E2E8F0;
+  background-color: #FFFFFF;
+  color: #3F465C;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out, border-color 150ms ease-out;
+}
+
+.chip:hover {
+  background-color: #F8FAFC;
+  color: #0F172A;
+}
+
+.chip-active {
+  border-color: #2563EB;
+  background-color: #EEF0FF;
+  color: #002A78;
 }
 
 /* Smooth view switching */
@@ -64,12 +238,13 @@ body {
 /* Toast notification animation */
 #toast-container {
   max-width: calc(100vw - 24px);
+  bottom: calc(82px + env(safe-area-inset-bottom));
 }
 
 #toast-container .toast-item {
   animation: toastIn 180ms ease-out;
   text-align: center;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 @keyframes toastIn {
@@ -88,13 +263,37 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Mobile-safe touch targets & safe-area bottom nav padding */
+/* Bottom nav safe clearance & anti-overlap */
 #bottom-nav {
-  padding-bottom: max(4px, env(safe-area-inset-bottom));
+  padding-bottom: max(6px, env(safe-area-inset-bottom));
+}
+
+#bottom-nav .nav-tab {
+  min-height: 48px;
+  min-width: 0;
+}
+
+#bottom-nav .nav-tab span:last-child {
+  line-height: 1.2;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 main {
   padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+/* Responsive scorecard tables prevent squished/overlapping columns */
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scorecard-table {
+  min-width: 280px;
 }
 
 /* Clean scrollbars */

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Page Not Found (404) — Team Operations Portal</title>
+  <meta name="description" content="The page you requested could not be found on Team Operations Portal.">
+  <meta name="robots" content="noindex, follow">
+  <meta name="theme-color" content="#2563EB">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="apple-touch-icon" href="/favicon.svg">
+  <link rel="canonical" href="https://YOUR_DOMAIN.com/404">
+
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="font-body bg-light-surface text-light-on-surface antialiased min-h-screen flex items-center justify-center p-lg">
+  <main class="w-full max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-2xl sm:p-3xl shadow-sm text-center flex flex-col items-center gap-lg">
+    <div class="w-14 h-14 rounded-lg bg-light-primary-container text-light-primary flex items-center justify-center" aria-hidden="true">
+      <span class="material-symbols-outlined" style="font-size: 32px;">explore_off</span>
+    </div>
+
+    <div class="flex flex-col gap-xs">
+      <span class="text-label-sm text-light-primary font-semibold uppercase tracking-wide">Error 404</span>
+      <h1 class="font-headline text-headline-lg text-light-on-surface">Page not found</h1>
+      <p class="text-body-md text-light-on-surface-variant text-pretty">
+        The link you opened doesn't exist or may have been moved. Use one of the links below to get back on track.
+      </p>
+    </div>
+
+    <div class="w-full flex flex-col sm:flex-row gap-sm pt-xs">
+      <a href="/tasks" class="btn btn-primary btn-lg flex-1">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">task_alt</span>
+        <span>Go to Tasks</span>
+      </a>
+      <a href="/login" class="btn btn-secondary btn-lg flex-1">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">login</span>
+        <span>Sign In</span>
+      </a>
+    </div>
+
+    <nav aria-label="Quick links" class="pt-md border-t border-light-outline-variant/60 w-full flex flex-wrap items-center justify-center gap-md text-label-sm text-light-primary">
+      <a href="/forms" class="hover:underline">Forms</a>
+      <a href="/tasks" class="hover:underline">Tasks</a>
+      <a href="/users" class="hover:underline">Profile</a>
+    </nav>
+  </main>
+</body>
+</html>

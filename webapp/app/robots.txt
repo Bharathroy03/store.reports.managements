@@ -1,0 +1,10 @@
+# Replace YOUR_DOMAIN.com with your connected custom domain
+User-agent: *
+Allow: /login
+Disallow: /forms/builder
+Disallow: /reports
+Disallow: /reports/format
+Disallow: /reports/create
+Disallow: /users
+
+Sitemap: https://YOUR_DOMAIN.com/sitemap.xml

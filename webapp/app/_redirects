@@ -1,0 +1,13 @@
+# Netlify / Cloudflare Pages clean-URL SPA routing rules
+# Serves index.html for known app routes so hard-refreshes work with clean slugs
+/login            /index.html   200
+/forms            /index.html   200
+/forms/builder    /index.html   200
+/tasks            /index.html   200
+/reports          /index.html   200
+/reports/format   /index.html   200
+/reports/create   /index.html   200
+/users            /index.html   200
+
+# All unknown URLs render custom 404 page
+/*                /404.html     404

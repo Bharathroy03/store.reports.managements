@@ -1,5 +1,5 @@
 /* =====================================================================
-   Team Operations Portal — Hardened App Controller (app.js)
+   Team Operations Portal — App Controller (Clean Slugs, SEO, & UX)
    ===================================================================== */
 
 (function () {
@@ -11,6 +11,24 @@
   var ALLOWED_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
   var ALLOWED_LOGO_EXTS = /\.(png|jpe?g|webp)$/i;
   var EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+  // Clean URL slug mapping
+  var ROUTE_META = {
+    'login':         { path: '/login',          title: 'Sign In — Team Operations Portal' },
+    'forms':         { path: '/forms',          title: 'Forms Library — Team Operations Portal' },
+    'form-builder':  { path: '/forms/builder',  title: 'Form Builder — Team Operations Portal' },
+    'tasks':         { path: '/tasks',          title: 'Assigned Tasks — Team Operations Portal' },
+    'reports':       { path: '/reports',        title: 'Analytics & Reports — Team Operations Portal' },
+    'report-format': { path: '/reports/format', title: 'Report Format Setup — Team Operations Portal' },
+    'create-report': { path: '/reports/create', title: 'Create & Export Report — Team Operations Portal' },
+    'users':         { path: '/users',          title: 'Team Members — Team Operations Portal' },
+    'not-found':     { path: '/404',            title: 'Page Not Found (404) — Team Operations Portal' }
+  };
+
+  var PATH_TO_ROUTE = {};
+  Object.keys(ROUTE_META).forEach(function (key) {
+    PATH_TO_ROUTE[ROUTE_META[key].path] = key;
+  });
 
   var appState = {
     authMode: 'signin',
@@ -59,6 +77,63 @@
     var ampm = hours >= 12 ? 'PM' : 'AM';
     var h12 = hours % 12 || 12;
     return pad(d.getDate()) + '-' + pad(d.getMonth() + 1) + '-' + d.getFullYear() + ' ' + pad(h12) + ':' + pad(d.getMinutes()) + ' ' + ampm;
+  }
+
+  // --- SEO: Unique title, Canonical tag, and strictly ONE <h1> in DOM ---
+  function getCanonicalOrigin() {
+    var env = window.__APP_ENV__ || {};
+    var configured = typeof env.SITE_URL === 'string' ? env.SITE_URL.trim().replace(/\/+$/, '') : '';
+    if (configured && configured.indexOf('YOUR_DOMAIN') === -1 && /^https:\/\//i.test(configured)) {
+      return configured;
+    }
+    return window.location.origin;
+  }
+
+  function updateSeoMeta(route) {
+    var meta = ROUTE_META[route] || ROUTE_META['not-found'];
+    var titleText = meta.title;
+    if (route === 'users' && !Store.isAdmin()) {
+      titleText = 'My Profile — Team Operations Portal';
+    }
+    document.title = titleText;
+
+    var canonical = $('canonical-link');
+    if (canonical) {
+      canonical.setAttribute('href', getCanonicalOrigin() + meta.path);
+    }
+  }
+
+  // Ensures document.querySelectorAll('h1').length === 1 at all times
+  function swapTag(el, newTag) {
+    if (!el || el.tagName.toLowerCase() === newTag.toLowerCase()) return el;
+    var replacement = document.createElement(newTag);
+    for (var i = 0; i < el.attributes.length; i++) {
+      replacement.setAttribute(el.attributes[i].name, el.attributes[i].value);
+    }
+    while (el.firstChild) replacement.appendChild(el.firstChild);
+    el.parentNode.replaceChild(replacement, el);
+    return replacement;
+  }
+
+  function syncSingleH1(isLoginView) {
+    if (isLoginView) {
+      swapTag($('header-title'), 'div');
+      swapTag($('login-title'), 'h1');
+    } else {
+      swapTag($('login-title'), 'div');
+      swapTag($('header-title'), 'h1');
+    }
+  }
+
+  function parseRouteFromLocation() {
+    // Support legacy hash links like #reports gracefully
+    var hash = window.location.hash.replace(/^#\/?/, '').trim();
+    if (hash && ROUTE_META[hash]) return hash;
+
+    var path = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (path === '/' || path === '/index.html') return 'tasks';
+    if (PATH_TO_ROUTE[path]) return PATH_TO_ROUTE[path];
+    return 'not-found';
   }
 
   function showToast(message, type) {
@@ -119,19 +194,16 @@
     }
   }
 
-  // --- Magic-byte verification for safe image uploads (blocks SVG/HTML/EXE spoofing) ---
+  // --- Magic-byte verification for safe image uploads ---
   function detectImageMimeFromBytes(bytes) {
     if (!bytes || bytes.length < 12) return null;
-    // PNG: 89 50 4E 47 0D 0A 1A 0A
     if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 &&
         bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A) {
       return 'image/png';
     }
-    // JPEG: FF D8 FF
     if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) {
       return 'image/jpeg';
     }
-    // WEBP: RIFF....WEBP
     if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
         bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
       return 'image/webp';
@@ -266,19 +338,33 @@
     });
   }
 
-  function navigate(route) {
+  function pushCleanUrl(path, replace) {
+    if (!window.history || typeof window.history.pushState !== 'function') return;
+    if (window.location.pathname === path && !window.location.hash) return;
+    try {
+      if (replace) window.history.replaceState({}, '', path);
+      else window.history.pushState({}, '', path);
+    } catch (e) {
+      // Ignore History API errors on file:// origins
+    }
+  }
+
+  function navigate(route, options) {
+    var opts = options || {};
     var user = Store.getSessionUser();
     if (!user) {
       $('app-shell').hidden = true;
       showOnlyView('view-login');
-      if (window.location.hash !== '#login') window.location.hash = '#login';
+      syncSingleH1(true);
+      updateSeoMeta('login');
+      pushCleanUrl(ROUTE_META.login.path, !!opts.replace);
       return;
     }
 
-    var allowed = ['forms', 'form-builder', 'tasks', 'reports', 'report-format', 'create-report', 'users'];
-    if (allowed.indexOf(route) === -1) route = 'tasks';
+    if (!ROUTE_META[route] || route === 'login') {
+      route = route === 'login' ? 'tasks' : 'not-found';
+    }
 
-    // Strict client-side admin route guard (DB RLS enforces the real boundary)
     if (ADMIN_ROUTES.indexOf(route) !== -1 && !Store.isAdmin()) {
       showToast('Admin access is required for that section.', 'error');
       route = 'tasks';
@@ -286,10 +372,9 @@
 
     appState.currentRoute = route;
     $('app-shell').hidden = false;
-    if (window.location.hash !== '#' + route) {
-      window.location.hash = '#' + route;
-    }
-
+    syncSingleH1(false);
+    updateSeoMeta(route);
+    pushCleanUrl(ROUTE_META[route].path, !!opts.replace);
     updateBottomNav(route);
     showOnlyView('view-' + route);
 
@@ -300,6 +385,13 @@
     else if (route === 'report-format') renderReportFormatView();
     else if (route === 'create-report') renderCreateReportView();
     else if (route === 'users') renderUsersView();
+    else if (route === 'not-found') {
+      configureHeader({
+        title: 'Page Not Found',
+        subtitle: 'Error 404',
+        backTo: 'tasks'
+      });
+    }
   }
 
   // --- VIEW: LOGIN / SIGN UP ---
@@ -317,14 +409,8 @@
 
     $('auth-tab-signin').setAttribute('aria-selected', String(!isSignup));
     $('auth-tab-signup').setAttribute('aria-selected', String(isSignup));
-    $('auth-tab-signup').classList.toggle('bg-light-surface-container-lowest', isSignup);
-    $('auth-tab-signup').classList.toggle('text-light-primary', isSignup);
-    $('auth-tab-signup').classList.toggle('shadow-sm', isSignup);
-    $('auth-tab-signup').classList.toggle('text-light-on-surface-variant', !isSignup);
-    $('auth-tab-signin').classList.toggle('bg-light-surface-container-lowest', !isSignup);
-    $('auth-tab-signin').classList.toggle('text-light-primary', !isSignup);
-    $('auth-tab-signin').classList.toggle('shadow-sm', !isSignup);
-    $('auth-tab-signin').classList.toggle('text-light-on-surface-variant', isSignup);
+    $('auth-tab-signup').className = 'btn btn-sm w-full ' + (isSignup ? 'btn-secondary shadow-sm' : 'text-light-on-surface-variant');
+    $('auth-tab-signin').className = 'btn btn-sm w-full ' + (!isSignup ? 'btn-secondary shadow-sm' : 'text-light-on-surface-variant');
   }
 
   function initLogin() {
@@ -415,12 +501,12 @@
             setAuthMode('signin');
           } else {
             showToast('Welcome, ' + res.user.name + '!');
-            navigate('tasks');
+            navigate('tasks', { replace: true });
           }
         } else {
           var user = await Store.login(email, pass);
           showToast('Welcome back, ' + user.name + '!');
-          navigate('tasks');
+          navigate('tasks', { replace: true });
         }
       } catch (err) {
         feedback.textContent = Store.safeErrorMessage(err);
@@ -441,7 +527,7 @@
     configureHeader({
       title: 'Forms',
       subtitle: forms.length + (forms.length === 1 ? ' template' : ' templates'),
-      actionsHtml: '<button id="logout-header-btn" type="button" class="px-sm sm:px-md py-xs rounded border border-light-outline-variant text-label-sm text-light-on-surface-variant hover:text-light-on-surface cursor-pointer whitespace-nowrap">Sign Out</button>',
+      actionsHtml: '<button id="logout-header-btn" type="button" class="btn btn-secondary btn-sm">Sign Out</button>',
       onBindActions: function () {
         $('logout-header-btn').onclick = handleLogout;
       }
@@ -460,22 +546,22 @@
     container.innerHTML = forms.map(function (form) {
       var qCount = (form.questions || []).length;
       var adminBtns = isAdmin
-        ? '<button type="button" data-action="edit" data-id="' + escapeHtml(form.id) + '" class="px-md py-xs rounded border border-light-outline-variant text-light-primary hover:bg-light-primary-container text-label-md cursor-pointer">Edit</button>' +
-          '<button type="button" data-action="delete" data-id="' + escapeHtml(form.id) + '" class="p-xs rounded text-light-on-surface-variant hover:text-light-error cursor-pointer" aria-label="Delete form"><span class="material-symbols-outlined text-title-md">delete</span></button>'
+        ? '<button type="button" data-action="edit" data-id="' + escapeHtml(form.id) + '" class="btn btn-outline-primary btn-sm">Edit</button>' +
+          '<button type="button" data-action="delete" data-id="' + escapeHtml(form.id) + '" class="btn-icon btn-icon-danger" aria-label="Delete form"><span class="material-symbols-outlined text-title-md">delete</span></button>'
         : '';
       return (
         '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg sm:p-xl shadow-sm flex flex-col gap-md">' +
           '<div class="flex items-start justify-between gap-md">' +
-            '<div class="min-w-0">' +
-              '<h3 class="text-title-md text-light-on-surface break-words">' + escapeHtml(form.title) + '</h3>' +
-              '<p class="text-body-sm text-light-on-surface-variant mt-xs break-words">' + escapeHtml(form.subtitle) + '</p>' +
+            '<div class="min-w-0 flex-1">' +
+              '<h3 class="text-title-md text-light-on-surface break-anywhere">' + escapeHtml(form.title) + '</h3>' +
+              '<p class="text-body-sm text-light-on-surface-variant mt-xs break-anywhere">' + escapeHtml(form.subtitle) + '</p>' +
             '</div>' +
             '<span class="px-sm py-xs rounded-full bg-light-primary-container text-light-on-primary-container text-label-sm shrink-0 tabular-nums">' + qCount + ' Q</span>' +
           '</div>' +
           '<div class="pt-sm border-t border-light-outline-variant flex flex-wrap items-center justify-between gap-sm">' +
             '<span class="text-label-sm text-light-on-surface-variant">Updated ' + escapeHtml(formatDate(form.updatedAt)) + '</span>' +
             '<div class="flex items-center gap-xs">' +
-              '<button type="button" data-action="fill" data-id="' + escapeHtml(form.id) + '" class="px-md py-xs rounded bg-light-primary text-light-on-primary hover:bg-light-primary-hover text-label-md cursor-pointer">Open Form</button>' +
+              '<button type="button" data-action="fill" data-id="' + escapeHtml(form.id) + '" class="btn btn-primary btn-sm">Open Form</button>' +
               adminBtns +
             '</div>' +
           '</div>' +
@@ -501,7 +587,7 @@
   // --- VIEW: FORM BUILDER ---
   function renderFormBuilderView() {
     if (!appState.editingForm) {
-      navigate('forms');
+      navigate('forms', { replace: true });
       return;
     }
 
@@ -510,7 +596,7 @@
       title: form.title || 'New Form',
       subtitle: 'Form Builder',
       backTo: 'forms',
-      actionsHtml: '<button id="builder-save-btn" type="button" class="inline-flex items-center gap-xs px-md sm:px-lg py-sm rounded bg-light-primary text-light-on-primary text-label-md sm:text-label-lg hover:bg-light-primary-hover disabled:opacity-60 cursor-pointer whitespace-nowrap"><span class="material-symbols-outlined text-title-md">check</span><span>Save</span></button>',
+      actionsHtml: '<button id="builder-save-btn" type="button" class="btn btn-primary btn-sm"><span class="material-symbols-outlined text-body-md">check</span><span>Save</span></button>',
       onBindActions: function () {
         $('builder-save-btn').onclick = async function () {
           var btn = $('builder-save-btn');
@@ -568,24 +654,24 @@
     list.innerHTML = form.questions.map(function (q, idx) {
       var optionsHtml = q.type === 'Dropdown'
         ? '<label class="flex flex-col gap-xs"><span class="text-label-sm text-light-on-surface-variant">Dropdown Options (comma separated)</span>' +
-          '<input data-q-field="options" data-q-index="' + idx + '" type="text" maxlength="500" value="' + escapeHtml((q.options || []).join(', ')) + '" placeholder="Option 1, Option 2" class="w-full px-md py-sm rounded bg-light-surface border border-light-outline-variant text-body-sm focus:outline-none focus:border-light-primary"></label>'
-        : '<div class="px-md py-sm rounded bg-light-surface border border-light-outline-variant text-body-sm text-light-on-surface-variant">' +
+          '<input data-q-field="options" data-q-index="' + idx + '" type="text" maxlength="500" value="' + escapeHtml((q.options || []).join(', ')) + '" placeholder="Option 1, Option 2" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm focus:outline-none focus:border-light-primary"></label>'
+        : '<div class="px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm text-light-on-surface-variant">' +
           (q.type === 'Number' ? 'Numeric value input' : 'Short answer text input') +
           '</div>';
 
       return (
         '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg sm:p-xl shadow-sm flex flex-col gap-md">' +
-          '<div class="flex items-center justify-between">' +
+          '<div class="flex items-center justify-between gap-sm">' +
             '<span class="text-label-sm text-light-on-surface-variant">Question ' + (idx + 1) + '</span>' +
             '<div class="flex items-center gap-xs">' +
-              '<button type="button" data-q-move="up" data-q-index="' + idx + '" ' + (idx === 0 ? 'disabled' : '') + ' class="p-xs rounded text-light-outline hover:text-light-on-surface disabled:opacity-30 cursor-pointer" aria-label="Move up"><span class="material-symbols-outlined text-title-md">arrow_upward</span></button>' +
-              '<button type="button" data-q-move="down" data-q-index="' + idx + '" ' + (idx === form.questions.length - 1 ? 'disabled' : '') + ' class="p-xs rounded text-light-outline hover:text-light-on-surface disabled:opacity-30 cursor-pointer" aria-label="Move down"><span class="material-symbols-outlined text-title-md">arrow_downward</span></button>' +
+              '<button type="button" data-q-move="up" data-q-index="' + idx + '" ' + (idx === 0 ? 'disabled' : '') + ' class="btn-icon" aria-label="Move up"><span class="material-symbols-outlined text-title-md">arrow_upward</span></button>' +
+              '<button type="button" data-q-move="down" data-q-index="' + idx + '" ' + (idx === form.questions.length - 1 ? 'disabled' : '') + ' class="btn-icon" aria-label="Move down"><span class="material-symbols-outlined text-title-md">arrow_downward</span></button>' +
             '</div>' +
           '</div>' +
-          '<input data-q-field="label" data-q-index="' + idx + '" type="text" maxlength="250" value="' + escapeHtml(q.label) + '" placeholder="Enter question text" class="w-full px-md py-sm rounded bg-light-surface border border-light-outline-variant text-body-md focus:outline-none focus:bg-light-surface-container-lowest focus:border-light-primary">' +
+          '<input data-q-field="label" data-q-index="' + idx + '" type="text" maxlength="250" value="' + escapeHtml(q.label) + '" placeholder="Enter question text" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-md focus:outline-none focus:bg-light-surface-container-lowest focus:border-light-primary">' +
           '<label class="flex flex-col gap-xs">' +
             '<span class="text-label-sm text-light-on-surface-variant">Answer Type</span>' +
-            '<select data-q-field="type" data-q-index="' + idx + '" class="w-full px-md py-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-md">' +
+            '<select data-q-field="type" data-q-index="' + idx + '" class="w-full px-md py-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant text-body-md">' +
               '<option value="Short Text"' + (q.type === 'Short Text' ? ' selected' : '') + '>Short Text</option>' +
               '<option value="Dropdown"' + (q.type === 'Dropdown' ? ' selected' : '') + '>Dropdown</option>' +
               '<option value="Number"' + (q.type === 'Number' ? ' selected' : '') + '>Number</option>' +
@@ -595,11 +681,11 @@
           '<footer class="pt-md border-t border-light-outline-variant flex items-center justify-between gap-md">' +
             '<div class="flex items-center gap-sm">' +
               '<span class="text-label-md text-light-on-surface">Required</span>' +
-              '<button type="button" data-q-toggle="required" data-q-index="' + idx + '" role="switch" aria-checked="' + String(!!q.required) + '" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full ' + (q.required ? 'bg-light-primary' : 'bg-light-outline-variant') + ' p-xs transition-colors cursor-pointer">' +
+              '<button type="button" data-q-toggle="required" data-q-index="' + idx + '" role="switch" aria-checked="' + String(!!q.required) + '" aria-label="Required" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full ' + (q.required ? 'bg-light-primary' : 'bg-light-outline-variant') + ' p-xs transition-colors cursor-pointer">' +
                 '<span class="toggle-knob inline-block h-4 w-4 ' + (q.required ? 'translate-x-5' : 'translate-x-0') + ' rounded-full bg-light-on-primary transition-transform"></span>' +
               '</button>' +
             '</div>' +
-            '<button type="button" data-q-delete="' + idx + '" aria-label="Delete question" class="p-sm rounded text-light-on-surface-variant hover:text-light-error cursor-pointer"><span class="material-symbols-outlined text-title-md">delete</span></button>' +
+            '<button type="button" data-q-delete="' + idx + '" aria-label="Delete question" class="btn-icon btn-icon-danger"><span class="material-symbols-outlined text-title-md">delete</span></button>' +
           '</footer>' +
         '</article>'
       );
@@ -623,8 +709,8 @@
       title: 'Assigned Tasks',
       subtitle: visibleTasks.length + ' total · ' + visibleTasks.filter(function (t) { return t.status === 'Pending'; }).length + ' pending',
       actionsHtml: isAdmin
-        ? '<button id="assign-task-btn" type="button" class="inline-flex items-center gap-xs px-sm sm:px-md py-sm rounded bg-light-primary text-light-on-primary text-label-md sm:text-label-lg hover:bg-light-primary-hover cursor-pointer whitespace-nowrap">+ Assign</button>'
-        : '<button id="logout-header-btn" type="button" class="px-sm sm:px-md py-xs rounded border border-light-outline-variant text-label-sm text-light-on-surface-variant cursor-pointer whitespace-nowrap">Sign Out</button>',
+        ? '<button id="assign-task-btn" type="button" class="btn btn-primary btn-sm"><span class="material-symbols-outlined text-body-md">add</span><span>Assign</span></button>'
+        : '<button id="logout-header-btn" type="button" class="btn btn-secondary btn-sm">Sign Out</button>',
       onBindActions: function () {
         if ($('assign-task-btn')) $('assign-task-btn').onclick = openAssignTaskModal;
         if ($('logout-header-btn')) $('logout-header-btn').onclick = handleLogout;
@@ -633,14 +719,14 @@
 
     document.querySelectorAll('.task-filter-chip').forEach(function (chip) {
       var active = chip.getAttribute('data-task-filter') === appState.taskFilter;
-      chip.className = 'task-filter-chip px-md py-xs rounded-full border text-label-md cursor-pointer ' +
-        (active ? 'border-light-primary bg-light-primary-container text-light-on-primary-container' : 'border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant');
+      chip.className = 'task-filter-chip chip' + (active ? ' chip-active' : '');
     });
 
     var container = $('tasks-list-container');
     if (filtered.length === 0) {
-      container.innerHTML = '<div class="p-2xl text-center rounded-lg border border-dashed border-light-outline-variant bg-light-surface-container-lowest text-body-sm text-light-on-surface-variant">' +
-        (isAdmin ? 'No tasks yet. Click + Assign to create one.' : 'No tasks assigned for this filter.') +
+      container.innerHTML = '<div class="p-2xl text-center rounded-lg border border-dashed border-light-outline-variant bg-light-surface-container-lowest text-body-sm text-light-on-surface-variant flex flex-col items-center gap-sm">' +
+        '<span>' + (isAdmin ? 'No tasks yet. Assign a form to get started.' : 'No tasks match this filter.') + '</span>' +
+        '<a href="/forms" data-link class="btn btn-outline-primary btn-sm">Browse Forms</a>' +
         '</div>';
       return;
     }
@@ -657,7 +743,7 @@
       return (
         '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg sm:p-xl shadow-sm flex flex-col gap-md">' +
           '<div class="flex items-start justify-between gap-md">' +
-            '<h2 class="text-title-md text-light-on-surface break-words min-w-0">' + escapeHtml(form ? form.title : 'Form Unavailable') + '</h2>' +
+            '<h2 class="text-title-md text-light-on-surface break-anywhere min-w-0 flex-1">' + escapeHtml(form ? form.title : 'Form Unavailable') + '</h2>' +
             '<span class="inline-flex items-center gap-xs px-sm py-xs rounded-full text-label-sm shrink-0 ' + badgeCls + '">' +
               '<span class="w-1.5 h-1.5 rounded-full ' + dotCls + '"></span>' +
               '<span>' + escapeHtml(task.status) + '</span>' +
@@ -665,15 +751,15 @@
           '</div>' +
           '<div class="flex flex-wrap items-center justify-between gap-sm pt-sm border-t border-light-outline-variant">' +
             '<div class="flex items-center gap-sm min-w-0">' +
-              '<div class="w-7 h-7 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0 text-label-sm">' + escapeHtml(assignee ? assignee.initials : '??') + '</div>' +
+              '<div class="w-8 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0 text-label-sm font-semibold">' + escapeHtml(assignee ? assignee.initials : '??') + '</div>' +
               '<div class="flex flex-col min-w-0">' +
                 '<span class="text-body-sm text-light-on-surface truncate">' + escapeHtml(assignee ? assignee.name : 'Unassigned') + '</span>' +
                 '<span class="text-label-sm text-light-on-surface-variant tabular-nums">Due ' + escapeHtml(formatDate(task.dueDate)) + '</span>' +
               '</div>' +
             '</div>' +
             '<div class="flex items-center gap-xs shrink-0">' +
-              '<button type="button" data-open-task="' + escapeHtml(task.id) + '" class="px-md py-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary hover:bg-light-primary-container text-label-md cursor-pointer">' + (isDone ? 'Fill Again' : 'Open Form') + '</button>' +
-              (isAdmin ? '<button type="button" data-delete-task="' + escapeHtml(task.id) + '" aria-label="Delete task" class="p-xs rounded text-light-on-surface-variant hover:text-light-error cursor-pointer"><span class="material-symbols-outlined text-title-md">delete</span></button>' : '') +
+              '<button type="button" data-open-task="' + escapeHtml(task.id) + '" class="btn btn-outline-primary btn-sm">' + (isDone ? 'Fill Again' : 'Open Form') + '</button>' +
+              (isAdmin ? '<button type="button" data-delete-task="' + escapeHtml(task.id) + '" aria-label="Delete task" class="btn-icon btn-icon-danger"><span class="material-symbols-outlined text-title-md">delete</span></button>' : '') +
             '</div>' +
           '</div>' +
         '</article>'
@@ -700,10 +786,10 @@
 
     openModal('Assign New Task',
       '<form id="assign-task-form" class="flex flex-col gap-md">' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Form</span><select name="formId" required class="w-full px-md py-sm rounded border border-light-outline-variant">' + formOpts + '</select></label>' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Assign To</span><select name="assigneeId" required class="w-full px-md py-sm rounded border border-light-outline-variant">' + userOpts + '</select></label>' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Due Date</span><input name="dueDate" type="date" required value="' + defaultDue + '" class="w-full px-md py-sm rounded border border-light-outline-variant"></label>' +
-        '<button type="submit" id="assign-task-submit" class="w-full py-sm rounded bg-light-primary text-light-on-primary text-label-lg hover:bg-light-primary-hover disabled:opacity-60 cursor-pointer">Assign Task</button>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Form</span><select name="formId" required class="w-full px-md py-sm rounded-lg border border-light-outline-variant">' + formOpts + '</select></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Assign To</span><select name="assigneeId" required class="w-full px-md py-sm rounded-lg border border-light-outline-variant">' + userOpts + '</select></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Due Date</span><input name="dueDate" type="date" required value="' + defaultDue + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
+        '<button type="submit" id="assign-task-submit" class="btn btn-primary btn-lg btn-block">Assign Task</button>' +
       '</form>'
     );
 
@@ -749,20 +835,20 @@
         var opts = (q.options || []).map(function (o) {
           return '<option value="' + escapeHtml(o) + '">' + escapeHtml(o) + '</option>';
         }).join('');
-        control = '<select name="' + escapeHtml(q.id) + '"' + reqAttr + ' class="w-full px-md py-sm rounded border border-light-outline-variant bg-light-surface-container-lowest"><option value="">Select an option...</option>' + opts + '</select>';
+        control = '<select name="' + escapeHtml(q.id) + '"' + reqAttr + ' class="w-full px-md py-sm rounded-lg border border-light-outline-variant bg-light-surface-container-lowest"><option value="">Select an option...</option>' + opts + '</select>';
       } else if (q.type === 'Number') {
-        control = '<input type="number" step="any" min="-1000000000" max="1000000000" name="' + escapeHtml(q.id) + '"' + reqAttr + ' placeholder="0" class="w-full px-md py-sm rounded border border-light-outline-variant font-mono tabular-nums">';
+        control = '<input type="number" step="any" min="-1000000000" max="1000000000" name="' + escapeHtml(q.id) + '"' + reqAttr + ' placeholder="0" class="w-full px-md py-sm rounded-lg border border-light-outline-variant font-mono tabular-nums">';
       } else {
-        control = '<input type="text" maxlength="1000" name="' + escapeHtml(q.id) + '"' + reqAttr + ' placeholder="Your answer..." class="w-full px-md py-sm rounded border border-light-outline-variant">';
+        control = '<input type="text" maxlength="1000" name="' + escapeHtml(q.id) + '"' + reqAttr + ' placeholder="Your answer..." class="w-full px-md py-sm rounded-lg border border-light-outline-variant">';
       }
-      return '<label class="flex flex-col gap-xs"><span class="text-label-md text-light-on-surface">' + escapeHtml(q.label) + reqMark + '</span>' + control + '</label>';
+      return '<label class="flex flex-col gap-xs"><span class="text-label-md text-light-on-surface break-anywhere">' + escapeHtml(q.label) + reqMark + '</span>' + control + '</label>';
     }).join('');
 
     openModal(form.title,
-      '<p class="text-body-sm text-light-on-surface-variant break-words">' + escapeHtml(form.subtitle) + '</p>' +
+      '<p class="text-body-sm text-light-on-surface-variant break-anywhere">' + escapeHtml(form.subtitle) + '</p>' +
       '<form id="fill-form-submit" class="flex flex-col gap-md">' +
         fieldsHtml +
-        '<button type="submit" id="fill-submit-btn" class="w-full py-sm rounded bg-light-primary text-light-on-primary text-label-lg hover:bg-light-primary-hover disabled:opacity-60 cursor-pointer">Submit Response</button>' +
+        '<button type="submit" id="fill-submit-btn" class="btn btn-primary btn-lg btn-block">Submit Response</button>' +
       '</form>'
     );
 
@@ -826,7 +912,7 @@
     configureHeader({
       title: 'Reports',
       subtitle: 'Admin Analytics',
-      actionsHtml: '<button id="rep-download-btn" type="button" class="inline-flex items-center gap-xs px-sm sm:px-md py-sm rounded bg-light-primary text-light-on-primary text-label-md sm:text-label-lg hover:bg-light-primary-hover disabled:opacity-60 cursor-pointer whitespace-nowrap"><span class="material-symbols-outlined text-title-md">download</span><span id="rep-download-label">PNG</span></button>',
+      actionsHtml: '<button id="rep-download-btn" type="button" class="btn btn-primary btn-sm"><span class="material-symbols-outlined text-body-md">download</span><span id="rep-download-label">PNG</span></button>',
       onBindActions: function () {
         $('rep-download-btn').onclick = function () {
           var form = Store.getFormById(appState.selectedReportFormId);
@@ -898,7 +984,7 @@
         var u = Store.getUserById(s.submittedBy);
         return '<tr><td class="px-md py-sm text-body-sm whitespace-nowrap">' + escapeHtml(u ? u.name : 'Unknown') + '</td>' +
           qs.map(function (q) {
-            return '<td class="px-sm py-sm text-body-sm break-words">' + escapeHtml(s.answers[q.id] || '—') + '</td>';
+            return '<td class="px-sm py-sm text-body-sm break-anywhere">' + escapeHtml(s.answers[q.id] || '—') + '</td>';
           }).join('') +
           '</tr>';
       }).join('');
@@ -914,7 +1000,7 @@
       title: 'Report Format',
       subtitle: 'Reusable Export Template',
       backTo: 'reports',
-      actionsHtml: '<button id="format-save-btn" type="button" class="px-md sm:px-lg py-sm rounded-full bg-light-primary text-light-on-primary text-label-md sm:text-label-lg hover:bg-light-primary-hover disabled:opacity-60 cursor-pointer whitespace-nowrap">Save</button>',
+      actionsHtml: '<button id="format-save-btn" type="button" class="btn btn-primary btn-sm"><span class="material-symbols-outlined text-body-md">check</span><span>Save</span></button>',
       onBindActions: function () {
         $('format-save-btn').onclick = async function () {
           var btn = $('format-save-btn');
@@ -968,15 +1054,15 @@
     $('format-fields-list').innerHTML = fields.length
       ? fields.map(function (f, idx) {
           return (
-            '<div class="flex items-center gap-xs sm:gap-sm px-sm sm:px-md py-sm rounded-md bg-light-surface border border-light-outline-variant">' +
+            '<div class="flex items-center gap-xs sm:gap-sm px-sm sm:px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant">' +
               '<span class="material-symbols-outlined text-title-md text-light-outline shrink-0">drag_indicator</span>' +
               '<input data-rf-index="' + idx + '" data-rf-prop="name" type="text" maxlength="80" value="' + escapeHtml(f.name) + '" placeholder="Field name" class="flex-1 min-w-0 bg-transparent border-0 p-0 text-body-md focus:ring-0">' +
-              '<select data-rf-index="' + idx + '" data-rf-prop="type" class="text-label-sm px-xs sm:px-sm py-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant shrink-0">' +
+              '<select data-rf-index="' + idx + '" data-rf-prop="type" class="text-label-sm px-xs sm:px-sm py-xs rounded-lg bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant shrink-0">' +
                 '<option value="Text"' + (f.type === 'Text' ? ' selected' : '') + '>Text</option>' +
                 '<option value="Number"' + (f.type === 'Number' ? ' selected' : '') + '>Number</option>' +
                 '<option value="Long Text"' + (f.type === 'Long Text' ? ' selected' : '') + '>Long Text</option>' +
               '</select>' +
-              '<button type="button" data-rf-remove="' + idx + '" aria-label="Remove field" class="p-xs rounded text-light-on-surface-variant hover:text-light-error cursor-pointer shrink-0"><span class="material-symbols-outlined text-title-md">close</span></button>' +
+              '<button type="button" data-rf-remove="' + idx + '" aria-label="Remove field" class="btn-icon btn-icon-danger"><span class="material-symbols-outlined text-title-md">close</span></button>' +
             '</div>'
           );
         }).join('')
@@ -1070,7 +1156,7 @@
     configureHeader({
       title: isAdmin ? 'Users' : 'Profile',
       subtitle: isAdmin ? users.length + (users.length === 1 ? ' member' : ' members') : currentUser.role,
-      actionsHtml: '<button id="logout-header-btn" type="button" class="px-sm sm:px-md py-xs rounded border border-light-outline-variant text-label-sm text-light-on-surface-variant cursor-pointer whitespace-nowrap">Sign Out</button>',
+      actionsHtml: '<button id="logout-header-btn" type="button" class="btn btn-secondary btn-sm">Sign Out</button>',
       onBindActions: function () {
         $('logout-header-btn').onclick = handleLogout;
       }
@@ -1082,23 +1168,23 @@
         : 'bg-light-surface border border-light-outline-variant text-light-on-surface-variant';
       var isSelf = u.id === currentUser.id;
       var adminControls = (isAdmin && !isSelf)
-        ? '<select data-role-user="' + escapeHtml(u.id) + '" aria-label="Role" class="px-xs sm:px-sm py-xs rounded border border-light-outline-variant text-label-sm bg-light-surface-container-lowest">' +
+        ? '<select data-role-user="' + escapeHtml(u.id) + '" aria-label="Role" class="px-sm py-xs rounded-lg border border-light-outline-variant text-label-sm bg-light-surface-container-lowest min-h-[36px]">' +
             '<option value="member"' + (u.role === 'member' ? ' selected' : '') + '>Member</option>' +
             '<option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>Admin</option>' +
           '</select>' +
-          '<button type="button" data-delete-user="' + escapeHtml(u.id) + '" aria-label="Remove profile" class="p-xs rounded text-light-on-surface-variant hover:text-light-error cursor-pointer"><span class="material-symbols-outlined text-title-md">delete</span></button>'
-        : '<span class="px-sm py-xs rounded-full text-label-sm capitalize ' + roleBadge + '">' + escapeHtml(u.role) + '</span>';
+          '<button type="button" data-delete-user="' + escapeHtml(u.id) + '" aria-label="Remove profile" class="btn-icon btn-icon-danger"><span class="material-symbols-outlined text-title-md">delete</span></button>'
+        : '<span class="px-sm py-xs rounded-full text-label-sm capitalize shrink-0 ' + roleBadge + '">' + escapeHtml(u.role) + '</span>';
 
       return (
         '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md sm:p-lg flex items-center justify-between gap-sm sm:gap-md">' +
-          '<div class="flex items-center gap-sm sm:gap-md min-w-0">' +
-            '<div class="w-10 h-10 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center text-label-lg shrink-0">' + escapeHtml(u.initials) + '</div>' +
-            '<div class="min-w-0">' +
+          '<div class="flex items-center gap-sm sm:gap-md min-w-0 flex-1">' +
+            '<div class="w-10 h-10 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center text-label-lg font-semibold shrink-0">' + escapeHtml(u.initials) + '</div>' +
+            '<div class="min-w-0 flex-1">' +
               '<div class="text-label-lg text-light-on-surface truncate">' + escapeHtml(u.name) + (isSelf ? ' (You)' : '') + '</div>' +
               '<div class="text-body-sm text-light-on-surface-variant truncate">' + escapeHtml(u.email) + '</div>' +
             '</div>' +
           '</div>' +
-          '<div class="flex items-center gap-xs sm:gap-sm shrink-0">' + adminControls + '</div>' +
+          '<div class="flex items-center gap-xs shrink-0">' + adminControls + '</div>' +
         '</article>'
       );
     }).join('');
@@ -1107,7 +1193,7 @@
   async function handleLogout() {
     try {
       await Store.logout();
-      navigate('login');
+      navigate('login', { replace: true });
     } catch (err) {
       showError(err);
     }
@@ -1115,6 +1201,23 @@
 
   // --- Global Event Wiring ---
   function initEvents() {
+    // Intercept clean internal <a data-link href="/..."> links
+    document.addEventListener('click', function (e) {
+      var link = e.target.closest('a[data-link]');
+      if (!link) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      var href = link.getAttribute('href') || '';
+      if (!href.startsWith('/')) return;
+      e.preventDefault();
+      var route = PATH_TO_ROUTE[href.replace(/\/+$/, '')] || 'not-found';
+      navigate(route);
+    });
+
+    // Browser Back / Forward navigation
+    window.addEventListener('popstate', function () {
+      navigate(parseRouteFromLocation(), { replace: true });
+    });
+
     // Offline & slow-network listeners
     window.addEventListener('offline', function () {
       setNetworkBanner('offline', 'You are offline. Changes cannot be saved until reconnected.');
@@ -1127,7 +1230,6 @@
       setNetworkBanner('offline', 'You are offline. Changes cannot be saved until reconnected.');
     }
 
-    // Catch unhandled async rejections cleanly without exposing internals
     window.addEventListener('unhandledrejection', function (e) {
       if (e && e.preventDefault) e.preventDefault();
       showError(e ? e.reason : null);
@@ -1141,18 +1243,13 @@
       },
       onSessionExpired: function () {
         showToast('Session expired. Please sign in again.', 'error');
-        navigate('login');
+        navigate('login', { replace: true });
       }
     });
 
     $('modal-close-btn').addEventListener('click', closeModal);
     $('modal-backdrop').addEventListener('click', function (e) {
       if (e.target === $('modal-backdrop')) closeModal();
-    });
-
-    window.addEventListener('hashchange', function () {
-      var route = window.location.hash.replace(/^#/, '');
-      if (route && route !== appState.currentRoute) navigate(route);
     });
 
     // Forms List
@@ -1284,8 +1381,6 @@
     });
 
     // Reports
-    $('open-format-setup-btn').addEventListener('click', function () { navigate('report-format'); });
-    $('open-create-report-btn').addEventListener('click', function () { navigate('create-report'); });
     $('report-form-selector').addEventListener('change', function (e) {
       appState.selectedReportFormId = e.target.value;
       renderReportsView();
@@ -1354,17 +1449,13 @@
       $(id).addEventListener('input', syncScorecard);
     });
     $('sc-tab-enter').addEventListener('click', function () {
-      $('sc-tab-enter').classList.add('bg-light-primary-container', 'text-light-on-primary-container');
-      $('sc-tab-enter').classList.remove('text-light-on-surface-variant');
-      $('sc-tab-design').classList.remove('bg-light-primary-container', 'text-light-on-primary-container');
-      $('sc-tab-design').classList.add('text-light-on-surface-variant');
+      $('sc-tab-enter').className = 'btn btn-sm btn-outline-primary w-full border-light-primary bg-light-primary-container text-light-on-primary-container';
+      $('sc-tab-design').className = 'btn btn-sm w-full text-light-on-surface-variant';
       $('sc-enter-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     $('sc-tab-design').addEventListener('click', function () {
-      $('sc-tab-design').classList.add('bg-light-primary-container', 'text-light-on-primary-container');
-      $('sc-tab-design').classList.remove('text-light-on-surface-variant');
-      $('sc-tab-enter').classList.remove('bg-light-primary-container', 'text-light-on-primary-container');
-      $('sc-tab-enter').classList.add('text-light-on-surface-variant');
+      $('sc-tab-design').className = 'btn btn-sm btn-outline-primary w-full border-light-primary bg-light-primary-container text-light-on-primary-container';
+      $('sc-tab-enter').className = 'btn btn-sm w-full text-light-on-surface-variant';
       $('sc-design-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
 
@@ -1401,8 +1492,7 @@
         document.querySelectorAll('.sc-layout-chip').forEach(function (c) {
           var active = c.getAttribute('data-layout') === layout;
           c.setAttribute('aria-checked', String(active));
-          c.className = 'sc-layout-chip px-md py-xs rounded-full border text-label-md cursor-pointer ' +
-            (active ? 'border-light-primary bg-light-primary-container text-light-on-primary-container' : 'border-light-outline-variant bg-light-surface text-light-on-surface-variant');
+          c.className = 'sc-layout-chip chip w-full' + (active ? ' chip-active' : '');
         });
         var card = $('sc-preview-card');
         card.classList.toggle('gap-sm', layout === 'executive-table');
@@ -1445,7 +1535,6 @@
     $('refresh-data-btn').addEventListener('click', async function () {
       var btn = $('refresh-data-btn');
       btn.disabled = true;
-      btn.textContent = 'Syncing...';
       try {
         await Store.syncAll();
         showToast('Data refreshed.');
@@ -1454,7 +1543,6 @@
         showError(err);
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Refresh';
       }
     });
   }
@@ -1464,17 +1552,17 @@
     initLogin();
     initEvents();
 
-    var initialRoute = window.location.hash.replace(/^#/, '') || 'tasks';
+    var initialRoute = parseRouteFromLocation();
     try {
       var user = await Store.initSession();
       if (user) {
-        navigate(initialRoute === 'login' ? 'tasks' : initialRoute);
+        navigate(initialRoute === 'login' ? 'tasks' : initialRoute, { replace: true });
       } else {
-        navigate('login');
+        navigate('login', { replace: true });
       }
     } catch (err) {
       showError(err);
-      navigate('login');
+      navigate('login', { replace: true });
     }
   }
 
