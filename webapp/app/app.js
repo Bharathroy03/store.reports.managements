@@ -1090,10 +1090,10 @@
       var val = appState.customReportData[f.id] || '';
       var inputType = f.type === 'Number' ? 'number' : 'text';
       var fieldHtml = f.type === 'Long Text'
-        ? '<textarea rows="2" maxlength="500" data-sc-custom="' + escapeHtml(f.id) + '" placeholder="Enter ' + escapeHtml(f.name) + '" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm resize-none">' + escapeHtml(val) + '</textarea>'
-        : '<input type="' + inputType + '" maxlength="200" data-sc-custom="' + escapeHtml(f.id) + '" value="' + escapeHtml(val) + '" placeholder="Enter ' + escapeHtml(f.name) + '" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">';
+        ? '<textarea rows="2" maxlength="500" required data-sc-custom="' + escapeHtml(f.id) + '" placeholder="0" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm resize-none">' + escapeHtml(val) + '</textarea>'
+        : '<input type="' + inputType + '" maxlength="200" required data-sc-custom="' + escapeHtml(f.id) + '" value="' + escapeHtml(val) + '" placeholder="0" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">';
       return '<label class="flex flex-col gap-xs min-w-0' + (f.type === 'Long Text' ? ' sm:col-span-2' : '') + '">' +
-        '<span class="text-label-sm text-light-on-surface truncate">' + escapeHtml(f.name) + '</span>' +
+        '<span class="text-label-sm text-light-on-surface truncate">' + escapeHtml(f.name) + ' <span class="text-light-error" aria-hidden="true">*</span></span>' +
         fieldHtml +
         '</label>';
     }).join('');
@@ -1151,7 +1151,7 @@
     var format = Store.getReportFormat();
     var rFields = (format && Array.isArray(format.requiredFields))
       ? format.requiredFields.filter(function (f) {
-          return f && String(f.name || '').trim().length > 0 && String(appState.customReportData[f.id] || '').trim().length > 0;
+          return f && String(f.name || '').trim().length > 0;
         })
       : [];
 
@@ -1166,7 +1166,8 @@
             '</tr></thead>' +
             '<tbody>' +
               rFields.map(function (f, idx) {
-                var val = String(appState.customReportData[f.id] || '').trim();
+                var rawVal = String(appState.customReportData[f.id] || '').trim();
+                var val = rawVal.length > 0 ? rawVal : '0';
                 var bg = idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC';
                 var bb = idx === rFields.length - 1 ? 'border-bottom:none;' : '';
                 return '<tr style="background:' + bg + ';">' +
