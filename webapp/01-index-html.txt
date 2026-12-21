@@ -429,10 +429,14 @@
             <h2 id="users-heading" class="font-headline text-headline-md text-light-on-surface">Team Members</h2>
             <p id="users-subheading" class="text-body-sm text-light-on-surface-variant">Create users, assign roles, and control page access in real time.</p>
           </div>
-          <div class="flex items-center gap-xs shrink-0">
+          <div class="flex flex-wrap items-center gap-xs shrink-0">
             <button id="refresh-data-btn" type="button" class="btn btn-secondary btn-sm">
               <span class="material-symbols-outlined text-body-md">refresh</span>
               <span>Refresh</span>
+            </button>
+            <button id="bulk-access-btn" type="button" hidden class="btn btn-outline-primary btn-sm">
+              <span class="material-symbols-outlined text-body-md">admin_panel_settings</span>
+              <span>All Members Access</span>
             </button>
             <button id="create-user-btn" type="button" hidden class="btn btn-primary btn-sm">
               <span class="material-symbols-outlined text-body-md">person_add</span>

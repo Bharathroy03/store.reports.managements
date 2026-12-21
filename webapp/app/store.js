@@ -823,6 +823,38 @@
       });
     },
 
+    updateAllMembersAccess: async function (allowedPages) {
+      if (!Store.isAdmin()) throw makeSafeError('Only admins can update member access.', '42501');
+      checkRateLimit('write');
+      markLocalWrite();
+
+      var cleanPages = sanitizeAllowedPages(allowedPages, 'member');
+      var sb = getClient();
+      var res = await withTimeout(
+        sb.from('profiles')
+          .update({ allowed_pages: cleanPages })
+          .eq('role', 'member')
+          .select('id, name, email, role, initials, allowed_pages')
+      );
+      if (res.error) {
+        handlePotentialAuthError(res.error);
+        throw res.error;
+      }
+
+      var updatedRows = Array.isArray(res.data) ? res.data.map(mapProfileRow) : [];
+      var byId = {};
+      updatedRows.forEach(function (u) { byId[u.id] = u; });
+
+      cache.users = cache.users.map(function (u) {
+        if (byId[u.id]) return byId[u.id];
+        if (u.role === 'member') {
+          return Object.assign({}, u, { allowedPages: cleanPages.slice() });
+        }
+        return u;
+      });
+      return updatedRows.length || cache.users.filter(function (u) { return u.role === 'member'; }).length;
+    },
+
     deleteUser: async function (userId) {
       if (!Store.isAdmin()) throw makeSafeError('Only admins can delete users.', '42501');
       if (cache.currentUser && userId === cache.currentUser.id) {

@@ -1317,7 +1317,9 @@
     var isAdmin = Store.isAdmin();
     var users = Store.getUsers();
 
+    var memberCount = users.filter(function (u) { return u.role === 'member'; }).length;
     $('create-user-btn').hidden = !isAdmin;
+    $('bulk-access-btn').hidden = !isAdmin || memberCount === 0;
     $('users-heading').textContent = isAdmin ? 'Team Members' : 'My Profile';
     $('users-subheading').textContent = isAdmin
       ? 'Create users, assign roles, and toggle page access in real time.'
@@ -1459,6 +1461,58 @@
       } finally {
         btn.disabled = false;
         btn.textContent = 'Save Changes';
+      }
+    };
+  }
+
+  function openBulkMembersAccessModal() {
+    if (!Store.isAdmin()) return;
+    var members = Store.getUsers().filter(function (u) { return u.role === 'member'; });
+    if (!members.length) {
+      showToast('No member accounts found to update.', 'error');
+      return;
+    }
+
+    openModal('All Members Access (' + members.length + ')',
+      '<form id="admin-bulk-access-form" class="flex flex-col gap-md">' +
+        '<p class="text-body-sm text-light-on-surface-variant">Select which pages <strong>all ' + members.length + ' member accounts</strong> can access. Admin accounts keep full access.</p>' +
+        '<div class="flex flex-wrap items-center gap-xs">' +
+          '<button type="button" id="bulk-preset-reports" class="btn btn-secondary btn-sm">Reports Only</button>' +
+          '<button type="button" id="bulk-preset-all" class="btn btn-secondary btn-sm">Select All</button>' +
+          '<button type="button" id="bulk-preset-none" class="btn btn-secondary btn-sm">Clear All</button>' +
+        '</div>' +
+        '<div id="bulk-pages-wrap">' + renderPageCheckboxGrid(['reports'], false) + '</div>' +
+        '<button type="submit" id="bulk-submit-btn" class="btn btn-primary btn-lg btn-block">Apply to All ' + members.length + ' Members</button>' +
+      '</form>'
+    );
+
+    $('bulk-preset-reports').onclick = function () {
+      $('bulk-pages-wrap').innerHTML = renderPageCheckboxGrid(['reports'], false);
+    };
+    $('bulk-preset-all').onclick = function () {
+      $('bulk-pages-wrap').innerHTML = renderPageCheckboxGrid(Store.ALL_PAGES.filter(function (p) { return p !== 'users'; }), false);
+    };
+    $('bulk-preset-none').onclick = function () {
+      $('bulk-pages-wrap').innerHTML = renderPageCheckboxGrid([], false);
+    };
+
+    $('admin-bulk-access-form').onsubmit = async function (e) {
+      e.preventDefault();
+      var fd = new FormData(e.target);
+      var allowedPages = fd.getAll('allowedPages');
+      var btn = $('bulk-submit-btn');
+      btn.disabled = true;
+      btn.textContent = 'Updating all members...';
+      try {
+        var count = await Store.updateAllMembersAccess(allowedPages);
+        closeModal();
+        showToast('Access updated for all ' + count + ' members!');
+        renderUsersView();
+      } catch (err) {
+        showError(err);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Apply to All ' + members.length + ' Members';
       }
     };
   }
@@ -1776,6 +1830,7 @@
 
     // Users CRUD
     $('create-user-btn').addEventListener('click', openCreateUserModal);
+    $('bulk-access-btn').addEventListener('click', openBulkMembersAccessModal);
     $('users-list-container').addEventListener('click', function (e) {
       var editBtn = e.target.closest('button[data-edit-user]');
       if (editBtn && Store.isAdmin()) {
