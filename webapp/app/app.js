@@ -752,6 +752,7 @@
         }
         showToast('Welcome back, ' + user.name + '!');
         navigate(Store.getDefaultRoute(), { replace: true });
+        maybePromptPushNotifications(user);
       } catch (err) {
         feedback.textContent = Store.safeErrorMessage(err);
         feedback.hidden = false;
@@ -3952,26 +3953,6 @@
     return outputArray;
   }
 
-  function updateAlertsButtonState(isSubscribed) {
-    var btn = $('enable-alerts-btn');
-    var lbl = $('enable-alerts-label');
-    if (!btn || !lbl) return;
-    var supported = ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window);
-    var user = Store.getSessionUser();
-    if (!supported || !user) {
-      btn.hidden = true;
-      return;
-    }
-    btn.hidden = false;
-    if (isSubscribed || Notification.permission === 'granted') {
-      lbl.textContent = 'Alerts On';
-      btn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[12px] font-semibold hover:bg-emerald-100 transition-all cursor-pointer shrink-0';
-    } else {
-      lbl.textContent = 'Enable Alerts';
-      btn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[12px] font-semibold hover:bg-amber-100 transition-all cursor-pointer shrink-0';
-    }
-  }
-
   async function subscribeDeviceToPush(silentIfDenied) {
     if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
       if (!silentIfDenied) showToast('Push alerts are not supported in this browser.', 'error');
@@ -3983,7 +3964,6 @@
     }
     if (perm !== 'granted') {
       if (!silentIfDenied) showToast('Notification permission was not granted.', 'error');
-      updateAlertsButtonState(false);
       return;
     }
 
@@ -4015,23 +3995,66 @@
     if (!subRes.ok) {
       throw makeApiError(subData.error || 'Could not register push alerts.');
     }
-    updateAlertsButtonState(true);
     if (!silentIfDenied) showToast('Lock-screen alerts enabled for this device!');
   }
 
-  function initPushAlerts() {
-    var btn = $('enable-alerts-btn');
-    if (btn) {
-      btn.addEventListener('click', async function () {
-        btn.disabled = true;
-        try {
-          await subscribeDeviceToPush(false);
-        } catch (err) {
-          showError(err);
-        } finally {
-          btn.disabled = false;
-        }
-      });
+  function showPushPermissionModal() {
+    if ($('push-permission-modal')) return;
+    var overlay = document.createElement('div');
+    overlay.id = 'push-permission-modal';
+    overlay.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs';
+    overlay.innerHTML =
+      '<div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 text-center animate-fade-slide">' +
+        '<div class="w-12 h-12 rounded-full bg-blue-50 text-[#1E3A8A] mx-auto flex items-center justify-center mb-4">' +
+          '<span class="material-symbols-outlined text-[26px]">notifications_active</span>' +
+        '</div>' +
+        '<h3 class="font-headline text-[18px] font-bold text-slate-900">Enable Scorecard Reminders?</h3>' +
+        '<p class="text-[13px] text-slate-600 mt-2 leading-relaxed">Get instant WhatsApp-style lock-screen alerts before your 2-hour report slot closes.</p>' +
+        '<div class="mt-5 flex flex-col gap-2">' +
+          '<button id="push-modal-allow-btn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-[#1E3A8A] hover:bg-[#1E40AF] text-white text-[14px] font-semibold transition-colors cursor-pointer">Allow Notifications</button>' +
+          '<button id="push-modal-later-btn" type="button" class="w-full py-2 px-4 rounded-xl text-[13px] font-medium text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer">Later</button>' +
+        '</div>' +
+      '</div>';
+
+    document.body.appendChild(overlay);
+
+    function closePushModal() {
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    }
+
+    $('push-modal-later-btn').onclick = function () {
+      try { sessionStorage.setItem('push_prompt_dismissed', '1'); } catch (_) {}
+      closePushModal();
+    };
+
+    $('push-modal-allow-btn').onclick = async function () {
+      var allowBtn = $('push-modal-allow-btn');
+      allowBtn.disabled = true;
+      allowBtn.textContent = 'Enabling...';
+      try {
+        await subscribeDeviceToPush(false);
+        closePushModal();
+      } catch (err) {
+        showError(err);
+        allowBtn.disabled = false;
+        allowBtn.textContent = 'Allow Notifications';
+      }
+    };
+  }
+
+  function maybePromptPushNotifications(user) {
+    if (!user || user.role !== 'store_manager') return;
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    if (Notification.permission === 'granted') {
+      subscribeDeviceToPush(true).catch(function () {});
+      return;
+    }
+    if (Notification.permission === 'denied') return;
+    if (Notification.permission === 'default') {
+      try {
+        if (sessionStorage.getItem('push_prompt_dismissed') === '1') return;
+      } catch (_) {}
+      setTimeout(showPushPermissionModal, 350);
     }
   }
 
@@ -4072,7 +4095,6 @@
     initLogin();
     initEvents();
     initPwaInstall();
-    initPushAlerts();
 
     var path = window.location.pathname || '';
     if (path.indexOf('/t/') === 0 && path.length > 3) {
@@ -4085,14 +4107,11 @@
     try {
       var user = await Store.initSession();
       if (user) {
-        updateAlertsButtonState(false);
-        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          subscribeDeviceToPush(true).catch(function () {});
-        }
         if (user.role === 'store_manager') {
           await Store.refreshMyPendingTasks();
         }
         navigate(requested && requested !== 'login' ? requested : Store.getDefaultRoute(), { replace: true });
+        maybePromptPushNotifications(user);
       } else {
         navigate('login', { replace: true });
       }
