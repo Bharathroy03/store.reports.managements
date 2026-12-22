@@ -416,10 +416,16 @@
           <div id="sc-preview-card" style="width:100%; background:#FFFFFF; border:1px solid #CBD5E1; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#0F172A; box-sizing:border-box;"></div>
         </div>
 
-        <button id="sc-export-png-btn" type="button" class="btn btn-primary btn-lg btn-block">
-          <span class="material-symbols-outlined text-title-md">download</span>
-          <span id="sc-export-png-label">Save Report as PNG</span>
-        </button>
+        <div class="flex flex-col sm:flex-row gap-sm">
+          <button id="sc-export-png-btn" type="button" class="btn btn-primary btn-lg flex-1">
+            <span class="material-symbols-outlined text-title-md">download</span>
+            <span id="sc-export-png-label">Save Report as PNG</span>
+          </button>
+          <button id="sc-share-png-btn" type="button" hidden class="btn btn-secondary btn-lg shrink-0">
+            <span class="material-symbols-outlined text-title-md">share</span>
+            <span>Share PNG</span>
+          </button>
+        </div>
       </section>
 
       <!-- VIEW 7: USERS MANAGEMENT (Admin CRUD + Realtime Page Permissions) -->

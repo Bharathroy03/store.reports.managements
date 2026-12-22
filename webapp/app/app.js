@@ -49,6 +49,8 @@
     selectedReportFormId: null,
     selectedReportDays: 'all',
     formatDraft: null,
+    lastExportBlob: null,
+    lastExportFilename: 'Store-Report.png',
     scorecardTheme: 'royal-blue',
     scorecardLayout: 'clean-card',
     customReportData: {},
@@ -254,59 +256,125 @@
     });
   }
 
-  function exportElementAsPng(element, filename, btnEl, labelEl, idleText, fixedWidth, onSuccess) {
+  function triggerBlobDownload(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename || 'Store-Report.png';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
+
+  async function sharePngBlob(blob, filename) {
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function' || typeof File !== 'function') {
+      return false;
+    }
+    var file = new File([blob], filename || 'Store-Report.png', { type: 'image/png' });
+    if (typeof navigator.canShare === 'function' && !navigator.canShare({ files: [file] })) {
+      return false;
+    }
+    await navigator.share({
+      files: [file],
+      title: 'Store Report'
+    });
+    return true;
+  }
+
+  async function exportElementAsPng(element, filename, btnEl, labelEl, idleText, fixedWidth, onSuccess) {
     if (typeof window.html2canvas !== 'function') {
       showToast('Export tool is unavailable right now. Check your internet connection.', 'error');
       return;
     }
-    labelEl.textContent = 'Exporting...';
+    var outName = filename || 'Store-Report.png';
+    labelEl.textContent = 'Generating PNG...';
     btnEl.disabled = true;
 
     var target = element;
     var tempWrap = null;
-    if (fixedWidth) {
-      tempWrap = document.createElement('div');
-      tempWrap.style.position = 'fixed';
-      tempWrap.style.left = '-9999px';
-      tempWrap.style.top = '0';
-      tempWrap.style.width = fixedWidth + 'px';
-      tempWrap.style.background = '#FFFFFF';
-      var clone = element.cloneNode(true);
-      clone.style.width = fixedWidth + 'px';
-      clone.style.height = 'auto';
-      clone.style.overflow = 'visible';
-      tempWrap.appendChild(clone);
-      document.body.appendChild(tempWrap);
-      target = clone;
-    }
+    try {
+      if (fixedWidth) {
+        tempWrap = document.createElement('div');
+        tempWrap.style.position = 'fixed';
+        tempWrap.style.left = '-9999px';
+        tempWrap.style.top = '0';
+        tempWrap.style.width = fixedWidth + 'px';
+        tempWrap.style.background = '#FFFFFF';
+        var clone = element.cloneNode(true);
+        clone.style.width = fixedWidth + 'px';
+        clone.style.height = 'auto';
+        clone.style.overflow = 'visible';
+        tempWrap.appendChild(clone);
+        document.body.appendChild(tempWrap);
+        target = clone;
+      }
 
-    window.html2canvas(target, {
-      backgroundColor: '#FFFFFF',
-      scale: 3,
-      width: fixedWidth || undefined,
-      windowWidth: fixedWidth || undefined,
-      height: target.scrollHeight || undefined,
-      scrollX: 0,
-      scrollY: 0,
-      useCORS: true,
-      logging: false
-    }).then(function (canvas) {
-      var link = document.createElement('a');
-      link.download = filename;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
+      var canvas = await window.html2canvas(target, {
+        backgroundColor: '#FFFFFF',
+        scale: 3,
+        width: fixedWidth || undefined,
+        windowWidth: fixedWidth || undefined,
+        height: target.scrollHeight || undefined,
+        scrollX: 0,
+        scrollY: 0,
+        useCORS: true,
+        logging: false
+      });
+
+      var blob = await new Promise(function (resolve, reject) {
+        canvas.toBlob(function (b) {
+          if (b) resolve(b);
+          else reject(new Error('Failed to create PNG blob.'));
+        }, 'image/png');
+      });
+
+      appState.lastExportBlob = blob;
+      appState.lastExportFilename = outName;
+
+      triggerBlobDownload(blob, outName);
+
+      var shareBtn = $('sc-share-png-btn');
+      var canFileShare = false;
+      if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && typeof File === 'function') {
+        try {
+          canFileShare = navigator.canShare({ files: [new File([blob], outName, { type: 'image/png' })] });
+        } catch (_) {
+          canFileShare = false;
+        }
+      }
+      if (shareBtn) {
+        shareBtn.hidden = !canFileShare;
+      }
+
+      var isStandalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        Boolean(window.navigator.standalone);
+      var isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+      if (isStandalone && isTouchDevice && canFileShare) {
+        try {
+          await sharePngBlob(blob, outName);
+        } catch (shareErr) {
+          if (!shareErr || shareErr.name !== 'AbortError') {
+            showToast('PNG downloaded. Use Share PNG to send to WhatsApp.', 'info');
+          }
+        }
+      }
+
       labelEl.textContent = 'Saved PNG';
       if (typeof onSuccess === 'function') onSuccess();
-    }).catch(function () {
-      showToast('Could not generate PNG image.', 'error');
+    } catch (err) {
+      showToast('Could not generate PNG image. Please try again.', 'error');
       labelEl.textContent = idleText;
-    }).finally(function () {
+    } finally {
       if (tempWrap && tempWrap.parentNode) tempWrap.parentNode.removeChild(tempWrap);
       btnEl.disabled = false;
       setTimeout(function () {
         labelEl.textContent = idleText;
       }, 1500);
-    });
+    }
   }
 
   // --- Header & Dynamic Bottom Nav ---
@@ -1797,7 +1865,7 @@
       var slug = ((user && user.name) || 'store').toLowerCase().replace(/[^a-z0-9]+/g, '-');
       exportElementAsPng(
         $('sc-preview-card'),
-        slug + '-report.png',
+        slug + '-Store-Report.png',
         $('sc-export-png-btn'),
         $('sc-export-png-label'),
         'Save Report as PNG',
@@ -1808,6 +1876,25 @@
         }
       );
     });
+
+    if ($('sc-share-png-btn')) {
+      $('sc-share-png-btn').addEventListener('click', async function () {
+        if (!appState.lastExportBlob) {
+          showToast('Generate a report PNG first.', 'error');
+          return;
+        }
+        try {
+          var shared = await sharePngBlob(appState.lastExportBlob, appState.lastExportFilename);
+          if (!shared) {
+            showToast('Sharing is not supported on this device. Use Save Report as PNG.', 'error');
+          }
+        } catch (err) {
+          if (!err || err.name !== 'AbortError') {
+            showToast('Could not open share sheet.', 'error');
+          }
+        }
+      });
+    }
 
     // Users CRUD
     $('create-user-btn').addEventListener('click', openCreateUserModal);
