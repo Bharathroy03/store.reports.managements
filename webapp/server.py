@@ -4,9 +4,12 @@ import json
 import os
 import re
 import secrets
+import threading
+import time
+from collections import deque
 from datetime import datetime, time as dt_time, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Deque, Dict, List, Optional, Tuple
 
 import requests
 from flask import Flask, Response, jsonify, make_response, request, send_file, send_from_directory
@@ -39,6 +42,39 @@ ALL_PAGES = [
 ]
 
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+PUBLIC_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+IMAGE_DATA_URI_RE = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$", re.I)
+MAX_IMAGE_DATA_URI_LEN = 2_000_000  # ~1.5 MB binary
+
+
+def _is_valid_uuid(val: Any) -> bool:
+    return bool(isinstance(val, str) and UUID_RE.match(val.strip()))
+
+
+def _validate_answers_payload(answers: Any) -> Optional[str]:
+    if not isinstance(answers, dict):
+        return "Invalid answers format."
+    if len(answers) > 150:
+        return "Too many form fields submitted."
+    for k, v in answers.items():
+        if not isinstance(k, str) or len(k) > 120:
+            return "Invalid field identifier."
+        if isinstance(v, list):
+            if len(v) > 100:
+                return "Too many selected options."
+            for item in v:
+                if len(str(item or "")) > 500:
+                    return "Option value is too long."
+        elif isinstance(v, str):
+            if v.startswith("data:image/"):
+                if len(v) > MAX_IMAGE_DATA_URI_LEN or not IMAGE_DATA_URI_RE.match(v):
+                    return "Invalid or oversized image upload (max ~1.5 MB PNG/JPEG/WebP)."
+            elif len(v) > 10000:
+                return "Answer text exceeds maximum length."
+        elif v is not None and not isinstance(v, (int, float, bool)):
+            return "Unsupported answer value type."
+    return None
 
 
 def _load_env_file(path: Path) -> Dict[str, str]:
@@ -103,6 +139,64 @@ def _make_initials(name: str) -> str:
 
 
 app = Flask(__name__, static_folder=None)
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024  # 5 MB hard request limit
+
+_RATE_LIMIT_LOCK = threading.Lock()
+_RATE_BUCKETS: Dict[str, Deque[float]] = {}
+
+
+def _get_client_ip() -> str:
+    xff = request.headers.get("X-Forwarded-For", "")
+    if xff:
+        return xff.split(",")[0].strip()[:64]
+    return (request.remote_addr or "unknown")[:64]
+
+
+def _check_rate_limit(bucket_key: str, max_requests: int, window_seconds: int) -> Optional[int]:
+    now = time.monotonic()
+    cutoff = now - window_seconds
+    with _RATE_LIMIT_LOCK:
+        dq = _RATE_BUCKETS.get(bucket_key)
+        if dq is None:
+            dq = deque()
+            _RATE_BUCKETS[bucket_key] = dq
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        if len(dq) >= max_requests:
+            retry_after = max(1, int(dq[0] + window_seconds - now) + 1)
+            return retry_after
+        dq.append(now)
+    return None
+
+
+@app.before_request
+def enforce_api_rate_limits() -> Optional[Tuple[Response, int]]:
+    path = request.path or ""
+    if not path.startswith("/api/") or path == "/api/health":
+        return None
+    max_len = app.config.get("MAX_CONTENT_LENGTH") or 0
+    if max_len and request.content_length and request.content_length > max_len:
+        return jsonify({"error": "Request payload is too large (max 5 MB)."}), 413
+    ip = _get_client_ip()
+    if path.startswith("/api/admin/"):
+        bucket, limit, win = f"admin:{ip}", 30, 60
+    elif path.startswith("/api/public/task/") and path.endswith("/submit"):
+        bucket, limit, win = f"pub_sub:{ip}", 20, 60
+    elif path.startswith("/api/public/"):
+        bucket, limit, win = f"pub:{ip}", 40, 60
+    elif path == "/api/scorecard/ping":
+        bucket, limit, win = f"ping:{ip}", 30, 60
+    else:
+        bucket, limit, win = f"api:{ip}", 120, 60
+    retry_after = _check_rate_limit(bucket, limit, win)
+    if retry_after is not None:
+        resp = make_response(
+            jsonify({"error": "Too many requests. Please wait a moment and try again."}),
+            429,
+        )
+        resp.headers["Retry-After"] = str(retry_after)
+        return resp, 429
+    return None
 
 
 @app.after_request
@@ -110,7 +204,42 @@ def add_security_headers(response: Response) -> Response:
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    if (request.path or "").startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
     return response
+
+
+@app.errorhandler(413)
+def handle_payload_too_large(_err: Any) -> Tuple[Response, int]:
+    return jsonify({"error": "Request payload is too large (max 5 MB)."}), 413
+
+
+@app.errorhandler(404)
+def handle_not_found(err: Any) -> Any:
+    if (request.path or "").startswith("/api/"):
+        return jsonify({"error": "Endpoint not found."}), 404
+    not_found = APP_DIR / "404.html"
+    if not_found.is_file():
+        return make_response(send_from_directory(APP_DIR, "404.html"), 404)
+    return make_response("Not Found", 404)
+
+
+@app.errorhandler(405)
+def handle_method_not_allowed(_err: Any) -> Tuple[Response, int]:
+    return jsonify({"error": "Method not allowed."}), 405
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(err: Exception) -> Tuple[Response, int]:
+    if isinstance(err, requests.Timeout):
+        return jsonify({"error": "Upstream service timed out. Please try again."}), 504
+    if isinstance(err, requests.RequestException):
+        return jsonify({"error": "Unable to reach backend service. Please try again."}), 502
+    if (request.path or "").startswith("/api/"):
+        return jsonify({"error": "An unexpected server error occurred. Please try again."}), 500
+    return make_response("Internal Server Error", 500)
 
 
 def _get_public_supabase_config() -> Tuple[str, str]:
@@ -129,6 +258,9 @@ def _get_public_supabase_config() -> Tuple[str, str]:
         or file_env.get("NEXT_PUBLIC_SUPABASE_ANON_KEY")
         or ""
     ).strip()
+    _, service_key = _get_supabase_config()
+    if pub_key.startswith("sb_secret_") or (service_key and pub_key == service_key):
+        pub_key = ""
     return url, pub_key
 
 
@@ -251,8 +383,8 @@ def admin_users() -> Tuple[Response, int]:
 
     if action == "update":
         user_id = str(body.get("id") or "").strip()
-        if not user_id:
-            return jsonify({"error": "User ID is required."}), 400
+        if not _is_valid_uuid(user_id):
+            return jsonify({"error": "Valid User ID is required."}), 400
         role = _normalize_role(body.get("role"))
         name = str(body.get("name") or "").strip()
         password = str(body.get("password") or "")
@@ -308,8 +440,8 @@ def admin_users() -> Tuple[Response, int]:
 
     if action == "delete":
         user_id = str(body.get("id") or "").strip()
-        if not user_id:
-            return jsonify({"error": "User ID is required."}), 400
+        if not _is_valid_uuid(user_id):
+            return jsonify({"error": "Valid User ID is required."}), 400
         if user_id == caller_id:
             return jsonify({"error": "You cannot delete your own account."}), 400
 
@@ -340,8 +472,6 @@ def _verify_forms_caller(allowed_roles: Tuple[str, ...]) -> Tuple[Optional[Dict[
 
     auth_header = request.headers.get("Authorization", "")
     token = re.sub(r"^Bearer\s+", "", auth_header, flags=re.IGNORECASE).strip()
-    if not token:
-        token = str(request.args.get("token") or "").strip()
     if not token:
         return None, (jsonify({"error": "Unauthorized"}), 401)
 
@@ -437,6 +567,8 @@ def _load_form_bundle(ctx: Dict[str, Any], form_id: str) -> Tuple[Optional[Dict[
 
 @app.get("/api/forms/<form_id>/tracker")
 def form_tracker(form_id: str) -> Tuple[Response, int]:
+    if not _is_valid_uuid(form_id):
+        return jsonify({"error": "Invalid form ID."}), 400
     ctx, err = _verify_forms_caller(("admin", "asm"))
     if err:
         return err
@@ -501,6 +633,8 @@ def form_tracker(form_id: str) -> Tuple[Response, int]:
 
 @app.post("/api/forms/<form_id>/assign")
 def assign_form_tasks(form_id: str) -> Tuple[Response, int]:
+    if not _is_valid_uuid(form_id):
+        return jsonify({"error": "Invalid form ID."}), 400
     ctx, err = _verify_forms_caller(("admin", "asm"))
     if err:
         return err
@@ -510,6 +644,10 @@ def assign_form_tasks(form_id: str) -> Tuple[Response, int]:
     if not re.match(r"^\d{4}-\d{2}-\d{2}", due_date):
         return jsonify({"error": "Valid due_date (YYYY-MM-DD) is required."}), 400
     due_date_only = due_date[:10]
+    try:
+        datetime.strptime(due_date_only, "%Y-%m-%d")
+    except ValueError:
+        return jsonify({"error": "Invalid due_date calendar date."}), 400
 
     assign_all = bool(body.get("assign_all"))
     assignee_ids = body.get("assignee_ids") if isinstance(body.get("assignee_ids"), list) else []
@@ -527,7 +665,7 @@ def assign_form_tasks(form_id: str) -> Tuple[Response, int]:
     clean_ids: List[str] = []
     for uid in assignee_ids:
         s = str(uid or "").strip()
-        if s and s not in clean_ids:
+        if _is_valid_uuid(s) and s not in clean_ids:
             clean_ids.append(s)
 
     if not clean_ids:
@@ -666,13 +804,31 @@ def get_my_pending_tasks() -> Tuple[Response, int]:
 
 @app.post("/api/forms/<form_id>/responses")
 def submit_form_response(form_id: str) -> Tuple[Response, int]:
+    if not _is_valid_uuid(form_id):
+        return jsonify({"error": "Invalid form ID."}), 400
     ctx, err = _verify_forms_caller(("admin", "asm", "store_manager"))
     if err:
         return err
 
     body = request.get_json(silent=True) or {}
-    answers = body.get("answers") if isinstance(body.get("answers"), dict) else {}
+    answers = body.get("answers")
+    ans_err = _validate_answers_payload(answers)
+    if ans_err:
+        return jsonify({"error": ans_err}), 400
+
     task_id = str(body.get("task_id") or "").strip() or None
+    if task_id is not None and not _is_valid_uuid(task_id):
+        return jsonify({"error": "Invalid task ID."}), 400
+
+    if task_id and ctx["role"] == "store_manager":
+        chk_res = requests.get(
+            f"{ctx['url']}/rest/v1/tasks",
+            params={"id": f"eq.{task_id}", "assignee_id": f"eq.{ctx['caller_id']}", "select": "id", "limit": "1"},
+            headers=ctx["headers"],
+            timeout=10,
+        )
+        if not (chk_res.ok and chk_res.content and chk_res.json()):
+            return jsonify({"error": "You can only submit tasks assigned to your store."}), 403
 
     ins_res = requests.post(
         f"{ctx['url']}/rest/v1/form_submissions",
@@ -743,6 +899,8 @@ def submit_form_response(form_id: str) -> Tuple[Response, int]:
 
 @app.get("/api/forms/<form_id>/responses")
 def form_responses(form_id: str) -> Tuple[Response, int]:
+    if not _is_valid_uuid(form_id):
+        return jsonify({"error": "Invalid form ID."}), 400
     ctx, err = _verify_forms_caller(("admin", "asm"))
     if err:
         return err
@@ -762,6 +920,8 @@ def form_responses(form_id: str) -> Tuple[Response, int]:
 
 @app.get("/api/forms/<form_id>/export.xlsx")
 def export_form_excel(form_id: str) -> Any:
+    if not _is_valid_uuid(form_id):
+        return jsonify({"error": "Invalid form ID."}), 400
     ctx, err = _verify_forms_caller(("admin", "asm"))
     if err:
         return err
@@ -833,6 +993,8 @@ def export_form_excel(form_id: str) -> Any:
 
 @app.delete("/api/admin/forms/<form_id>/hard-delete")
 def hard_delete_form(form_id: str) -> Tuple[Response, int]:
+    if not _is_valid_uuid(form_id):
+        return jsonify({"error": "Invalid form ID."}), 400
     ctx, err = _verify_forms_caller(("admin",))
     if err:
         return err
@@ -884,6 +1046,8 @@ def hard_delete_form(form_id: str) -> Tuple[Response, int]:
 
 @app.delete("/api/admin/tasks/<task_id>/hard-delete")
 def hard_delete_task(task_id: str) -> Tuple[Response, int]:
+    if not _is_valid_uuid(task_id):
+        return jsonify({"error": "Invalid task ID."}), 400
     ctx, err = _verify_forms_caller(("admin",))
     if err:
         return err
@@ -941,7 +1105,13 @@ def scorecard_ping() -> Tuple[Response, int]:
         return err
 
     body = request.get_json(silent=True) or {}
-    store_id = str(body.get("store_id") or ctx["caller_id"]).strip()
+    requested_store_id = str(body.get("store_id") or "").strip()
+    if ctx["role"] in ("admin", "asm") and requested_store_id:
+        if not _is_valid_uuid(requested_store_id):
+            return jsonify({"error": "Invalid store ID."}), 400
+        store_id = requested_store_id
+    else:
+        store_id = ctx["caller_id"]
     store_name = str(body.get("store_name") or "").strip() or "Store"
 
     now_ist = datetime.now(IST)
@@ -1014,6 +1184,11 @@ def scorecard_tracker() -> Tuple[Response, int]:
     selected_date = str(request.args.get("date") or today_ist).strip()
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", selected_date):
         selected_date = today_ist
+    else:
+        try:
+            datetime.strptime(selected_date, "%Y-%m-%d")
+        except ValueError:
+            selected_date = today_ist
 
     _, service_key = _get_supabase_config()
     db_headers = (
@@ -1103,7 +1278,7 @@ def get_public_task(public_token: str) -> Tuple[Response, int]:
         return jsonify({"error": "Server configuration missing."}), 500
 
     token_val = str(public_token or "").strip()
-    if not token_val or len(token_val) > 64:
+    if not PUBLIC_TOKEN_RE.match(token_val):
         return jsonify({"error": "Task link not found."}), 404
 
     headers = {
@@ -1231,7 +1406,7 @@ def submit_public_task(public_token: str) -> Tuple[Response, int]:
         return jsonify({"error": "Server configuration missing."}), 500
 
     token_val = str(public_token or "").strip()
-    if not token_val or len(token_val) > 64:
+    if not PUBLIC_TOKEN_RE.match(token_val):
         return jsonify({"error": "Task link not found."}), 404
 
     headers = {
@@ -1251,8 +1426,39 @@ def submit_public_task(public_token: str) -> Tuple[Response, int]:
         return jsonify({"error": "Task link not found."}), 404
     task = tasks[0]
 
+    # Verify form settings (shareable, active, allowMultiple)
+    q_res = requests.get(
+        f"{supabase_url}/rest/v1/form_questions",
+        params={"form_id": f"eq.{task.get('form_id')}", "label": "eq.__form_settings__", "select": "options", "limit": "1"},
+        headers=headers,
+        timeout=10,
+    )
+    q_rows = q_res.json() if q_res.ok and q_res.content else []
+    settings = {"isActive": True, "allowMultiple": True, "isShareable": True}
+    if q_rows:
+        raw_meta = q_rows[0].get("options")[0] if isinstance(q_rows[0].get("options"), list) and q_rows[0].get("options") else q_rows[0].get("options")
+        if isinstance(raw_meta, str) and raw_meta.startswith("__meta__:"):
+            try:
+                raw_meta = json.loads(raw_meta[9:])
+            except Exception:
+                raw_meta = None
+        if isinstance(raw_meta, dict):
+            settings["isActive"] = raw_meta.get("isActive", True) is not False
+            settings["allowMultiple"] = raw_meta.get("allowMultiple", True) is not False
+            settings["isShareable"] = raw_meta.get("isShareable", True) is not False
+
+    if not settings["isShareable"]:
+        return jsonify({"error": "This form is non-shareable. Please sign in to complete it."}), 403
+    if not settings["isActive"]:
+        return jsonify({"error": "This form is currently closed."}), 403
+    if not settings["allowMultiple"] and task.get("status") == "Completed":
+        return jsonify({"error": "This task has already been submitted."}), 409
+
     body = request.get_json(silent=True) or {}
-    answers = body.get("answers") if isinstance(body.get("answers"), dict) else {}
+    answers = body.get("answers")
+    ans_err = _validate_answers_payload(answers)
+    if ans_err:
+        return jsonify({"error": ans_err}), 400
 
     ins_res = requests.post(
         f"{supabase_url}/rest/v1/form_submissions",

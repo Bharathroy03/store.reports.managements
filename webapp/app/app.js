@@ -9,9 +9,30 @@
 
   var Store = window.AppStore;
   var MAX_LOGO_BYTES = 500 * 1024;
+  var MAX_PHOTO_BYTES = 10 * 1024 * 1024;
   var ALLOWED_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
   var ALLOWED_LOGO_EXTS = /\.(png|jpe?g|webp)$/i;
   var EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+  function fetchWithTimeout(url, options, timeoutMs) {
+    var ms = timeoutMs || 15000;
+    if (typeof AbortController === 'undefined') {
+      return fetch(url, options);
+    }
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, ms);
+    var opts = Object.assign({}, options || {}, { signal: ctrl.signal });
+    return fetch(url, opts).then(function (res) {
+      clearTimeout(timer);
+      return res;
+    }, function (err) {
+      clearTimeout(timer);
+      if (err && err.name === 'AbortError') {
+        throw new Error('Request timed out on slow connection. Please try again.');
+      }
+      throw err;
+    });
+  }
 
   var ROLE_META = {
     admin: {
@@ -1193,14 +1214,33 @@
       return;
     }
 
-    // Fallback to Flask openpyxl endpoint
+    // Fallback to Flask openpyxl endpoint using Authorization header (no token in URL)
     var token = await Store.getAuthToken();
     var qs = new URLSearchParams();
-    if (token) qs.set('token', token);
     if ($('resp-store-filter').value.trim()) qs.set('store', $('resp-store-filter').value.trim());
     if ($('resp-from-filter').value) qs.set('from', $('resp-from-filter').value);
     if ($('resp-to-filter').value) qs.set('to', $('resp-to-filter').value);
-    window.location.href = '/api/forms/' + encodeURIComponent(appState.respFormId) + '/export.xlsx?' + qs.toString();
+    try {
+      var xlRes = await fetchWithTimeout('/api/forms/' + encodeURIComponent(appState.respFormId) + '/export.xlsx?' + qs.toString(), {
+        headers: { 'Authorization': 'Bearer ' + token }
+      }, 20000);
+      if (!xlRes.ok) {
+        var errJson = await xlRes.json().catch(function () { return {}; });
+        throw new Error(errJson.error || 'Could not export Excel file.');
+      }
+      var blob = await xlRes.blob();
+      var dlUrl = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = dlUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(dlUrl); }, 1000);
+      showToast('Exported ' + filename);
+    } catch (err) {
+      showError(err);
+    }
   }
 
   function startNewForm() {
@@ -1506,6 +1546,12 @@
 
   function compressPhotoToBase64(file) {
     return new Promise(function (resolve, reject) {
+      if (!file || ALLOWED_LOGO_TYPES.indexOf(file.type) === -1) {
+        return reject(new Error('Please upload a PNG, JPG, or WebP image.'));
+      }
+      if (file.size > MAX_PHOTO_BYTES) {
+        return reject(new Error('Photo is too large (max 10 MB before compression).'));
+      }
       var reader = new FileReader();
       reader.onload = function () {
         var img = new Image();
@@ -1520,10 +1566,10 @@
           canvas.getContext('2d').drawImage(img, 0, 0, w, h);
           resolve(canvas.toDataURL('image/jpeg', 0.72));
         };
-        img.onerror = reject;
+        img.onerror = function () { reject(new Error('Could not process image file.')); };
         img.src = reader.result;
       };
-      reader.onerror = reject;
+      reader.onerror = function () { reject(new Error('Could not read image file.')); };
       reader.readAsDataURL(file);
     });
   }
@@ -1844,9 +1890,9 @@
     matrixEl.innerHTML = '<div class="p-md text-center text-body-sm text-light-on-surface-variant">Loading 5-slot tracker...</div>';
     try {
       var token = await Store.getAuthToken();
-      var res = await fetch('/api/scorecard/tracker?date=' + encodeURIComponent(dateVal), {
+      var res = await fetchWithTimeout('/api/scorecard/tracker?date=' + encodeURIComponent(dateVal), {
         headers: { 'Authorization': 'Bearer ' + token }
-      });
+      }, 15000);
       var data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not load slot tracker.');
       appState.slotTrackerData = data;
@@ -3213,7 +3259,7 @@
     successWrap.hidden = true;
 
     try {
-      var res = await fetch('/api/public/task/' + encodeURIComponent(tokenVal));
+      var res = await fetchWithTimeout('/api/public/task/' + encodeURIComponent(tokenVal), {}, 15000);
       var data = await res.json();
       if (!res.ok || !data.form) {
         $('public-task-store').textContent = 'Store Task';
@@ -3337,11 +3383,11 @@
         btn.disabled = true;
         btn.textContent = 'Submitting...';
         try {
-          var subRes = await fetch('/api/public/task/' + encodeURIComponent(tokenVal) + '/submit', {
+          var subRes = await fetchWithTimeout('/api/public/task/' + encodeURIComponent(tokenVal) + '/submit', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ answers: answers })
-          });
+          }, 15000);
           var subJson = await subRes.json().catch(function () { return {}; });
           if (!subRes.ok) throw new Error(subJson.error || 'Could not submit task.');
           formWrap.hidden = true;
