@@ -869,13 +869,18 @@
         var meta = isDone && t.completed_at
           ? 'Submitted ' + new Date(t.completed_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })
           : 'Due ' + escapeHtml(formatDate(t.due_date));
-        var reminderMsg = 'Reminder: Please complete "' + formTitle + '" for ' + t.store_name + (t.due_date ? ' (Due ' + t.due_date + ')' : '') + '.';
+        var taskUrl = t.public_token ? (window.location.origin + '/t/' + t.public_token) : '';
+        var reminderMsg = taskUrl
+          ? ('Hi ' + t.store_name + ', please complete your assigned task "' + formTitle + '" (Due: ' + formatDate(t.due_date) + ') using your direct store link: ' + taskUrl)
+          : ('Reminder: Please complete "' + formTitle + '" for ' + t.store_name + (t.due_date ? ' (Due ' + t.due_date + ')' : '') + '.');
         var waUrl = 'https://wa.me/?text=' + encodeURIComponent(reminderMsg);
         var isAdmin = Store.isAdmin();
-        var actionHtml = (!isDone
-          ? '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm text-[12px]">WhatsApp Reminder</a>' +
-            '<button type="button" data-copy-reminder="' + escapeHtml(reminderMsg) + '" class="btn-icon" title="Copy reminder"><span class="material-symbols-outlined text-title-md">content_copy</span></button>'
-          : '') +
+        var linkHtml = taskUrl
+          ? '<div class="text-[11px] font-mono text-light-primary truncate mt-1">' + escapeHtml(taskUrl) + '</div>'
+          : '';
+        var actionHtml =
+          (taskUrl ? '<button type="button" data-copy-task-link="' + escapeHtml(taskUrl) + '" class="btn btn-secondary btn-sm text-[12px]">Copy Link</button>' : '') +
+          '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm text-[12px]">WhatsApp</a>' +
           (isAdmin
             ? '<button type="button" data-tracker-hard-delete="' + escapeHtml(t.id) + '" class="btn btn-sm text-white text-[12px] hover:opacity-90" style="background:#DC2626;"><span class="material-symbols-outlined text-[14px]">delete_forever</span><span>Hard Delete</span></button>'
             : '');
@@ -888,8 +893,9 @@
                 badge +
               '</div>' +
               '<div class="text-body-sm text-light-on-surface-variant tabular-nums mt-0.5">' + escapeHtml(meta) + '</div>' +
+              linkHtml +
             '</div>' +
-            '<div class="flex items-center gap-xs shrink-0">' + actionHtml + '</div>' +
+            '<div class="flex flex-wrap items-center gap-xs shrink-0">' + actionHtml + '</div>' +
           '</article>'
         );
       }).join('');
@@ -2445,6 +2451,15 @@
     });
     if ($('tracker-list-container')) {
       $('tracker-list-container').addEventListener('click', async function (e) {
+        var copyLinkBtn = e.target.closest('button[data-copy-task-link]');
+        if (copyLinkBtn && navigator.clipboard) {
+          navigator.clipboard.writeText(copyLinkBtn.getAttribute('data-copy-task-link')).then(function () {
+            copyLinkBtn.textContent = 'Copied!';
+            showToast('Store task link copied!');
+            setTimeout(function () { copyLinkBtn.textContent = 'Copy Link'; }, 1500);
+          }).catch(function () {});
+          return;
+        }
         var copyBtn = e.target.closest('button[data-copy-reminder]');
         if (copyBtn && navigator.clipboard) {
           navigator.clipboard.writeText(copyBtn.getAttribute('data-copy-reminder')).then(function () {
@@ -2926,11 +2941,165 @@
     });
   }
 
+  async function renderPublicTaskPortal(tokenVal) {
+    $('app-shell').hidden = true;
+    showOnlyView('view-public-task');
+    document.title = 'Store Task — Team Operations Portal';
+
+    var bodyEl = $('public-task-body');
+    var formWrap = $('public-task-form-wrap');
+    var successWrap = $('public-task-success-wrap');
+    formWrap.hidden = false;
+    successWrap.hidden = true;
+
+    try {
+      var res = await fetch('/api/public/task/' + encodeURIComponent(tokenVal));
+      var data = await res.json();
+      if (!res.ok || !data.form) {
+        $('public-task-store').textContent = 'Store Task';
+        $('public-task-title').textContent = 'Link Not Found';
+        $('public-task-subtitle').textContent = data.error || 'This task link is invalid or expired.';
+        bodyEl.innerHTML = '<p class="text-body-sm text-light-error">Unable to load task.</p>';
+        return;
+      }
+
+      var form = data.form;
+      var storeName = data.store_name || 'Store';
+      $('public-task-store').textContent = 'Store: ' + storeName;
+      $('public-task-due').textContent = data.due_date ? ('Due: ' + formatDate(data.due_date)) : '';
+      $('public-task-title').textContent = form.title || 'Assigned Task';
+      $('public-task-subtitle').textContent = form.subtitle || '';
+
+      var settings = form.settings || { isActive: true, allowMultiple: true, deadline: '' };
+      if (settings.isActive === false) {
+        bodyEl.innerHTML = '<p class="text-body-sm text-light-error font-medium">This form is currently closed.</p>';
+        return;
+      }
+
+      var draft = {};
+      var fieldsHtml = (form.questions || []).map(function (q) {
+        var reqMark = q.required ? ' <span class="text-light-error">*</span>' : '';
+        var hintHtml = q.hint ? '<span class="text-[11px] text-light-on-surface-variant">' + escapeHtml(q.hint) + '</span>' : '';
+        var control = '';
+        if (q.type === 'Dropdown') {
+          var opts = (q.options || []).map(function (o) {
+            return '<option value="' + escapeHtml(o) + '">' + escapeHtml(o) + '</option>';
+          }).join('');
+          control = '<select name="' + escapeHtml(q.id) + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant bg-light-surface-container-lowest"><option value="">Select an option...</option>' + opts + '</select>';
+        } else if (q.type === 'Multiple Choice') {
+          control = '<div class="flex flex-col gap-xs">' + (q.options || []).map(function (o) {
+            return '<label class="flex items-center gap-sm text-body-sm cursor-pointer"><input type="radio" name="' + escapeHtml(q.id) + '" value="' + escapeHtml(o) + '" class="text-light-primary"><span>' + escapeHtml(o) + '</span></label>';
+          }).join('') + '</div>';
+        } else if (q.type === 'Checkboxes') {
+          control = '<div class="flex flex-col gap-xs">' + (q.options || []).map(function (o) {
+            return '<label class="flex items-center gap-sm text-body-sm cursor-pointer"><input type="checkbox" name="' + escapeHtml(q.id) + '" value="' + escapeHtml(o) + '" class="rounded text-light-primary"><span>' + escapeHtml(o) + '</span></label>';
+          }).join('') + '</div>';
+        } else if (q.type === 'Paragraph') {
+          control = '<textarea rows="3" maxlength="2000" name="' + escapeHtml(q.id) + '" placeholder="Your answer..." class="w-full px-md py-sm rounded-lg border border-light-outline-variant resize-y"></textarea>';
+        } else if (q.type === 'Number') {
+          control = '<input type="number" step="any" name="' + escapeHtml(q.id) + '" placeholder="0" class="w-full px-md py-sm rounded-lg border border-light-outline-variant font-mono tabular-nums">';
+        } else if (q.type === 'Date') {
+          control = '<input type="date" name="' + escapeHtml(q.id) + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant">';
+        } else if (q.type === 'Time') {
+          control = '<input type="time" name="' + escapeHtml(q.id) + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant">';
+        } else if (q.type === 'Photo Upload') {
+          control = '<input type="file" accept="image/*" data-pub-photo-q="' + escapeHtml(q.id) + '" class="w-full text-body-sm">' +
+            '<img data-pub-photo-preview="' + escapeHtml(q.id) + '" hidden alt="Uploaded preview" class="mt-xs h-24 w-24 object-cover rounded-lg border border-light-outline-variant">';
+        } else {
+          control = '<input type="text" maxlength="1000" name="' + escapeHtml(q.id) + '" placeholder="Your answer..." class="w-full px-md py-sm rounded-lg border border-light-outline-variant">';
+        }
+        return '<div data-pub-q-wrap="' + escapeHtml(q.id) + '" class="flex flex-col gap-xs text-left"><span class="text-label-md text-light-on-surface break-anywhere">' + escapeHtml(q.label) + reqMark + '</span>' + hintHtml + control + '</div>';
+      }).join('');
+
+      bodyEl.innerHTML =
+        '<form id="public-task-form" class="flex flex-col gap-md text-left" novalidate>' +
+          fieldsHtml +
+          '<button type="submit" id="public-task-submit-btn" class="btn btn-primary btn-lg btn-block">Submit Task</button>' +
+        '</form>';
+
+      function syncPublicConditions() {
+        var formEl = $('public-task-form');
+        if (!formEl) return;
+        var fd = new FormData(formEl);
+        (form.questions || []).forEach(function (q) {
+          if (q.type === 'Photo Upload') return;
+          draft[q.id] = q.type === 'Checkboxes' ? fd.getAll(q.id) : String(fd.get(q.id) || '').trim();
+        });
+        (form.questions || []).forEach(function (q) {
+          var wrap = formEl.querySelector('[data-pub-q-wrap="' + q.id + '"]');
+          if (wrap) wrap.hidden = !isQuestionVisible(q, draft);
+        });
+      }
+
+      $('public-task-form').addEventListener('input', syncPublicConditions);
+      $('public-task-form').addEventListener('change', async function (e) {
+        var pq = e.target.getAttribute('data-pub-photo-q');
+        if (pq && e.target.files && e.target.files[0]) {
+          try {
+            var b64 = await compressPhotoToBase64(e.target.files[0]);
+            draft[pq] = b64;
+            var img = $('public-task-form').querySelector('[data-pub-photo-preview="' + pq + '"]');
+            if (img) { img.src = b64; img.hidden = false; }
+          } catch (_) {
+            showToast('Could not process photo.', 'error');
+          }
+        }
+        syncPublicConditions();
+      });
+      syncPublicConditions();
+
+      $('public-task-form').onsubmit = async function (e) {
+        e.preventDefault();
+        syncPublicConditions();
+        var answers = {};
+        for (var i = 0; i < (form.questions || []).length; i++) {
+          var q = form.questions[i];
+          if (!isQuestionVisible(q, draft)) continue;
+          var val = draft[q.id];
+          var isEmpty = Array.isArray(val) ? val.length === 0 : !String(val || '').trim();
+          if (q.required && isEmpty) return showToast('Please answer: ' + q.label, 'error');
+          answers[q.id] = val;
+        }
+        var btn = $('public-task-submit-btn');
+        btn.disabled = true;
+        btn.textContent = 'Submitting...';
+        try {
+          var subRes = await fetch('/api/public/task/' + encodeURIComponent(tokenVal) + '/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ answers: answers })
+          });
+          var subJson = await subRes.json().catch(function () { return {}; });
+          if (!subRes.ok) throw new Error(subJson.error || 'Could not submit task.');
+          formWrap.hidden = true;
+          successWrap.hidden = false;
+          $('public-task-success-title').textContent = 'Task Submitted Successfully for ' + storeName;
+          $('public-task-again-btn').hidden = settings.allowMultiple === false;
+          $('public-task-again-btn').onclick = function () { renderPublicTaskPortal(tokenVal); };
+        } catch (err) {
+          showToast(err.message || 'Submission failed.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Submit Task';
+        }
+      };
+    } catch (err) {
+      bodyEl.innerHTML = '<p class="text-body-sm text-light-error">Could not load this task link.</p>';
+    }
+  }
+
   // --- Bootstrap ---
   async function bootstrap() {
     initLogin();
     initEvents();
     initPwaInstall();
+
+    var path = window.location.pathname || '';
+    if (path.indexOf('/t/') === 0 && path.length > 3) {
+      var pubToken = path.slice(3).replace(/\/+$/, '');
+      renderPublicTaskPortal(pubToken);
+      return;
+    }
 
     var requested = parseRouteFromLocation();
     try {

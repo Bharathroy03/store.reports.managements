@@ -119,6 +119,38 @@
   </section>
 
   <!-- =================================================================
+       VIEW 0B: PUBLIC NO-LOGIN STORE TASK PORTAL (/t/<token>)
+       ================================================================= -->
+  <section id="view-public-task" hidden class="app-view min-h-screen w-full bg-light-surface flex flex-col items-center p-md sm:p-lg">
+    <div class="w-full max-w-xl flex flex-col gap-md">
+      <div id="public-task-banner" class="w-full rounded-xl p-lg text-white shadow-sm" style="background:linear-gradient(135deg,#0F172A 0%,#1E3A8A 100%);">
+        <div class="flex flex-wrap items-center justify-between gap-xs">
+          <span id="public-task-store" class="text-label-md font-semibold text-sky-200">Store: Loading...</span>
+          <span id="public-task-due" class="text-label-sm text-slate-200 tabular-nums"></span>
+        </div>
+        <h1 id="public-task-title" class="font-headline text-headline-md text-white mt-xs break-anywhere">Loading Task...</h1>
+        <p id="public-task-subtitle" class="text-body-sm text-slate-200 mt-xs break-anywhere"></p>
+      </div>
+
+      <div id="public-task-form-wrap" class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-lg sm:p-xl shadow-sm flex flex-col gap-md">
+        <div id="public-task-body" class="text-body-sm text-light-on-surface-variant text-center py-md">Loading task questions...</div>
+      </div>
+
+      <div id="public-task-success-wrap" hidden class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-xl shadow-sm flex flex-col items-center text-center gap-md">
+        <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+          <span class="material-symbols-outlined text-[28px]">check_circle</span>
+        </div>
+        <h2 id="public-task-success-title" class="font-headline text-headline-md text-light-on-surface">Task Submitted Successfully</h2>
+        <p class="text-body-sm text-light-on-surface-variant">Your response has been recorded and the task is marked Completed.</p>
+        <div class="flex flex-col sm:flex-row gap-sm w-full pt-xs">
+          <button id="public-task-again-btn" type="button" hidden class="btn btn-secondary btn-md flex-1">Submit Another Response</button>
+          <a href="/reports/create" class="btn btn-primary btn-md flex-1">Go to Create Report</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =================================================================
        AUTHENTICATED APP SHELL
        ================================================================= -->
   <div id="app-shell" hidden class="min-h-screen w-full bg-light-surface flex flex-col">

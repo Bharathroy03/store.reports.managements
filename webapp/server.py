@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import secrets
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -402,10 +403,17 @@ def _load_form_bundle(ctx: Dict[str, Any], form_id: str) -> Tuple[Optional[Dict[
 
     t_res = requests.get(
         f"{url}/rest/v1/tasks",
-        params={"form_id": f"eq.{form_id}", "select": "id,form_id,assignee_id,due_date,status,completed_at,created_at", "order": "created_at.desc"},
+        params={"form_id": f"eq.{form_id}", "select": "id,form_id,assignee_id,due_date,status,completed_at,created_at,public_token", "order": "created_at.desc"},
         headers=headers,
         timeout=10,
     )
+    if not t_res.ok:
+        t_res = requests.get(
+            f"{url}/rest/v1/tasks",
+            params={"form_id": f"eq.{form_id}", "select": "id,form_id,assignee_id,due_date,status,completed_at,created_at", "order": "created_at.desc"},
+            headers=headers,
+            timeout=10,
+        )
     tasks = t_res.json() if t_res.ok else []
 
     s_res = requests.get(
@@ -461,6 +469,7 @@ def form_tracker(form_id: str) -> Tuple[Response, int]:
             "email": prof.get("email") or "",
             "due_date": t.get("due_date") or "",
             "status": t.get("status") or "Pending",
+            "public_token": t.get("public_token") or "",
             "completed_at": t.get("completed_at") or (sub.get("submitted_at") if is_done and sub else None),
             "created_at": t.get("created_at"),
         })
@@ -518,6 +527,7 @@ def assign_form_tasks(form_id: str) -> Tuple[Response, int]:
             "assigned_by": ctx["caller_id"],
             "due_date": due_date_only,
             "status": "Pending",
+            "public_token": secrets.token_urlsafe(12),
         }
         for uid in clean_ids
     ]
@@ -528,6 +538,14 @@ def assign_form_tasks(form_id: str) -> Tuple[Response, int]:
         json=payload,
         timeout=10,
     )
+    if not ins_res.ok and "public_token" in (ins_res.text or ""):
+        fallback_payload = [{k: v for k, v in row.items() if k != "public_token"} for row in payload]
+        ins_res = requests.post(
+            f"{ctx['url']}/rest/v1/tasks",
+            headers={**ctx["headers"], "Prefer": "return=representation"},
+            json=fallback_payload,
+            timeout=10,
+        )
     if not ins_res.ok:
         return jsonify({"error": "Could not assign tasks."}), 500
     inserted = ins_res.json() if ins_res.content else []
@@ -882,6 +900,188 @@ def hard_delete_task(task_id: str) -> Tuple[Response, int]:
     }), 200
 
 
+@app.get("/api/public/task/<public_token>")
+def get_public_task(public_token: str) -> Tuple[Response, int]:
+    supabase_url, service_key = _get_supabase_config()
+    if not supabase_url or not service_key:
+        return jsonify({"error": "Server configuration missing."}), 500
+
+    token_val = str(public_token or "").strip()
+    if not token_val or len(token_val) > 64:
+        return jsonify({"error": "Task link not found."}), 404
+
+    headers = {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Content-Type": "application/json",
+    }
+
+    t_res = requests.get(
+        f"{supabase_url}/rest/v1/tasks",
+        params={"public_token": f"eq.{token_val}", "select": "id,form_id,assignee_id,due_date,status,completed_at,public_token", "limit": "1"},
+        headers=headers,
+        timeout=10,
+    )
+    tasks = t_res.json() if t_res.ok and t_res.content else []
+    if not tasks:
+        return jsonify({"error": "Task link not found or expired."}), 404
+    task = tasks[0]
+
+    p_res = requests.get(
+        f"{supabase_url}/rest/v1/profiles",
+        params={"id": f"eq.{task.get('assignee_id')}", "select": "name", "limit": "1"},
+        headers=headers,
+        timeout=10,
+    )
+    profs = p_res.json() if p_res.ok and p_res.content else []
+    store_name = profs[0].get("name") if profs else "Store"
+
+    f_res = requests.get(
+        f"{supabase_url}/rest/v1/forms",
+        params={"id": f"eq.{task.get('form_id')}", "select": "id,title,subtitle", "limit": "1"},
+        headers=headers,
+        timeout=10,
+    )
+    forms = f_res.json() if f_res.ok and f_res.content else []
+    if not forms:
+        return jsonify({"error": "Linked form not found."}), 404
+    form_row = forms[0]
+
+    q_res = requests.get(
+        f"{supabase_url}/rest/v1/form_questions",
+        params={"form_id": f"eq.{form_row['id']}", "select": "id,position,label,type,options,required", "order": "position.asc"},
+        headers=headers,
+        timeout=10,
+    )
+    raw_questions = q_res.json() if q_res.ok and q_res.content else []
+
+    settings = {"isActive": True, "allowMultiple": True, "deadline": ""}
+    questions = []
+    for q in raw_questions:
+        if q.get("position") == -1 or q.get("label") == "__form_settings__":
+            raw_meta = q.get("options")[0] if isinstance(q.get("options"), list) and q.get("options") else q.get("options")
+            if isinstance(raw_meta, str) and raw_meta.startswith("__meta__:"):
+                try:
+                    raw_meta = json.loads(raw_meta[9:])
+                except Exception:
+                    raw_meta = None
+            if isinstance(raw_meta, dict):
+                settings = {
+                    "isActive": raw_meta.get("isActive", True) is not False,
+                    "allowMultiple": raw_meta.get("allowMultiple", True) is not False,
+                    "deadline": str(raw_meta.get("deadline") or ""),
+                }
+            continue
+
+        raw_opts = q.get("options")
+        choices: List[str] = []
+        hint = ""
+        condition = None
+        q_type = q.get("type") or "Short Text"
+        if isinstance(raw_opts, list):
+            for item in raw_opts:
+                if isinstance(item, str) and item.startswith("__qmeta__:"):
+                    try:
+                        qm = json.loads(item[10:])
+                        if isinstance(qm, dict):
+                            hint = str(qm.get("hint") or "")
+                            if qm.get("fieldType"):
+                                q_type = qm["fieldType"]
+                            condition = qm.get("condition")
+                    except Exception:
+                        pass
+                else:
+                    choices.append(str(item))
+        elif isinstance(raw_opts, dict):
+            choices = list(raw_opts.get("choices") or [])
+            hint = str(raw_opts.get("hint") or "")
+            q_type = raw_opts.get("fieldType") or q_type
+            condition = raw_opts.get("condition")
+
+        questions.append({
+            "id": q.get("id"),
+            "label": q.get("label"),
+            "type": q_type,
+            "options": choices,
+            "hint": hint,
+            "condition": condition,
+            "required": bool(q.get("required")),
+        })
+
+    return jsonify({
+        "task_id": task.get("id"),
+        "public_token": token_val,
+        "store_name": store_name,
+        "due_date": task.get("due_date") or "",
+        "status": task.get("status") or "Pending",
+        "form": {
+            "id": form_row.get("id"),
+            "title": form_row.get("title"),
+            "subtitle": form_row.get("subtitle") or "",
+            "settings": settings,
+            "questions": questions,
+        },
+    }), 200
+
+
+@app.post("/api/public/task/<public_token>/submit")
+def submit_public_task(public_token: str) -> Tuple[Response, int]:
+    supabase_url, service_key = _get_supabase_config()
+    if not supabase_url or not service_key:
+        return jsonify({"error": "Server configuration missing."}), 500
+
+    token_val = str(public_token or "").strip()
+    if not token_val or len(token_val) > 64:
+        return jsonify({"error": "Task link not found."}), 404
+
+    headers = {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Content-Type": "application/json",
+    }
+
+    t_res = requests.get(
+        f"{supabase_url}/rest/v1/tasks",
+        params={"public_token": f"eq.{token_val}", "select": "id,form_id,assignee_id,status", "limit": "1"},
+        headers=headers,
+        timeout=10,
+    )
+    tasks = t_res.json() if t_res.ok and t_res.content else []
+    if not tasks:
+        return jsonify({"error": "Task link not found."}), 404
+    task = tasks[0]
+
+    body = request.get_json(silent=True) or {}
+    answers = body.get("answers") if isinstance(body.get("answers"), dict) else {}
+
+    ins_res = requests.post(
+        f"{supabase_url}/rest/v1/form_submissions",
+        headers={**headers, "Prefer": "return=representation"},
+        json={
+            "form_id": task.get("form_id"),
+            "task_id": task.get("id"),
+            "submitted_by": task.get("assignee_id"),
+            "answers": answers,
+        },
+        timeout=10,
+    )
+    if not ins_res.ok:
+        return jsonify({"error": "Could not save task response."}), 500
+
+    sub_rows = ins_res.json() if ins_res.content else []
+    completed_at = (sub_rows[0].get("submitted_at") if sub_rows else None) or (datetime.utcnow().isoformat() + "Z")
+
+    requests.patch(
+        f"{supabase_url}/rest/v1/tasks",
+        params={"id": f"eq.{task.get('id')}"},
+        headers=headers,
+        json={"status": "Completed", "completed_at": completed_at},
+        timeout=10,
+    )
+
+    return jsonify({"submitted": True, "status": "Completed", "completed_at": completed_at}), 200
+
+
 @app.route("/", defaults={"req_path": ""})
 @app.route("/<path:req_path>")
 def serve_spa(req_path: str) -> Response:
@@ -896,7 +1096,7 @@ def serve_spa(req_path: str) -> Response:
             resp.headers["Cache-Control"] = "no-cache"
         return resp
 
-    if clean in SPA_ROUTES:
+    if clean in SPA_ROUTES or clean.startswith("/t/"):
         resp = make_response(send_from_directory(APP_DIR, "index.html"))
         resp.headers["Cache-Control"] = "no-cache"
         return resp
