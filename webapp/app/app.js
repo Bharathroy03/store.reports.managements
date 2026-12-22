@@ -1949,6 +1949,151 @@
     matrixEl.innerHTML = '<table class="w-full border-collapse"><thead><tr>' + ths + '</tr></thead><tbody>' + rowsHtml + '</tbody></table>';
   }
 
+  function renderTrackerExportBadge(cell) {
+    var base = 'display:inline-block;padding:4px 10px;border-radius:9999px;font-size:11px;font-weight:700;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums;';
+    if (!cell || cell.status === 'upcoming') {
+      return '<span style="color:#64748B;font-size:13px;font-weight:600;">&#8212;</span>';
+    }
+    if (cell.status === 'completed') {
+      return '<span style="' + base + 'background:#DCFCE7;color:#166534;border:1px solid #BBF7D0;">&#10003; ' + escapeHtml(cell.time || 'Done') + '</span>';
+    }
+    if (cell.status === 'due') {
+      return '<span style="' + base + 'background:#FEF3C7;color:#92400E;border:1px solid #FDE68A;">Due Now</span>';
+    }
+    return '<span style="' + base + 'background:#FEE2E2;color:#B91C1C;border:1px solid #FECACA;">Missed</span>';
+  }
+
+  async function exportSlotTrackerPng() {
+    var data = appState.slotTrackerData;
+    if (!data || !Array.isArray(data.stores) || !data.stores.length) {
+      return showToast('No tracker data to export.', 'error');
+    }
+    if (typeof window.html2canvas !== 'function') {
+      return showToast('Export tool is unavailable right now. Check your internet connection.', 'error');
+    }
+
+    var btnEl = $('slot-tracker-png-btn');
+    var labelEl = $('slot-tracker-png-label');
+    if (btnEl) btnEl.disabled = true;
+    if (labelEl) labelEl.textContent = 'Generating PNG...';
+
+    var wrap = document.createElement('div');
+    try {
+      var stores = data.stores || [];
+      var slots = data.slots || [];
+      var totalStores = stores.length;
+      var dateLabel = data.date || ($('slot-tracker-date') && $('slot-tracker-date').value) || '';
+      var nowStr = new Date().toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      });
+
+      var slotHeaderTitles = {
+        slot_1: { title: 'Slot 1', time: '12:00–1:59 PM' },
+        slot_2: { title: 'Slot 2', time: '2:00–3:59 PM' },
+        slot_3: { title: 'Slot 3', time: '4:00–5:59 PM' },
+        slot_4: { title: 'Slot 4', time: '6:00–7:59 PM' },
+        slot_5: { title: 'Slot 5', time: '9:00–11:30 PM' }
+      };
+
+      var summaryHtml = slots.map(function (s, idx) {
+        var doneCnt = stores.filter(function (st) {
+          var c = (st.slots || {})[s.id];
+          return c && c.status === 'completed';
+        }).length;
+        var meta = slotHeaderTitles[s.id] || { title: 'Slot ' + (idx + 1), time: '' };
+        return '<div style="flex:1;min-width:0;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;text-align:center;">' +
+          '<div style="font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.04em;">' + escapeHtml(meta.title) + '</div>' +
+          '<div style="font-size:10px;color:#64748B;margin-top:2px;">' + escapeHtml(meta.time) + '</div>' +
+          '<div style="font-size:18px;font-weight:800;color:#0F172A;margin-top:4px;font-variant-numeric:tabular-nums;">' + doneCnt + ' / ' + totalStores + '</div>' +
+        '</div>';
+      }).join('');
+
+      var theadCells = '<th style="width:25%;padding:12px 14px;text-align:left;font-size:12px;font-weight:700;color:#FFFFFF;background:#1E3A8A;border-bottom:1px solid #1E3A8A;">Store Name</th>' +
+        slots.map(function (s, idx) {
+          var meta = slotHeaderTitles[s.id] || { title: 'Slot ' + (idx + 1), time: s.label };
+          return '<th style="width:15%;padding:10px 8px;text-align:center;font-size:11px;font-weight:700;color:#FFFFFF;background:#1E3A8A;border-bottom:1px solid #1E3A8A;">' +
+            '<div>' + escapeHtml(meta.title) + '</div>' +
+            '<div style="font-size:10px;font-weight:500;color:#CBD5E1;margin-top:2px;">' + escapeHtml(meta.time) + '</div>' +
+          '</th>';
+        }).join('');
+
+      var tbodyRows = stores.map(function (st, rIdx) {
+        var rowBg = rIdx % 2 === 0 ? '#FFFFFF' : '#F8FAFC';
+        var tds = '<td style="padding:10px 14px;text-align:left;font-size:13px;font-weight:600;color:#0F172A;border-bottom:1px solid #E2E8F0;word-break:break-word;">' + escapeHtml(st.store_name || 'Store') + '</td>' +
+          slots.map(function (s) {
+            return '<td style="padding:10px 8px;text-align:center;border-bottom:1px solid #E2E8F0;">' + renderTrackerExportBadge((st.slots || {})[s.id]) + '</td>';
+          }).join('');
+        return '<tr style="background:' + rowBg + ';">' + tds + '</tr>';
+      }).join('');
+
+      wrap.style.position = 'fixed';
+      wrap.style.left = '-9999px';
+      wrap.style.top = '0';
+      wrap.style.width = '900px';
+      wrap.style.height = 'auto';
+      wrap.style.overflow = 'visible';
+      wrap.style.background = '#FFFFFF';
+      wrap.style.fontFamily = 'Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      wrap.innerHTML =
+        '<div style="width:900px;background:#FFFFFF;padding:24px;box-sizing:border-box;overflow:visible;">' +
+          '<div style="background:linear-gradient(135deg,#0F172A 0%,#1E3A8A 100%);color:#FFFFFF;border-radius:12px;padding:18px 22px;display:flex;align-items:center;justify-content:space-between;gap:16px;">' +
+            '<div>' +
+              '<div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#93C5FD;">5-SLOT SCORECARD TRACKER</div>' +
+              '<div style="font-size:20px;font-weight:800;margin-top:3px;">Daily Store Export Status</div>' +
+            '</div>' +
+            '<div style="text-align:right;flex-shrink:0;">' +
+              '<div style="font-size:12px;font-weight:700;color:#E2E8F0;font-variant-numeric:tabular-nums;">Date: ' + escapeHtml(dateLabel) + '</div>' +
+              '<div style="font-size:11px;color:#CBD5E1;margin-top:2px;font-variant-numeric:tabular-nums;">Generated: ' + escapeHtml(nowStr) + ' IST</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;gap:10px;margin-top:16px;">' + summaryHtml + '</div>' +
+          '<div style="margin-top:16px;border:1px solid #E2E8F0;border-radius:12px;overflow:visible;">' +
+            '<table style="width:100%;border-collapse:collapse;table-layout:fixed;">' +
+              '<thead><tr>' + theadCells + '</tr></thead>' +
+              '<tbody>' + tbodyRows + '</tbody>' +
+            '</table>' +
+          '</div>' +
+        '</div>';
+
+      document.body.appendChild(wrap);
+      var targetEl = wrap.firstElementChild;
+      var canvas = await window.html2canvas(targetEl, {
+        backgroundColor: '#FFFFFF',
+        scale: 3,
+        width: 900,
+        windowWidth: 900,
+        height: targetEl.scrollHeight,
+        scrollX: 0,
+        scrollY: 0,
+        useCORS: true,
+        logging: false
+      });
+
+      var blob = await new Promise(function (resolve, reject) {
+        canvas.toBlob(function (b) {
+          if (b) resolve(b);
+          else reject(new Error('Failed to create tracker PNG blob.'));
+        }, 'image/png');
+      });
+
+      var filename = 'Slot-Export-Tracker_' + (dateLabel || 'today') + '.png';
+      triggerBlobDownload(blob, filename);
+      showToast('Tracker PNG downloaded!');
+    } catch (err) {
+      showError(err);
+    } finally {
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      if (btnEl) btnEl.disabled = false;
+      if (labelEl) labelEl.textContent = 'Save Tracker as PNG';
+    }
+  }
+
   function exportSlotMatrixExcel() {
     var data = appState.slotTrackerData;
     if (!data || !Array.isArray(data.stores) || !data.stores.length) {
@@ -3030,6 +3175,9 @@
     }
     if ($('slot-tracker-export-btn')) {
       $('slot-tracker-export-btn').addEventListener('click', exportSlotMatrixExcel);
+    }
+    if ($('slot-tracker-png-btn')) {
+      $('slot-tracker-png-btn').addEventListener('click', exportSlotTrackerPng);
     }
 
     // Report Format Setup
