@@ -1953,9 +1953,17 @@
         return '<td class="px-sm py-sm text-center border-b border-light-outline-variant">' + renderSlotBadge((st.slots || {})[s.id]) + '</td>';
       }).join('');
 
+      var slotStartMap = {
+        slot_1: '12:00 PM',
+        slot_2: '02:00 PM',
+        slot_3: '04:00 PM',
+        slot_4: '06:00 PM',
+        slot_5: '09:00 PM'
+      };
+      var slotStartTime = slotStartMap[targetSlot.id] || targetSlot.label;
       var isTargetDone = st.target_slot_status === 'completed';
       var cleanPhone = st.whatsapp_number || '';
-      var nudgeMsg = 'Hi ' + st.store_name + ' Team, your ' + targetSlot.label + ' scorecard report is currently PENDING. Please update and share your PNG scorecard immediately.';
+      var nudgeMsg = 'Hi *' + st.store_name + '* Store Leader your *' + slotStartTime + '* is pending Please Share the Report Fast...';
       var nudgeBtn = '';
       if (isTargetDone) {
         nudgeBtn = '<span class="inline-block px-sm py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold whitespace-nowrap">Slot Done &#10003;</span>';
