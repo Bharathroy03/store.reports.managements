@@ -970,7 +970,7 @@ def get_public_task(public_token: str) -> Tuple[Response, int]:
     )
     raw_questions = q_res.json() if q_res.ok and q_res.content else []
 
-    settings = {"isActive": True, "allowMultiple": True, "deadline": ""}
+    settings = {"isActive": True, "allowMultiple": True, "isShareable": True, "deadline": ""}
     questions = []
     for q in raw_questions:
         if q.get("position") == -1 or q.get("label") == "__form_settings__":
@@ -984,6 +984,7 @@ def get_public_task(public_token: str) -> Tuple[Response, int]:
                 settings = {
                     "isActive": raw_meta.get("isActive", True) is not False,
                     "allowMultiple": raw_meta.get("allowMultiple", True) is not False,
+                    "isShareable": raw_meta.get("isShareable", True) is not False,
                     "deadline": str(raw_meta.get("deadline") or ""),
                 }
             continue
@@ -1022,6 +1023,9 @@ def get_public_task(public_token: str) -> Tuple[Response, int]:
             "condition": condition,
             "required": bool(q.get("required")),
         })
+
+    if settings.get("isShareable") is False:
+        return jsonify({"error": "This form is marked non-shareable. Please sign in to complete it."}), 403
 
     return jsonify({
         "task_id": task.get("id"),

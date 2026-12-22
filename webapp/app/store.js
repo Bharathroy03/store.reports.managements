@@ -277,6 +277,7 @@
     'Short Text',
     'Paragraph',
     'Number',
+    'Mobile Number',
     'Multiple Choice',
     'Checkboxes',
     'Dropdown',
@@ -286,7 +287,7 @@
   ];
 
   function mapFormRow(row, questions) {
-    var settings = { isActive: true, allowMultiple: true, deadline: '' };
+    var settings = { isActive: true, allowMultiple: true, isShareable: true, deadline: '' };
     var visibleQuestions = [];
     (questions || []).forEach(function (q) {
       if (q.position === -1 || q.label === '__form_settings__') {
@@ -298,6 +299,7 @@
           settings = {
             isActive: rawMeta.isActive !== false,
             allowMultiple: rawMeta.allowMultiple !== false,
+            isShareable: rawMeta.isShareable !== false,
             deadline: String(rawMeta.deadline || '')
           };
         }
@@ -1184,7 +1186,7 @@
         });
       });
 
-      var hasCustomSettings = settingsObj.isActive === false || settingsObj.allowMultiple === false || !!settingsObj.deadline;
+      var hasCustomSettings = settingsObj.isActive === false || settingsObj.allowMultiple === false || settingsObj.isShareable === false || !!settingsObj.deadline;
       if (hasCustomSettings) {
         qRows.push({
           form_id: formId,
@@ -1194,6 +1196,7 @@
           options: ['__meta__:' + JSON.stringify({
             isActive: settingsObj.isActive !== false,
             allowMultiple: settingsObj.allowMultiple !== false,
+            isShareable: settingsObj.isShareable !== false,
             deadline: String(settingsObj.deadline || '')
           })],
           required: false

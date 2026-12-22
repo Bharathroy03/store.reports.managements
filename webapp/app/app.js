@@ -811,10 +811,13 @@
 
     container.innerHTML = visibleForms.map(function (form) {
       var qCount = (form.questions || []).length;
-      var settings = form.settings || { isActive: true, allowMultiple: true, deadline: '' };
+      var settings = form.settings || { isActive: true, allowMultiple: true, isShareable: true, deadline: '' };
       var statusBadge = settings.isActive === false
         ? '<span class="px-sm py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-semibold">Closed</span>'
         : '<span class="px-sm py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-semibold">Active</span>';
+      var shareBadge = settings.isShareable === false
+        ? '<span class="px-sm py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold">Non-Shareable</span>'
+        : '<span class="px-sm py-0.5 rounded-full bg-sky-100 text-sky-700 text-[11px] font-semibold">Shareable</span>';
       var deadlineHtml = settings.deadline
         ? '<span class="text-[11px] text-light-on-surface-variant">Due ' + escapeHtml(settings.deadline.replace('T', ' ')) + '</span>'
         : '';
@@ -840,6 +843,7 @@
               '<div class="flex flex-wrap items-center gap-xs">' +
                 '<h3 class="text-title-md text-light-on-surface break-anywhere">' + escapeHtml(form.title) + '</h3>' +
                 statusBadge +
+                shareBadge +
               '</div>' +
               '<p class="text-body-sm text-light-on-surface-variant mt-xs break-anywhere">' + escapeHtml(form.subtitle) + '</p>' +
               deadlineHtml +
@@ -904,6 +908,7 @@
 
       var form = Store.getFormById(appState.trackerFormId);
       var formTitle = form ? form.title : 'Form';
+      var isShareable = !form || !form.settings || form.settings.isShareable !== false;
       container.innerHTML = tasks.map(function (t) {
         var isDone = t.status === 'Completed';
         var badge = isDone
@@ -912,7 +917,7 @@
         var meta = isDone && t.completed_at
           ? 'Submitted ' + new Date(t.completed_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })
           : 'Due ' + escapeHtml(formatDate(t.due_date));
-        var taskUrl = t.public_token ? (window.location.origin + '/t/' + t.public_token) : '';
+        var taskUrl = (isShareable && t.public_token) ? (window.location.origin + '/t/' + t.public_token) : '';
         var reminderMsg = taskUrl
           ? ('Hi ' + t.store_name + ', please complete your assigned task "' + formTitle + '" (Due: ' + formatDate(t.due_date) + ') using your direct store link: ' + taskUrl)
           : ('Reminder: Please complete "' + formTitle + '" for ' + t.store_name + (t.due_date ? ' (Due ' + t.due_date + ')' : '') + '.');
@@ -920,11 +925,11 @@
         var isAdmin = Store.isAdmin();
         var linkHtml = taskUrl
           ? '<div class="text-[11px] font-mono text-light-primary truncate mt-1">' + escapeHtml(taskUrl) + '</div>'
-          : '';
+          : (!isShareable ? '<div class="text-[11px] text-light-on-surface-variant mt-1">Non-shareable form (login required)</div>' : '');
         var actionHtml =
           (taskUrl ? '<button type="button" data-copy-task-link="' + escapeHtml(taskUrl) + '" class="btn btn-secondary btn-sm text-[12px]">Copy Link</button>' : '') +
           (taskUrl ? '<button type="button" data-share-task-link="' + escapeHtml(taskUrl) + '" data-share-store="' + escapeHtml(t.store_name) + '" data-share-form="' + escapeHtml(formTitle) + '" data-share-due="' + escapeHtml(t.due_date || '') + '" class="btn btn-secondary btn-sm text-[12px]">Share</button>' : '') +
-          '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm text-[12px]">WhatsApp</a>' +
+          (isShareable ? '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm text-[12px]">WhatsApp</a>' : '') +
           (isAdmin
             ? '<button type="button" data-tracker-hard-delete="' + escapeHtml(t.id) + '" class="btn btn-sm text-white text-[12px] hover:opacity-90" style="background:#DC2626;"><span class="material-symbols-outlined text-[14px]">delete_forever</span><span>Hard Delete</span></button>'
             : '');
@@ -1201,7 +1206,7 @@
       isNew: true,
       title: '',
       subtitle: '',
-      settings: { isActive: true, allowMultiple: true, deadline: '' },
+      settings: { isActive: true, allowMultiple: true, isShareable: true, deadline: '' },
       questions: [{ id: Store.uid('q'), label: '', type: 'Short Text', options: [], hint: '', condition: null, required: true }]
     };
     navigate('form-builder');
@@ -1215,7 +1220,7 @@
     }
 
     var form = appState.editingForm;
-    if (!form.settings) form.settings = { isActive: true, allowMultiple: true, deadline: '' };
+    if (!form.settings) form.settings = { isActive: true, allowMultiple: true, isShareable: true, deadline: '' };
 
     configureHeader({
       title: form.title || 'New Form',
@@ -1230,6 +1235,7 @@
           form.settings = {
             isActive: $('builder-setting-active').checked,
             allowMultiple: $('builder-setting-multiple').checked,
+            isShareable: $('builder-setting-shareable').checked,
             deadline: $('builder-setting-deadline').value || ''
           };
 
@@ -1279,6 +1285,7 @@
     $('builder-form-subtitle').value = form.subtitle || '';
     $('builder-setting-active').checked = form.settings.isActive !== false;
     $('builder-setting-multiple').checked = form.settings.allowMultiple !== false;
+    $('builder-setting-shareable').checked = form.settings.isShareable !== false;
     $('builder-setting-deadline').value = form.settings.deadline || '';
     renderBuilderQuestions();
   }
@@ -1286,7 +1293,7 @@
   function renderBuilderQuestions() {
     var form = appState.editingForm;
     var list = $('builder-questions-list');
-    var allTypes = ['Short Text', 'Paragraph', 'Number', 'Multiple Choice', 'Checkboxes', 'Dropdown', 'Date', 'Time', 'Photo Upload'];
+    var allTypes = ['Short Text', 'Paragraph', 'Number', 'Mobile Number', 'Multiple Choice', 'Checkboxes', 'Dropdown', 'Date', 'Time', 'Photo Upload'];
 
     list.innerHTML = form.questions.map(function (q, idx) {
       var isChoice = ['Dropdown', 'Multiple Choice', 'Checkboxes'].indexOf(q.type) >= 0;
@@ -1408,7 +1415,8 @@
       var dotCls = isDone ? 'bg-light-success' : 'bg-light-warning';
       var storeName = assignee ? assignee.name : 'Unassigned';
       var formTitle = form ? form.title : 'Form Unavailable';
-      var taskUrl = task.publicToken ? (window.location.origin + '/t/' + task.publicToken) : '';
+      var isShareable = !form || !form.settings || form.settings.isShareable !== false;
+      var taskUrl = (isShareable && task.publicToken) ? (window.location.origin + '/t/' + task.publicToken) : '';
       var shareText = taskUrl
         ? ('Hi ' + storeName + ', please complete your assigned task "' + formTitle + '" (Due: ' + formatDate(task.dueDate) + ') using your direct store link: ' + taskUrl)
         : ('Reminder: Please complete "' + formTitle + '" for ' + storeName + ' (Due: ' + formatDate(task.dueDate) + ').');
@@ -1436,7 +1444,7 @@
               '<button type="button" data-open-task="' + escapeHtml(task.id) + '" class="btn btn-outline-primary btn-sm">' + (isDone ? 'Fill Again' : 'Complete Task') + '</button>' +
               (taskUrl ? '<button type="button" data-copy-task-link="' + escapeHtml(taskUrl) + '" class="btn btn-secondary btn-sm">Copy Link</button>' : '') +
               (taskUrl ? '<button type="button" data-share-task-link="' + escapeHtml(taskUrl) + '" data-share-store="' + escapeHtml(storeName) + '" data-share-form="' + escapeHtml(formTitle) + '" data-share-due="' + escapeHtml(task.dueDate || '') + '" class="btn btn-secondary btn-sm">Share</button>' : '') +
-              (canManageTasks ? '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">WhatsApp</a>' : '') +
+              (canManageTasks && isShareable ? '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">WhatsApp</a>' : '') +
               (canManageTasks ? '<button type="button" data-delete-task="' + escapeHtml(task.id) + '" aria-label="Delete task" class="btn btn-sm bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">Archive</button>' : '') +
               (Store.isAdmin() ? '<button type="button" data-hard-delete-task="' + escapeHtml(task.id) + '" class="btn btn-sm text-white hover:opacity-90" style="background:#DC2626;"><span class="material-symbols-outlined text-[15px]">delete_forever</span><span>Hard Delete</span></button>' : '') +
             '</div>' +
@@ -1567,6 +1575,10 @@
         control = '<textarea rows="3" maxlength="2000" data-ans-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" placeholder="Your answer..." class="w-full px-md py-sm rounded-lg border border-light-outline-variant resize-y">' + escapeHtml(savedVal || '') + '</textarea>';
       } else if (q.type === 'Number') {
         control = '<input type="number" step="any" data-ans-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" value="' + escapeHtml(savedVal || '') + '" placeholder="0" class="w-full px-md py-sm rounded-lg border border-light-outline-variant font-mono tabular-nums">';
+      } else if (q.type === 'Mobile Number') {
+        var mobDigits = String(savedVal || '').replace(/\D/g, '').slice(0, 10);
+        control = '<input type="tel" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" data-mobile-q="' + escapeHtml(q.id) + '" data-ans-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" value="' + escapeHtml(mobDigits) + '" placeholder="10-digit mobile number" class="w-full px-md py-sm rounded-lg border border-light-outline-variant font-mono tabular-nums">' +
+          '<span data-mobile-count="' + escapeHtml(q.id) + '" class="text-[11px] text-light-on-surface-variant tabular-nums">' + mobDigits.length + ' / 10 digits</span>';
       } else if (q.type === 'Date') {
         control = '<input type="date" data-ans-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" value="' + escapeHtml(savedVal || '') + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant">';
       } else if (q.type === 'Time') {
@@ -1628,7 +1640,16 @@
       if ($('fill-progress-bar')) $('fill-progress-bar').style.width = pct + '%';
     }
 
-    $('fill-form-submit').addEventListener('input', syncDraftAndConditions);
+    $('fill-form-submit').addEventListener('input', function (e) {
+      var mobQ = e.target.getAttribute('data-mobile-q');
+      if (mobQ) {
+        var cleanMob = String(e.target.value || '').replace(/\D/g, '').slice(0, 10);
+        if (e.target.value !== cleanMob) e.target.value = cleanMob;
+        var cntEl = $('fill-form-submit').querySelector('[data-mobile-count="' + mobQ + '"]');
+        if (cntEl) cntEl.textContent = cleanMob.length + ' / 10 digits';
+      }
+      syncDraftAndConditions();
+    });
     $('fill-form-submit').addEventListener('change', async function (e) {
       var photoQ = e.target.getAttribute('data-photo-q');
       if (photoQ && e.target.files && e.target.files[0]) {
@@ -1656,6 +1677,7 @@
         var isEmpty = Array.isArray(val) ? val.length === 0 : !String(val || '').trim();
         if (q.required && isEmpty) return showToast('Please answer: ' + q.label, 'error');
         if (!isEmpty && q.type === 'Number' && !Number.isFinite(Number(val))) return showToast('Enter a valid number for: ' + q.label, 'error');
+        if (!isEmpty && q.type === 'Mobile Number' && !/^\d{10}$/.test(String(val))) return showToast('Enter a valid 10-digit mobile number for: ' + q.label, 'error');
         answers[q.id] = val;
       }
       var ok = await confirmActionDialog({
@@ -3086,6 +3108,9 @@
           control = '<textarea rows="3" maxlength="2000" name="' + escapeHtml(q.id) + '" placeholder="Your answer..." class="w-full px-md py-sm rounded-lg border border-light-outline-variant resize-y"></textarea>';
         } else if (q.type === 'Number') {
           control = '<input type="number" step="any" name="' + escapeHtml(q.id) + '" placeholder="0" class="w-full px-md py-sm rounded-lg border border-light-outline-variant font-mono tabular-nums">';
+        } else if (q.type === 'Mobile Number') {
+          control = '<input type="tel" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" data-pub-mobile-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" placeholder="10-digit mobile number" class="w-full px-md py-sm rounded-lg border border-light-outline-variant font-mono tabular-nums">' +
+            '<span data-pub-mobile-count="' + escapeHtml(q.id) + '" class="text-[11px] text-light-on-surface-variant tabular-nums">0 / 10 digits</span>';
         } else if (q.type === 'Date') {
           control = '<input type="date" name="' + escapeHtml(q.id) + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant">';
         } else if (q.type === 'Time') {
@@ -3119,7 +3144,16 @@
         });
       }
 
-      $('public-task-form').addEventListener('input', syncPublicConditions);
+      $('public-task-form').addEventListener('input', function (e) {
+        var pubMob = e.target.getAttribute('data-pub-mobile-q');
+        if (pubMob) {
+          var cleanMob = String(e.target.value || '').replace(/\D/g, '').slice(0, 10);
+          if (e.target.value !== cleanMob) e.target.value = cleanMob;
+          var cntEl = $('public-task-form').querySelector('[data-pub-mobile-count="' + pubMob + '"]');
+          if (cntEl) cntEl.textContent = cleanMob.length + ' / 10 digits';
+        }
+        syncPublicConditions();
+      });
       $('public-task-form').addEventListener('change', async function (e) {
         var pq = e.target.getAttribute('data-pub-photo-q');
         if (pq && e.target.files && e.target.files[0]) {
@@ -3146,6 +3180,7 @@
           var val = draft[q.id];
           var isEmpty = Array.isArray(val) ? val.length === 0 : !String(val || '').trim();
           if (q.required && isEmpty) return showToast('Please answer: ' + q.label, 'error');
+          if (!isEmpty && q.type === 'Mobile Number' && !/^\d{10}$/.test(String(val))) return showToast('Enter a valid 10-digit mobile number for: ' + q.label, 'error');
           answers[q.id] = val;
         }
         var btn = $('public-task-submit-btn');
