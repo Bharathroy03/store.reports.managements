@@ -1231,6 +1231,22 @@ def scorecard_tracker() -> Tuple[Response, int]:
     now_time = now_ist.time().replace(tzinfo=None)
     active_slot = _get_active_ist_slot(now_ist) if selected_date == today_ist else None
 
+    push_counts: Dict[str, int] = {}
+    try:
+        sub_res = requests.get(
+            f"{ctx['url']}/rest/v1/push_subscriptions",
+            params={"select": "store_id"},
+            headers=db_headers,
+            timeout=10,
+        )
+        if sub_res.ok and sub_res.content:
+            for sr in sub_res.json():
+                ssid = sr.get("store_id") or ""
+                if ssid:
+                    push_counts[ssid] = push_counts.get(ssid, 0) + 1
+    except Exception:
+        pass
+
     store_rows = []
     for st in stores:
         sid = st.get("id") or ""
@@ -1255,9 +1271,12 @@ def scorecard_tracker() -> Tuple[Response, int]:
                 else:
                     slot_states[sl_id] = {"status": "upcoming", "time": None}
 
+        dev_cnt = push_counts.get(sid, 0)
         store_rows.append({
             "store_id": sid,
             "store_name": st.get("name") or "Store",
+            "push_enabled": dev_cnt > 0,
+            "push_devices": dev_cnt,
             "slots": slot_states,
             "missing_slots": missing_labels,
         })
@@ -1266,6 +1285,7 @@ def scorecard_tracker() -> Tuple[Response, int]:
         "date": selected_date,
         "today_ist": today_ist,
         "current_slot": active_slot["id"] if active_slot else None,
+        "push_enabled_count": sum(1 for r in store_rows if r["push_enabled"]),
         "slots": [{"id": s["id"], "label": s["label"]} for s in SCORECARD_SLOTS],
         "stores": store_rows,
     }), 200

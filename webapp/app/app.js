@@ -1930,13 +1930,23 @@
       return;
     }
 
+    var enabledCount = stores.filter(function (s) { return !!s.push_enabled; }).length;
+    var summaryBar = '<div class="flex flex-wrap items-center justify-between gap-xs px-sm py-xs mb-xs bg-slate-50 border border-slate-200 rounded-lg text-[12px]">' +
+      '<span class="font-medium text-slate-700">Lock-Screen Alerts Enabled: <strong class="text-slate-900 tabular-nums">' + enabledCount + ' / ' + stores.length + '</strong> stores</span>' +
+      '<span class="text-slate-500">Stores must tap <strong>Enable Alerts</strong> once to receive push pings</span>' +
+    '</div>';
+
     var ths = '<th class="sticky left-0 z-10 bg-light-surface px-md py-sm text-left text-label-sm font-semibold text-light-on-surface border-b border-light-outline-variant whitespace-nowrap">Store Name</th>' +
+      '<th class="px-sm py-sm text-center text-[11px] font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">Alerts</th>' +
       slots.map(function (s) {
         return '<th class="px-sm py-sm text-center text-[11px] font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">' + escapeHtml(s.label) + '</th>';
       }).join('') +
       '<th class="px-sm py-sm text-center text-label-sm font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">Nudge</th>';
 
     var rowsHtml = stores.map(function (st) {
+      var alertBadge = st.push_enabled
+        ? '<span class="inline-block px-sm py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold whitespace-nowrap">On' + (st.push_devices > 1 ? ' (' + st.push_devices + ')' : '') + '</span>'
+        : '<span class="inline-block px-sm py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-medium whitespace-nowrap">Off</span>';
       var cellsHtml = slots.map(function (s) {
         return '<td class="px-sm py-sm text-center border-b border-light-outline-variant">' + renderSlotBadge((st.slots || {})[s.id]) + '</td>';
       }).join('');
@@ -1947,12 +1957,13 @@
 
       return '<tr>' +
         '<td class="sticky left-0 z-10 bg-light-surface-container-lowest px-md py-sm text-body-sm font-medium text-light-on-surface border-b border-light-outline-variant max-w-[200px] truncate">' + escapeHtml(st.store_name) + '</td>' +
+        '<td class="px-sm py-sm text-center border-b border-light-outline-variant">' + alertBadge + '</td>' +
         cellsHtml +
         '<td class="px-sm py-sm text-center border-b border-light-outline-variant">' + nudgeBtn + '</td>' +
       '</tr>';
     }).join('');
 
-    matrixEl.innerHTML = '<table class="w-full border-collapse"><thead><tr>' + ths + '</tr></thead><tbody>' + rowsHtml + '</tbody></table>';
+    matrixEl.innerHTML = summaryBar + '<table class="w-full border-collapse"><thead><tr>' + ths + '</tr></thead><tbody>' + rowsHtml + '</tbody></table>';
   }
 
   function renderTrackerExportBadge(cell) {
