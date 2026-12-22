@@ -1931,10 +1931,11 @@
       return;
     }
 
+    var targetSlot = (data && data.target_slot) || slots[0] || { id: 'slot_1', label: 'Slot 1 (12:00–1:59 PM)' };
     var enabledCount = stores.filter(function (s) { return !!s.push_enabled; }).length;
     var summaryBar = '<div class="flex flex-wrap items-center justify-between gap-xs px-sm py-xs mb-xs bg-slate-50 border border-slate-200 rounded-lg text-[12px]">' +
-      '<span class="font-medium text-slate-700">Lock-Screen Alerts Enabled: <strong class="text-slate-900 tabular-nums">' + enabledCount + ' / ' + stores.length + '</strong> stores</span>' +
-      '<span class="text-slate-500">Stores must tap <strong>Enable Alerts</strong> once to receive push pings</span>' +
+      '<span class="font-medium text-slate-700">Active Target: <strong class="text-blue-700">' + escapeHtml(targetSlot.label) + '</strong> &bull; Alerts Enabled: <strong class="text-slate-900 tabular-nums">' + enabledCount + ' / ' + stores.length + '</strong></span>' +
+      '<span class="text-slate-500">WhatsApp Nudge targets the active slot</span>' +
     '</div>';
 
     var ths = '<th class="sticky left-0 z-10 bg-light-surface px-md py-sm text-left text-label-sm font-semibold text-light-on-surface border-b border-light-outline-variant whitespace-nowrap">Store Name</th>' +
@@ -1942,7 +1943,7 @@
       slots.map(function (s) {
         return '<th class="px-sm py-sm text-center text-[11px] font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">' + escapeHtml(s.label) + '</th>';
       }).join('') +
-      '<th class="px-sm py-sm text-center text-label-sm font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">Nudge</th>';
+      '<th class="px-sm py-sm text-center text-label-sm font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">WhatsApp Nudge</th>';
 
     var rowsHtml = stores.map(function (st) {
       var alertBadge = st.push_enabled
@@ -1951,10 +1952,18 @@
       var cellsHtml = slots.map(function (s) {
         return '<td class="px-sm py-sm text-center border-b border-light-outline-variant">' + renderSlotBadge((st.slots || {})[s.id]) + '</td>';
       }).join('');
-      var missing = st.missing_slots || [];
-      var nudgeBtn = missing.length
-        ? '<a href="https://wa.me/?text=' + encodeURIComponent('Hi ' + st.store_name + ', please export and share your Scorecard PNG for ' + missing[0] + '.') + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm text-[11px] whitespace-nowrap">WhatsApp</a>'
-        : '<span class="text-[11px] text-emerald-700 font-medium">On Track</span>';
+
+      var isTargetDone = st.target_slot_status === 'completed';
+      var cleanPhone = st.whatsapp_number || '';
+      var nudgeMsg = 'Hi ' + st.store_name + ' Team, your ' + targetSlot.label + ' scorecard report is currently PENDING. Please update and share your PNG scorecard immediately.';
+      var nudgeBtn = '';
+      if (isTargetDone) {
+        nudgeBtn = '<span class="inline-block px-sm py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold whitespace-nowrap">Slot Done &#10003;</span>';
+      } else if (cleanPhone) {
+        nudgeBtn = '<a href="https://wa.me/' + encodeURIComponent(cleanPhone) + '?text=' + encodeURIComponent(nudgeMsg) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold whitespace-nowrap transition-colors">WhatsApp Nudge</a>';
+      } else {
+        nudgeBtn = '<button type="button" data-add-wa-store="' + escapeHtml(st.store_id) + '" data-add-wa-name="' + escapeHtml(st.store_name) + '" class="btn btn-secondary btn-sm text-[11px] whitespace-nowrap">+ Add WhatsApp</button>';
+      }
 
       return '<tr>' +
         '<td class="sticky left-0 z-10 bg-light-surface-container-lowest px-md py-sm text-body-sm font-medium text-light-on-surface border-b border-light-outline-variant max-w-[200px] truncate">' + escapeHtml(st.store_name) + '</td>' +
@@ -1965,6 +1974,47 @@
     }).join('');
 
     matrixEl.innerHTML = summaryBar + '<table class="w-full border-collapse"><thead><tr>' + ths + '</tr></thead><tbody>' + rowsHtml + '</tbody></table>';
+
+    matrixEl.querySelectorAll('[data-add-wa-store]').forEach(function (btn) {
+      btn.onclick = function () {
+        openInlineWhatsAppModal(btn.getAttribute('data-add-wa-store'), btn.getAttribute('data-add-wa-name'));
+      };
+    });
+  }
+
+  function openInlineWhatsAppModal(storeId, storeName) {
+    openModal('Set Manager WhatsApp',
+      '<form id="inline-wa-form" class="flex flex-col gap-md">' +
+        '<div class="text-body-sm text-light-on-surface-variant">Store: <strong>' + escapeHtml(storeName || 'Store') + '</strong></div>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Manager WhatsApp Number (10-digit or with 91)</span><input name="phone" type="tel" required maxlength="15" placeholder="9876543210" class="w-full px-md py-sm rounded-lg border border-light-outline-variant tabular-nums"></label>' +
+        '<button type="submit" id="inline-wa-save-btn" class="btn btn-primary btn-lg btn-block">Save WhatsApp Number</button>' +
+      '</form>'
+    );
+    $('inline-wa-form').onsubmit = async function (e) {
+      e.preventDefault();
+      var phone = new FormData(e.target).get('phone');
+      var btn = $('inline-wa-save-btn');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+      try {
+        var token = await Store.getAuthToken();
+        var res = await fetchWithTimeout('/api/scorecard/store-whatsapp', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({ store_id: storeId, whatsapp_number: phone })
+        }, 10000);
+        var d = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw makeApiError(d.error || 'Could not save WhatsApp number.');
+        closeModal();
+        showToast('WhatsApp number saved!');
+        loadSlotExportTracker();
+      } catch (err) {
+        showError(err);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save WhatsApp Number';
+      }
+    };
   }
 
   function renderTrackerExportBadge(cell) {
@@ -2522,6 +2572,7 @@
     var memberCount = users.filter(function (u) { return u.role === 'store_manager'; }).length;
     $('create-user-btn').hidden = !isAdmin;
     $('bulk-access-btn').hidden = !isAdmin || memberCount === 0;
+    if ($('bulk-whatsapp-btn')) $('bulk-whatsapp-btn').hidden = !isAdmin || memberCount === 0;
     $('users-heading').textContent = isAdmin ? 'Team Members' : 'My Profile';
     $('users-subheading').textContent = isAdmin
       ? 'Create users, assign roles, and toggle page access in real time.'
@@ -2559,7 +2610,7 @@
               '<div class="w-10 h-10 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center text-label-lg font-semibold shrink-0">' + escapeHtml(u.initials) + '</div>' +
               '<div class="min-w-0 flex-1">' +
                 '<div class="text-label-lg text-light-on-surface truncate">' + escapeHtml(u.name) + (isSelf ? ' (You)' : '') + '</div>' +
-                '<div class="text-body-sm text-light-on-surface-variant truncate">' + escapeHtml(u.email) + '</div>' +
+                '<div class="text-body-sm text-light-on-surface-variant truncate">' + escapeHtml(u.email) + (u.whatsappNumber ? ' &bull; <span class="text-emerald-700 font-medium tabular-nums">WA: +' + escapeHtml(u.whatsappNumber) + '</span>' : '') + '</div>' +
               '</div>' +
             '</div>' +
             '<span class="px-sm py-xs rounded-full text-label-sm font-medium shrink-0 ' + roleBadge + '">' + escapeHtml(roleInfo.label) + '</span>' +
@@ -2580,6 +2631,7 @@
       '<form id="admin-create-user-form" class="flex flex-col gap-md">' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Store Name / Name</span><input name="name" type="text" required maxlength="80" placeholder="Enter store or manager name" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Email Address</span><input name="email" type="email" required maxlength="254" placeholder="store@company.com" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Manager WhatsApp Number (optional)</span><input name="whatsappNumber" type="tel" maxlength="15" placeholder="9876543210 (auto-adds 91)" class="w-full px-md py-sm rounded-lg border border-light-outline-variant tabular-nums"></label>' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Password (min 8 chars)</span><input name="password" type="password" required minlength="8" maxlength="128" placeholder="Temporary password" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Role</span><select id="cu-role" name="role" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"><option value="store_manager" selected>Store Manager</option><option value="asm">Area Sales Manager</option><option value="admin">Admin</option></select></label>' +
         '<div class="flex flex-col gap-xs"><span class="text-label-md">Allowed Pages</span><div id="cu-pages-wrap">' + renderPageCheckboxGrid(defaultPages, false) + '</div></div>' +
@@ -2621,6 +2673,7 @@
           email: fd.get('email'),
           password: fd.get('password'),
           role: role,
+          whatsappNumber: fd.get('whatsappNumber'),
           allowedPages: allowedPages
         });
         closeModal();
@@ -2645,6 +2698,7 @@
       '<form id="admin-edit-user-form" class="flex flex-col gap-md">' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Store Name / Name</span><input name="name" type="text" required maxlength="80" value="' + escapeHtml(u.name) + '" placeholder="Enter store or manager name" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
         '<div class="text-body-sm text-light-on-surface-variant">Email: <strong>' + escapeHtml(u.email) + '</strong></div>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Manager WhatsApp Number</span><input name="whatsappNumber" type="tel" maxlength="15" value="' + escapeHtml(u.whatsappNumber || '') + '" placeholder="9876543210 (auto-adds 91)" class="w-full px-md py-sm rounded-lg border border-light-outline-variant tabular-nums"></label>' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Role</span><select id="eu-role" name="role" ' + (isSelf ? 'disabled' : '') + ' class="w-full px-md py-sm rounded-lg border border-light-outline-variant"><option value="store_manager"' + (u.role === 'store_manager' ? ' selected' : '') + '>Store Manager</option><option value="asm"' + (u.role === 'asm' ? ' selected' : '') + '>Area Sales Manager</option><option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>Admin</option></select></label>' +
         '<div class="flex flex-col gap-xs"><span class="text-label-md">Allowed Pages (updates live!)</span><div id="eu-pages-wrap">' + renderPageCheckboxGrid(u.allowedPages || [], u.role === 'admin') + '</div></div>' +
         '<button type="submit" id="eu-submit-btn" class="btn btn-primary btn-lg btn-block">Save Changes</button>' +
@@ -2676,6 +2730,7 @@
         await Store.updateUser(u.id, {
           name: fd.get('name'),
           role: role,
+          whatsappNumber: fd.get('whatsappNumber'),
           allowedPages: allowedPages
         });
         closeModal();
@@ -3342,6 +3397,40 @@
     // Users CRUD
     $('create-user-btn').addEventListener('click', openCreateUserModal);
     $('bulk-access-btn').addEventListener('click', openBulkMembersAccessModal);
+    if ($('bulk-whatsapp-btn')) {
+      $('bulk-whatsapp-btn').addEventListener('click', function () {
+        if (!Store.isAdmin()) return;
+        openModal('Bulk Update Store Numbers',
+          '<form id="bulk-wa-form" class="flex flex-col gap-md">' +
+            '<p class="text-body-sm text-light-on-surface-variant">Paste one store per line in format <strong>Store Name, 9876543210</strong>. 10-digit numbers automatically get <strong>91</strong> prefixed.</p>' +
+            '<textarea name="rawText" rows="7" required placeholder="Bagepalli - 1, 9876543210&#10;Chikkaballapur - 1, 9876543211" class="w-full px-md py-sm rounded-lg border border-light-outline-variant font-mono text-[12px]"></textarea>' +
+            '<button type="submit" id="bulk-wa-submit-btn" class="btn btn-primary btn-lg btn-block">Save All Store Numbers</button>' +
+          '</form>'
+        );
+        $('bulk-wa-form').onsubmit = async function (e) {
+          e.preventDefault();
+          var rawText = new FormData(e.target).get('rawText');
+          var btn = $('bulk-wa-submit-btn');
+          btn.disabled = true;
+          btn.textContent = 'Updating...';
+          try {
+            var res = await Store.bulkUpdateWhatsApp(rawText);
+            closeModal();
+            var msg = 'Updated ' + (res.updated_count || 0) + ' store WhatsApp number(s).';
+            if (res.unmatched && res.unmatched.length) {
+              msg += ' Unmatched: ' + res.unmatched.slice(0, 3).join(', ');
+            }
+            showToast(msg);
+            renderUsersView();
+          } catch (err) {
+            showError(err);
+          } finally {
+            btn.disabled = false;
+            btn.textContent = 'Save All Store Numbers';
+          }
+        };
+      });
+    }
     $('users-list-container').addEventListener('click', function (e) {
       var editBtn = e.target.closest('button[data-edit-user]');
       if (editBtn && Store.isAdmin()) {

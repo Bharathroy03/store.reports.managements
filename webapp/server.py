@@ -138,6 +138,19 @@ def _make_initials(name: str) -> str:
     return (parts[0][0] + parts[-1][0]).upper()
 
 
+def _normalize_whatsapp_number(raw: Any) -> str:
+    digits = re.sub(r"\D+", "", str(raw or ""))
+    if not digits:
+        return ""
+    if len(digits) == 10:
+        return "91" + digits
+    if len(digits) == 11 and digits.startswith("0"):
+        return "91" + digits[1:]
+    if len(digits) < 10 or len(digits) > 15:
+        return ""
+    return digits
+
+
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024  # 5 MB hard request limit
 
@@ -335,6 +348,7 @@ def admin_users() -> Tuple[Response, int]:
         password = str(body.get("password") or "")
         role = _normalize_role(body.get("role"))
         allowed_pages = _sanitize_pages(body.get("allowed_pages"), role)
+        whatsapp_number = _normalize_whatsapp_number(body.get("whatsapp_number"))
 
         if len(name) < 2 or len(name) > 80:
             return jsonify({"error": "Name must be between 2 and 80 characters."}), 400
@@ -368,6 +382,7 @@ def admin_users() -> Tuple[Response, int]:
             "role": role,
             "initials": _make_initials(name),
             "allowed_pages": allowed_pages,
+            "whatsapp_number": whatsapp_number or None,
         }
         upsert_res = requests.post(
             f"{supabase_url}/rest/v1/profiles",
@@ -376,6 +391,15 @@ def admin_users() -> Tuple[Response, int]:
             json=profile_row,
             timeout=10,
         )
+        if not upsert_res.ok and "whatsapp_number" in (upsert_res.text or ""):
+            profile_row.pop("whatsapp_number", None)
+            upsert_res = requests.post(
+                f"{supabase_url}/rest/v1/profiles",
+                params={"on_conflict": "id"},
+                headers={**admin_headers, "Prefer": "resolution=merge-duplicates,return=representation"},
+                json=profile_row,
+                timeout=10,
+            )
         if not upsert_res.ok:
             requests.delete(f"{supabase_url}/auth/v1/admin/users/{new_id}", headers=admin_headers, timeout=10)
             return jsonify({"error": "Could not save user profile."}), 500
@@ -389,6 +413,8 @@ def admin_users() -> Tuple[Response, int]:
         name = str(body.get("name") or "").strip()
         password = str(body.get("password") or "")
         allowed_pages = _sanitize_pages(body.get("allowed_pages"), role)
+        has_wa_field = "whatsapp_number" in body
+        whatsapp_number = _normalize_whatsapp_number(body.get("whatsapp_number")) if has_wa_field else ""
 
         if user_id == caller_id and role != "admin":
             return jsonify({"error": "You cannot remove admin role from your own account."}), 400
@@ -407,18 +433,30 @@ def admin_users() -> Tuple[Response, int]:
             if not pw_res.ok:
                 return jsonify({"error": "Could not update password."}), 400
 
+        patch_payload: Dict[str, Any] = {
+            "name": name,
+            "initials": _make_initials(name),
+            "role": role,
+            "allowed_pages": allowed_pages,
+        }
+        if has_wa_field:
+            patch_payload["whatsapp_number"] = whatsapp_number or None
         upd_res = requests.patch(
             f"{supabase_url}/rest/v1/profiles",
             params={"id": f"eq.{user_id}"},
             headers={**admin_headers, "Prefer": "return=representation"},
-            json={
-                "name": name,
-                "initials": _make_initials(name),
-                "role": role,
-                "allowed_pages": allowed_pages,
-            },
+            json=patch_payload,
             timeout=10,
         )
+        if not upd_res.ok and "whatsapp_number" in (upd_res.text or ""):
+            patch_payload.pop("whatsapp_number", None)
+            upd_res = requests.patch(
+                f"{supabase_url}/rest/v1/profiles",
+                params={"id": f"eq.{user_id}"},
+                headers={**admin_headers, "Prefer": "return=representation"},
+                json=patch_payload,
+                timeout=10,
+            )
         rows = upd_res.json() if upd_res.ok else []
         if not upd_res.ok or not rows:
             return jsonify({"error": "Could not update user profile."}), 500
@@ -437,6 +475,70 @@ def admin_users() -> Tuple[Response, int]:
         if not upd_res.ok:
             return jsonify({"error": "Could not update member permissions."}), 500
         return jsonify({"users": rows, "count": len(rows)}), 200
+
+    if action == "bulk_update_whatsapp":
+        raw_text = str(body.get("raw_text") or "").strip()
+        if not raw_text:
+            return jsonify({"error": "Paste at least one Store Name and WhatsApp number."}), 400
+
+        p_res = requests.get(
+            f"{supabase_url}/rest/v1/profiles",
+            params={"role": "in.(store_manager,member)", "select": "id,name"},
+            headers=admin_headers,
+            timeout=10,
+        )
+        stores = p_res.json() if p_res.ok and p_res.content else []
+
+        def _norm_key(s: str) -> str:
+            return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
+
+        by_exact = {str(s.get("name") or "").strip().lower(): s for s in stores if s.get("id")}
+        by_norm = {_norm_key(s.get("name") or ""): s for s in stores if s.get("id")}
+
+        updated_count = 0
+        unmatched: List[str] = []
+        for line in raw_text.splitlines():
+            clean_line = line.strip()
+            if not clean_line:
+                continue
+            m = re.match(r"^(.*?)[\t,;:|]+\s*([+\d\s\-()]{10,})$", clean_line)
+            if not m:
+                m = re.match(r"^(.*?)\s+([+\d\-()]{10,})$", clean_line)
+            if not m:
+                unmatched.append(clean_line)
+                continue
+            store_label = m.group(1).strip()
+            phone = _normalize_whatsapp_number(m.group(2))
+            if not store_label or not phone:
+                unmatched.append(clean_line)
+                continue
+
+            matched = by_exact.get(store_label.lower()) or by_norm.get(_norm_key(store_label))
+            if not matched:
+                nk = _norm_key(store_label)
+                for cand_norm, cand_row in by_norm.items():
+                    if nk and (nk in cand_norm or cand_norm in nk):
+                        matched = cand_row
+                        break
+            if not matched:
+                unmatched.append(store_label)
+                continue
+
+            patch_res = requests.patch(
+                f"{supabase_url}/rest/v1/profiles",
+                params={"id": f"eq.{matched['id']}"},
+                headers=admin_headers,
+                json={"whatsapp_number": phone},
+                timeout=10,
+            )
+            if not patch_res.ok:
+                if "whatsapp_number" in (patch_res.text or ""):
+                    return jsonify({"error": "Missing whatsapp_number column in profiles table. Run the SQL migration first."}), 400
+                unmatched.append(store_label)
+            else:
+                updated_count += 1
+
+        return jsonify({"updated_count": updated_count, "unmatched": unmatched}), 200
 
     if action == "delete":
         user_id = str(body.get("id") or "").strip()
@@ -1203,10 +1305,17 @@ def scorecard_tracker() -> Tuple[Response, int]:
 
     p_res = requests.get(
         f"{ctx['url']}/rest/v1/profiles",
-        params={"role": "in.(store_manager,member)", "select": "id,name,email", "order": "name.asc"},
+        params={"role": "in.(store_manager,member)", "select": "id,name,email,whatsapp_number", "order": "name.asc"},
         headers=db_headers,
         timeout=10,
     )
+    if not p_res.ok:
+        p_res = requests.get(
+            f"{ctx['url']}/rest/v1/profiles",
+            params={"role": "in.(store_manager,member)", "select": "id,name,email", "order": "name.asc"},
+            headers=db_headers,
+            timeout=10,
+        )
     stores = p_res.json() if p_res.ok and p_res.content else []
 
     ping_res = requests.get(
@@ -1230,6 +1339,14 @@ def scorecard_tracker() -> Tuple[Response, int]:
 
     now_time = now_ist.time().replace(tzinfo=None)
     active_slot = _get_active_ist_slot(now_ist) if selected_date == today_ist else None
+    if selected_date == today_ist:
+        if active_slot:
+            target_slot = active_slot
+        else:
+            started_slots = [s for s in SCORECARD_SLOTS if s["start"] <= now_time]
+            target_slot = started_slots[-1] if started_slots else SCORECARD_SLOTS[0]
+    else:
+        target_slot = SCORECARD_SLOTS[-1]
 
     push_counts: Dict[str, int] = {}
     try:
@@ -1272,11 +1389,14 @@ def scorecard_tracker() -> Tuple[Response, int]:
                     slot_states[sl_id] = {"status": "upcoming", "time": None}
 
         dev_cnt = push_counts.get(sid, 0)
+        target_status = (slot_states.get(target_slot["id"]) or {}).get("status", "upcoming")
         store_rows.append({
             "store_id": sid,
             "store_name": st.get("name") or "Store",
+            "whatsapp_number": _normalize_whatsapp_number(st.get("whatsapp_number")),
             "push_enabled": dev_cnt > 0,
             "push_devices": dev_cnt,
+            "target_slot_status": target_status,
             "slots": slot_states,
             "missing_slots": missing_labels,
         })
@@ -1285,10 +1405,49 @@ def scorecard_tracker() -> Tuple[Response, int]:
         "date": selected_date,
         "today_ist": today_ist,
         "current_slot": active_slot["id"] if active_slot else None,
+        "target_slot": {"id": target_slot["id"], "label": target_slot["label"]},
         "push_enabled_count": sum(1 for r in store_rows if r["push_enabled"]),
         "slots": [{"id": s["id"], "label": s["label"]} for s in SCORECARD_SLOTS],
         "stores": store_rows,
     }), 200
+
+
+@app.patch("/api/scorecard/store-whatsapp")
+def update_store_whatsapp() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm"))
+    if err:
+        return err
+
+    body = request.get_json(silent=True) or {}
+    store_id = str(body.get("store_id") or "").strip()
+    if not _is_valid_uuid(store_id):
+        return jsonify({"error": "Valid store_id is required."}), 400
+    phone = _normalize_whatsapp_number(body.get("whatsapp_number"))
+    if not phone:
+        return jsonify({"error": "Enter a valid 10-digit mobile number (or with 91 prefix)."}), 400
+
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Content-Type": "application/json",
+        }
+        if service_key
+        else ctx["headers"]
+    )
+    res = requests.patch(
+        f"{ctx['url']}/rest/v1/profiles",
+        params={"id": f"eq.{store_id}"},
+        headers={**db_headers, "Prefer": "return=representation"},
+        json={"whatsapp_number": phone},
+        timeout=10,
+    )
+    if not res.ok:
+        if "whatsapp_number" in (res.text or ""):
+            return jsonify({"error": "Missing whatsapp_number column in profiles table. Run the SQL migration first."}), 400
+        return jsonify({"error": "Could not update WhatsApp number."}), 500
+    return jsonify({"store_id": store_id, "whatsapp_number": phone}), 200
 
 
 def _get_vapid_config() -> Tuple[str, str, str]:

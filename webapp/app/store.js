@@ -269,6 +269,7 @@
       email: row.email,
       role: role,
       initials: row.initials || computeInitials(row.name),
+      whatsappNumber: row.whatsapp_number || '',
       allowedPages: sanitizeAllowedPages(row.allowed_pages, role)
     };
   }
@@ -700,7 +701,7 @@
         var results;
         try {
           results = await withTimeout(Promise.all([
-            sb.from('profiles').select('id, name, email, role, initials, allowed_pages').order('name', { ascending: true }),
+            sb.from('profiles').select('*').order('name', { ascending: true }),
             sb.from('forms').select('id, title, subtitle, created_at, updated_at').order('updated_at', { ascending: false }),
             sb.from('form_questions').select('id, form_id, position, label, type, options, required').order('position', { ascending: true }),
             sb.from('tasks').select('id, form_id, assignee_id, due_date, status, public_token, completed_at, created_at').order('created_at', { ascending: false }),
@@ -847,6 +848,7 @@
           email: email,
           password: password,
           role: role,
+          whatsapp_number: String(payload.whatsappNumber || '').trim(),
           allowed_pages: allowedPages
         });
         if (apiCreateRes && apiCreateRes.user) {
@@ -868,6 +870,7 @@
           email: email,
           password: password,
           role: role,
+          whatsapp_number: String(payload.whatsappNumber || '').trim(),
           allowed_pages: allowedPages
         });
         if (fnRes && fnRes.user) {
@@ -956,6 +959,7 @@
           id: userId,
           name: name,
           role: role,
+          whatsapp_number: String(updates.whatsappNumber || '').trim(),
           allowed_pages: allowedPages
         });
         if (apiRes && apiRes.user) {
@@ -1676,6 +1680,18 @@
         throw res.error;
       }
       cache.savedReports = cache.savedReports.filter(function (r) { return r.id !== id; });
+    },
+
+    bulkUpdateWhatsApp: async function (rawText) {
+      if (!Store.isAdmin()) throw makeSafeError('Only admins can bulk update store numbers.', '42501');
+      checkRateLimit('write');
+      markLocalWrite();
+      var res = await callFlaskAdminApi({
+        action: 'bulk_update_whatsapp',
+        raw_text: String(rawText || '')
+      });
+      await Store.loadAll();
+      return res;
     }
   };
 
