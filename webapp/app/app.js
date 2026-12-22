@@ -1963,7 +1963,7 @@
       var slotStartTime = slotStartMap[targetSlot.id] || targetSlot.label;
       var isTargetDone = st.target_slot_status === 'completed';
       var cleanPhone = st.whatsapp_number || '';
-      var nudgeMsg = 'Hi *' + st.store_name + '* Store Leader your *' + slotStartTime + '* is pending Please Share the Report Fast...';
+      var nudgeMsg = 'Hi *' + st.store_name + '*\n\nyour Store *' + slotStartTime + '* is still pending.\nPlease Share the Report Fast...';
       var nudgeBtn = '';
       if (isTargetDone) {
         nudgeBtn = '<span class="inline-block px-sm py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold whitespace-nowrap">Slot Done &#10003;</span>';
