@@ -479,7 +479,7 @@
       var allowed = Store.hasPageAccess(key);
 
       if (isStoreMgr && key === 'tasks') {
-        allowed = pendingCount > 0;
+        allowed = true;
         if (tasksLabel) {
           tasksLabel.innerHTML = pendingCount > 0
             ? 'Tasks <span class="ml-0.5 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold">' + pendingCount + '</span>'
@@ -907,8 +907,8 @@
 
     var defaultDue = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
     var checkboxes = storeManagers.map(function (u) {
-      return '<label class="flex items-center gap-sm text-body-sm text-light-on-surface cursor-pointer">' +
-        '<input type="checkbox" name="assigneeIds" value="' + escapeHtml(u.id) + '" checked class="rounded border-light-outline-variant text-light-primary">' +
+      return '<label data-store-row="' + escapeHtml(u.name.toLowerCase()) + '" class="flex items-center gap-sm text-body-sm text-light-on-surface cursor-pointer">' +
+        '<input type="checkbox" name="assigneeIds" value="' + escapeHtml(u.id) + '" class="assign-store-cb rounded border-light-outline-variant text-light-primary">' +
         '<span class="truncate">' + escapeHtml(u.name) + '</span>' +
       '</label>';
     }).join('');
@@ -916,14 +916,42 @@
     openModal('Assign: ' + form.title,
       '<form id="bulk-assign-form" class="flex flex-col gap-md">' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Due Date</span><input id="bulk-assign-due" name="dueDate" type="date" required value="' + defaultDue + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
-        '<div class="flex items-center justify-between gap-sm">' +
-          '<span class="text-label-md">Store Managers (' + storeManagers.length + ')</span>' +
-          '<button type="button" id="assign-all-stores-btn" class="btn btn-secondary btn-sm">Assign to All Stores</button>' +
+        '<div class="flex flex-col gap-xs">' +
+          '<div class="flex flex-wrap items-center justify-between gap-xs">' +
+            '<span id="assign-selected-count" class="px-sm py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container text-label-sm font-semibold tabular-nums">0 of ' + storeManagers.length + ' stores selected</span>' +
+            '<button type="button" id="toggle-select-all-stores-btn" class="btn btn-secondary btn-sm">Select All / Unselect All</button>' +
+          '</div>' +
+          '<input id="assign-store-search" type="text" placeholder="Search store name..." class="w-full px-md py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">' +
         '</div>' +
-        '<div class="max-h-56 overflow-y-auto flex flex-col gap-xs p-md rounded-lg bg-light-surface border border-light-outline-variant">' + checkboxes + '</div>' +
-        '<button type="submit" id="bulk-assign-submit" class="btn btn-primary btn-lg btn-block">Assign Selected Stores</button>' +
+        '<div id="assign-stores-list" class="max-h-56 overflow-y-auto flex flex-col gap-xs p-md rounded-lg bg-light-surface border border-light-outline-variant">' + checkboxes + '</div>' +
+        '<div class="flex flex-col sm:flex-row gap-xs">' +
+          '<button type="submit" id="bulk-assign-submit" class="btn btn-primary btn-lg flex-1">Assign Selected Stores</button>' +
+          '<button type="button" id="assign-all-stores-btn" class="btn btn-secondary btn-lg shrink-0">Assign All</button>' +
+        '</div>' +
       '</form>'
     );
+
+    function syncSelectedStoreCount() {
+      var checkedCount = $('assign-stores-list').querySelectorAll('.assign-store-cb:checked').length;
+      $('assign-selected-count').textContent = checkedCount + ' of ' + storeManagers.length + ' stores selected';
+    }
+
+    $('assign-stores-list').addEventListener('change', syncSelectedStoreCount);
+
+    $('assign-store-search').addEventListener('input', function (e) {
+      var q = String(e.target.value || '').trim().toLowerCase();
+      $('assign-stores-list').querySelectorAll('[data-store-row]').forEach(function (row) {
+        var name = row.getAttribute('data-store-row') || '';
+        row.hidden = q.length > 0 && name.indexOf(q) === -1;
+      });
+    });
+
+    $('toggle-select-all-stores-btn').onclick = function () {
+      var visibleCbs = Array.prototype.slice.call($('assign-stores-list').querySelectorAll('[data-store-row]:not([hidden]) .assign-store-cb'));
+      var allChecked = visibleCbs.length > 0 && visibleCbs.every(function (cb) { return cb.checked; });
+      visibleCbs.forEach(function (cb) { cb.checked = !allChecked; });
+      syncSelectedStoreCount();
+    };
 
     $('assign-all-stores-btn').onclick = async function () {
       var due = $('bulk-assign-due').value;
