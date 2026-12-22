@@ -350,6 +350,19 @@
     };
   }
 
+  function generatePublicToken() {
+    var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
+    var out = '';
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      var arr = new Uint8Array(16);
+      window.crypto.getRandomValues(arr);
+      for (var i = 0; i < arr.length; i++) out += chars[arr[i] % chars.length];
+      return out;
+    }
+    for (var j = 0; j < 16; j++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+
   function mapTaskRow(row) {
     return {
       id: row.id,
@@ -357,6 +370,7 @@
       assigneeId: row.assignee_id,
       dueDate: row.due_date,
       status: row.status,
+      publicToken: row.public_token || '',
       completedAt: row.completed_at
     };
   }
@@ -687,7 +701,7 @@
             sb.from('profiles').select('id, name, email, role, initials, allowed_pages').order('created_at', { ascending: true }),
             sb.from('forms').select('id, title, subtitle, created_at, updated_at').order('updated_at', { ascending: false }),
             sb.from('form_questions').select('id, form_id, position, label, type, options, required').order('position', { ascending: true }),
-            sb.from('tasks').select('id, form_id, assignee_id, due_date, status, completed_at, created_at').order('created_at', { ascending: false }),
+            sb.from('tasks').select('id, form_id, assignee_id, due_date, status, public_token, completed_at, created_at').order('created_at', { ascending: false }),
             sb.from('form_submissions').select('id, form_id, task_id, submitted_by, answers, submitted_at').order('submitted_at', { ascending: false }),
             sb.from('report_formats').select('header_title, logo_url, logo_name, required_fields, include_kpi, include_signature').eq('id', 1).maybeSingle(),
             sb.from('saved_reports').select('id, created_by, header_title, store_name, custom_data, scorecard, theme, layout, created_at').order('created_at', { ascending: false })
@@ -1399,9 +1413,10 @@
             assignee_id: data.assigneeId,
             assigned_by: user ? user.id : null,
             due_date: data.dueDate,
-            status: 'Pending'
+            status: 'Pending',
+            public_token: generatePublicToken()
           })
-          .select('id, form_id, assignee_id, due_date, status, completed_at')
+          .select('id, form_id, assignee_id, due_date, status, public_token, completed_at')
           .single()
       );
       if (res.error) {

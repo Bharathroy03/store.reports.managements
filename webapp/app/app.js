@@ -1358,11 +1358,18 @@
       var isDone = task.status === 'Completed';
       var badgeCls = isDone ? 'bg-light-success-container text-light-on-success-container' : 'bg-light-warning-container text-light-on-warning-container';
       var dotCls = isDone ? 'bg-light-success' : 'bg-light-warning';
+      var storeName = assignee ? assignee.name : 'Unassigned';
+      var formTitle = form ? form.title : 'Form Unavailable';
+      var taskUrl = task.publicToken ? (window.location.origin + '/t/' + task.publicToken) : '';
+      var shareText = taskUrl
+        ? ('Hi ' + storeName + ', please complete your assigned task "' + formTitle + '" (Due: ' + formatDate(task.dueDate) + ') using your direct store link: ' + taskUrl)
+        : ('Reminder: Please complete "' + formTitle + '" for ' + storeName + ' (Due: ' + formatDate(task.dueDate) + ').');
+      var waUrl = 'https://wa.me/?text=' + encodeURIComponent(shareText);
 
       return (
         '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg sm:p-xl shadow-sm flex flex-col gap-md">' +
           '<div class="flex items-start justify-between gap-md">' +
-            '<h2 class="text-title-md text-light-on-surface break-anywhere min-w-0 flex-1">' + escapeHtml(form ? form.title : 'Form Unavailable') + '</h2>' +
+            '<h2 class="text-title-md text-light-on-surface break-anywhere min-w-0 flex-1">' + escapeHtml(formTitle) + '</h2>' +
             '<span class="inline-flex items-center gap-xs px-sm py-xs rounded-full text-label-sm shrink-0 ' + badgeCls + '">' +
               '<span class="w-1.5 h-1.5 rounded-full ' + dotCls + '"></span>' +
               '<span>' + escapeHtml(task.status) + '</span>' +
@@ -1372,12 +1379,15 @@
             '<div class="flex items-center gap-sm min-w-0">' +
               '<div class="w-8 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0 text-label-sm font-semibold">' + escapeHtml(assignee ? assignee.initials : '??') + '</div>' +
               '<div class="flex flex-col min-w-0">' +
-                '<span class="text-body-sm text-light-on-surface truncate">' + escapeHtml(assignee ? assignee.name : 'Unassigned') + '</span>' +
+                '<span class="text-body-sm text-light-on-surface truncate">' + escapeHtml(storeName) + '</span>' +
                 '<span class="text-label-sm text-light-on-surface-variant tabular-nums">Due ' + escapeHtml(formatDate(task.dueDate)) + '</span>' +
+                (canManageTasks && taskUrl ? '<span class="text-[11px] font-mono text-light-primary truncate">' + escapeHtml(taskUrl) + '</span>' : '') +
               '</div>' +
             '</div>' +
-            '<div class="flex items-center gap-xs shrink-0">' +
+            '<div class="flex flex-wrap items-center gap-xs shrink-0">' +
               '<button type="button" data-open-task="' + escapeHtml(task.id) + '" class="btn btn-outline-primary btn-sm">' + (isDone ? 'Fill Again' : 'Complete Task') + '</button>' +
+              (canManageTasks && taskUrl ? '<button type="button" data-copy-task-link="' + escapeHtml(taskUrl) + '" class="btn btn-secondary btn-sm">Copy Link</button>' : '') +
+              (canManageTasks ? '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">WhatsApp</a>' : '') +
               (canManageTasks ? '<button type="button" data-delete-task="' + escapeHtml(task.id) + '" aria-label="Delete task" class="btn btn-sm bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">Archive</button>' : '') +
               (Store.isAdmin() ? '<button type="button" data-hard-delete-task="' + escapeHtml(task.id) + '" class="btn btn-sm text-white hover:opacity-90" style="background:#DC2626;"><span class="material-symbols-outlined text-[15px]">delete_forever</span><span>Hard Delete</span></button>' : '') +
             '</div>' +
@@ -2668,6 +2678,15 @@
       });
     });
     $('tasks-list-container').addEventListener('click', async function (e) {
+      var copyLinkBtn = e.target.closest('button[data-copy-task-link]');
+      if (copyLinkBtn && navigator.clipboard) {
+        navigator.clipboard.writeText(copyLinkBtn.getAttribute('data-copy-task-link')).then(function () {
+          copyLinkBtn.textContent = 'Copied!';
+          showToast('Store task link copied!');
+          setTimeout(function () { copyLinkBtn.textContent = 'Copy Link'; }, 1500);
+        }).catch(function () {});
+        return;
+      }
       var openBtn = e.target.closest('button[data-open-task]');
       if (openBtn) {
         var t = Store.getTasks().find(function (x) { return x.id === openBtn.getAttribute('data-open-task'); });
