@@ -1381,12 +1381,12 @@
               '<div class="flex flex-col min-w-0">' +
                 '<span class="text-body-sm text-light-on-surface truncate">' + escapeHtml(storeName) + '</span>' +
                 '<span class="text-label-sm text-light-on-surface-variant tabular-nums">Due ' + escapeHtml(formatDate(task.dueDate)) + '</span>' +
-                (canManageTasks && taskUrl ? '<span class="text-[11px] font-mono text-light-primary truncate">' + escapeHtml(taskUrl) + '</span>' : '') +
+                (taskUrl ? '<span class="text-[11px] font-mono text-light-primary truncate">' + escapeHtml(taskUrl) + '</span>' : '') +
               '</div>' +
             '</div>' +
             '<div class="flex flex-wrap items-center gap-xs shrink-0">' +
               '<button type="button" data-open-task="' + escapeHtml(task.id) + '" class="btn btn-outline-primary btn-sm">' + (isDone ? 'Fill Again' : 'Complete Task') + '</button>' +
-              (canManageTasks && taskUrl ? '<button type="button" data-copy-task-link="' + escapeHtml(taskUrl) + '" class="btn btn-secondary btn-sm">Copy Link</button>' : '') +
+              (taskUrl ? '<button type="button" data-copy-task-link="' + escapeHtml(taskUrl) + '" class="btn btn-secondary btn-sm">Copy Link</button>' : '') +
               (canManageTasks ? '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">WhatsApp</a>' : '') +
               (canManageTasks ? '<button type="button" data-delete-task="' + escapeHtml(task.id) + '" aria-label="Delete task" class="btn btn-sm bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">Archive</button>' : '') +
               (Store.isAdmin() ? '<button type="button" data-hard-delete-task="' + escapeHtml(task.id) + '" class="btn btn-sm text-white hover:opacity-90" style="background:#DC2626;"><span class="material-symbols-outlined text-[15px]">delete_forever</span><span>Hard Delete</span></button>' : '') +

@@ -461,6 +461,18 @@ def form_tracker(form_id: str) -> Tuple[Response, int]:
         is_done = t.get("status") == "Completed"
         if is_done:
             completed_count += 1
+        pub_tok = t.get("public_token") or ""
+        if not pub_tok and t.get("id"):
+            new_tok = secrets.token_urlsafe(12)
+            patch_res = requests.patch(
+                f"{ctx['url']}/rest/v1/tasks",
+                params={"id": f"eq.{t['id']}"},
+                headers=ctx["headers"],
+                json={"public_token": new_tok},
+                timeout=10,
+            )
+            if patch_res.ok:
+                pub_tok = new_tok
         enriched.append({
             "id": t.get("id"),
             "form_id": form_id,
@@ -469,7 +481,7 @@ def form_tracker(form_id: str) -> Tuple[Response, int]:
             "email": prof.get("email") or "",
             "due_date": t.get("due_date") or "",
             "status": t.get("status") or "Pending",
-            "public_token": t.get("public_token") or "",
+            "public_token": pub_tok,
             "completed_at": t.get("completed_at") or (sub.get("submitted_at") if is_done and sub else None),
             "created_at": t.get("created_at"),
         })
