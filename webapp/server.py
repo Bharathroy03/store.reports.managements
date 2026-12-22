@@ -798,6 +798,90 @@ def export_form_excel(form_id: str) -> Any:
     )
 
 
+@app.delete("/api/admin/forms/<form_id>/hard-delete")
+def hard_delete_form(form_id: str) -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin",))
+    if err:
+        return err
+
+    url = ctx["url"]
+    headers = ctx["headers"]
+
+    sub_del = requests.delete(
+        f"{url}/rest/v1/form_submissions",
+        params={"form_id": f"eq.{form_id}"},
+        headers=headers,
+        timeout=10,
+    )
+    if not sub_del.ok:
+        return jsonify({"error": "Could not delete form submissions."}), 500
+
+    task_del = requests.delete(
+        f"{url}/rest/v1/tasks",
+        params={"form_id": f"eq.{form_id}"},
+        headers=headers,
+        timeout=10,
+    )
+    if not task_del.ok:
+        return jsonify({"error": "Could not delete form tasks."}), 500
+
+    q_del = requests.delete(
+        f"{url}/rest/v1/form_questions",
+        params={"form_id": f"eq.{form_id}"},
+        headers=headers,
+        timeout=10,
+    )
+    if not q_del.ok:
+        return jsonify({"error": "Could not delete form questions."}), 500
+
+    form_del = requests.delete(
+        f"{url}/rest/v1/forms",
+        params={"id": f"eq.{form_id}"},
+        headers=headers,
+        timeout=10,
+    )
+    if not form_del.ok:
+        return jsonify({"error": "Could not delete form."}), 500
+
+    return jsonify({
+        "deleted": True,
+        "message": "Form and all associated database records permanently deleted.",
+    }), 200
+
+
+@app.delete("/api/admin/tasks/<task_id>/hard-delete")
+def hard_delete_task(task_id: str) -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin",))
+    if err:
+        return err
+
+    url = ctx["url"]
+    headers = ctx["headers"]
+
+    sub_del = requests.delete(
+        f"{url}/rest/v1/form_submissions",
+        params={"task_id": f"eq.{task_id}"},
+        headers=headers,
+        timeout=10,
+    )
+    if not sub_del.ok:
+        return jsonify({"error": "Could not delete task submissions."}), 500
+
+    task_del = requests.delete(
+        f"{url}/rest/v1/tasks",
+        params={"id": f"eq.{task_id}"},
+        headers=headers,
+        timeout=10,
+    )
+    if not task_del.ok:
+        return jsonify({"error": "Could not delete task."}), 500
+
+    return jsonify({
+        "deleted": True,
+        "message": "Task and all associated database records permanently deleted.",
+    }), 200
+
+
 @app.route("/", defaults={"req_path": ""})
 @app.route("/<path:req_path>")
 def serve_spa(req_path: str) -> Response:

@@ -780,7 +780,8 @@
       if (isAdmin) {
         adminBtns =
           '<button type="button" data-action="edit" data-id="' + escapeHtml(form.id) + '" class="btn btn-outline-primary btn-sm">Edit</button>' +
-          '<button type="button" data-action="delete" data-id="' + escapeHtml(form.id) + '" class="btn-icon btn-icon-danger" aria-label="Delete form"><span class="material-symbols-outlined text-title-md">delete</span></button>';
+          '<button type="button" data-action="delete" data-id="' + escapeHtml(form.id) + '" class="btn btn-sm bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">Archive</button>' +
+          '<button type="button" data-action="hard-delete" data-id="' + escapeHtml(form.id) + '" class="btn btn-sm text-white hover:opacity-90" style="background:#DC2626;"><span class="material-symbols-outlined text-[15px]">delete_forever</span><span>Hard Delete</span></button>';
       }
       var assignBtn = canManage
         ? '<button type="button" data-action="assign" data-id="' + escapeHtml(form.id) + '" class="btn btn-secondary btn-sm">Assign</button>'
@@ -870,10 +871,14 @@
           : 'Due ' + escapeHtml(formatDate(t.due_date));
         var reminderMsg = 'Reminder: Please complete "' + formTitle + '" for ' + t.store_name + (t.due_date ? ' (Due ' + t.due_date + ')' : '') + '.';
         var waUrl = 'https://wa.me/?text=' + encodeURIComponent(reminderMsg);
-        var actionHtml = !isDone
+        var isAdmin = Store.isAdmin();
+        var actionHtml = (!isDone
           ? '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm text-[12px]">WhatsApp Reminder</a>' +
             '<button type="button" data-copy-reminder="' + escapeHtml(reminderMsg) + '" class="btn-icon" title="Copy reminder"><span class="material-symbols-outlined text-title-md">content_copy</span></button>'
-          : '';
+          : '') +
+          (isAdmin
+            ? '<button type="button" data-tracker-hard-delete="' + escapeHtml(t.id) + '" class="btn btn-sm text-white text-[12px] hover:opacity-90" style="background:#DC2626;"><span class="material-symbols-outlined text-[14px]">delete_forever</span><span>Hard Delete</span></button>'
+            : '');
 
         return (
           '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md shadow-sm flex flex-wrap items-center justify-between gap-sm">' +
@@ -1339,7 +1344,8 @@
             '</div>' +
             '<div class="flex items-center gap-xs shrink-0">' +
               '<button type="button" data-open-task="' + escapeHtml(task.id) + '" class="btn btn-outline-primary btn-sm">' + (isDone ? 'Fill Again' : 'Open Form') + '</button>' +
-              (canManageTasks ? '<button type="button" data-delete-task="' + escapeHtml(task.id) + '" aria-label="Delete task" class="btn-icon btn-icon-danger"><span class="material-symbols-outlined text-title-md">delete</span></button>' : '') +
+              (canManageTasks ? '<button type="button" data-delete-task="' + escapeHtml(task.id) + '" aria-label="Delete task" class="btn btn-sm bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">Archive</button>' : '') +
+              (Store.isAdmin() ? '<button type="button" data-hard-delete-task="' + escapeHtml(task.id) + '" class="btn btn-sm text-white hover:opacity-90" style="background:#DC2626;"><span class="material-symbols-outlined text-[15px]">delete_forever</span><span>Hard Delete</span></button>' : '') +
             '</div>' +
           '</div>' +
         '</article>'
@@ -2410,12 +2416,33 @@
       });
     });
     if ($('tracker-list-container')) {
-      $('tracker-list-container').addEventListener('click', function (e) {
+      $('tracker-list-container').addEventListener('click', async function (e) {
         var copyBtn = e.target.closest('button[data-copy-reminder]');
         if (copyBtn && navigator.clipboard) {
           navigator.clipboard.writeText(copyBtn.getAttribute('data-copy-reminder')).then(function () {
             showToast('Reminder copied to clipboard!');
           }).catch(function () {});
+          return;
+        }
+        var hdBtn = e.target.closest('button[data-tracker-hard-delete]');
+        if (hdBtn && Store.isAdmin()) {
+          var okHd = await confirmActionDialog({
+            title: 'Hard Delete Task?',
+            message: 'Permanent Action: This will permanently delete this Task and ALL submitted store responses linked to it from the database. This cannot be undone.',
+            confirmText: 'Yes, Permanently Delete',
+            isDanger: true
+          });
+          if (!okHd) return;
+          hdBtn.disabled = true;
+          try {
+            var res = await Store.hardDeleteTask(hdBtn.getAttribute('data-tracker-hard-delete'));
+            showToast(res.message || 'Task permanently deleted.');
+            refreshLiveTracker(false);
+          } catch (err) {
+            showError(err);
+          } finally {
+            hdBtn.disabled = false;
+          }
         }
       });
     }
@@ -2459,6 +2486,24 @@
         appState.editingForm = JSON.parse(JSON.stringify(Store.getFormById(id)));
         appState.editingForm.isNew = false;
         navigate('form-builder');
+      } else if (action === 'hard-delete' && Store.isAdmin()) {
+        var okHdForm = await confirmActionDialog({
+          title: 'Hard Delete Form?',
+          message: 'Permanent Action: This will permanently delete this Form, all assigned tasks, and ALL submitted store responses from the database. This cannot be undone.',
+          confirmText: 'Yes, Permanently Delete',
+          isDanger: true
+        });
+        if (!okHdForm) return;
+        btn.disabled = true;
+        try {
+          var hdRes = await Store.hardDeleteForm(id);
+          showToast(hdRes.message || 'Form permanently deleted.');
+          renderFormsView();
+        } catch (err) {
+          showError(err);
+        } finally {
+          btn.disabled = false;
+        }
       } else if (action === 'delete' && Store.isAdmin()) {
         var delForm = Store.getFormById(id);
         var okDelForm = await confirmActionDialog({
@@ -2584,6 +2629,27 @@
       if (openBtn) {
         var t = Store.getTasks().find(function (x) { return x.id === openBtn.getAttribute('data-open-task'); });
         if (t) openFillFormModal(t.formId, t.id);
+        return;
+      }
+      var hdTaskBtn = e.target.closest('button[data-hard-delete-task]');
+      if (hdTaskBtn && Store.isAdmin()) {
+        var okHdTask = await confirmActionDialog({
+          title: 'Hard Delete Task?',
+          message: 'Permanent Action: This will permanently delete this Task and ALL submitted store responses linked to it from the database. This cannot be undone.',
+          confirmText: 'Yes, Permanently Delete',
+          isDanger: true
+        });
+        if (!okHdTask) return;
+        hdTaskBtn.disabled = true;
+        try {
+          var hdTaskRes = await Store.hardDeleteTask(hdTaskBtn.getAttribute('data-hard-delete-task'));
+          showToast(hdTaskRes.message || 'Task permanently deleted.');
+          renderTasksView();
+        } catch (err) {
+          showError(err);
+        } finally {
+          hdTaskBtn.disabled = false;
+        }
         return;
       }
       var delBtn = e.target.closest('button[data-delete-task]');

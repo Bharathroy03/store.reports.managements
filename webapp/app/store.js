@@ -1218,6 +1218,44 @@
       cache.submissions = cache.submissions.filter(function (s) { return s.formId !== id; });
     },
 
+    hardDeleteForm: async function (formId) {
+      if (!Store.isAdmin()) throw makeSafeError('Only admins can hard delete forms.', '42501');
+      checkRateLimit('write');
+      markLocalWrite();
+      var token = await Store.getAuthToken();
+      var deletedViaApi = false;
+      if (token) {
+        try {
+          var res = await withTimeout(fetch('/api/admin/forms/' + encodeURIComponent(formId) + '/hard-delete', {
+            method: 'DELETE',
+            headers: { 'Authorization': 'Bearer ' + token }
+          }), 12000);
+          if (res.ok) deletedViaApi = true;
+          else if (res.status === 403 || res.status === 401) {
+            var errJson = await res.json().catch(function () { return {}; });
+            throw makeSafeError(errJson.error || 'Admin access required.', '42501');
+          }
+        } catch (apiErr) {
+          if (apiErr && apiErr.code === '42501') throw apiErr;
+        }
+      }
+      if (!deletedViaApi) {
+        var sb = getClient();
+        await withTimeout(sb.from('form_submissions').delete().eq('form_id', formId));
+        await withTimeout(sb.from('tasks').delete().eq('form_id', formId));
+        await withTimeout(sb.from('form_questions').delete().eq('form_id', formId));
+        var formRes = await withTimeout(sb.from('forms').delete().eq('id', formId));
+        if (formRes.error) {
+          handlePotentialAuthError(formRes.error);
+          throw formRes.error;
+        }
+      }
+      cache.forms = cache.forms.filter(function (f) { return f.id !== formId; });
+      cache.tasks = cache.tasks.filter(function (t) { return t.formId !== formId; });
+      cache.submissions = cache.submissions.filter(function (s) { return s.formId !== formId; });
+      return { message: 'Form and all associated database records permanently deleted.' };
+    },
+
     getAuthToken: async function () {
       var sb = getClient();
       var sessRes = await withTimeout(sb.auth.getSession(), 6000);
@@ -1386,6 +1424,41 @@
         throw res.error;
       }
       cache.tasks = cache.tasks.filter(function (t) { return t.id !== id; });
+    },
+
+    hardDeleteTask: async function (taskId) {
+      if (!Store.isAdmin()) throw makeSafeError('Only admins can hard delete tasks.', '42501');
+      checkRateLimit('write');
+      markLocalWrite();
+      var token = await Store.getAuthToken();
+      var deletedViaApi = false;
+      if (token) {
+        try {
+          var res = await withTimeout(fetch('/api/admin/tasks/' + encodeURIComponent(taskId) + '/hard-delete', {
+            method: 'DELETE',
+            headers: { 'Authorization': 'Bearer ' + token }
+          }), 12000);
+          if (res.ok) deletedViaApi = true;
+          else if (res.status === 403 || res.status === 401) {
+            var errJson = await res.json().catch(function () { return {}; });
+            throw makeSafeError(errJson.error || 'Admin access required.', '42501');
+          }
+        } catch (apiErr) {
+          if (apiErr && apiErr.code === '42501') throw apiErr;
+        }
+      }
+      if (!deletedViaApi) {
+        var sb = getClient();
+        await withTimeout(sb.from('form_submissions').delete().eq('task_id', taskId));
+        var taskRes = await withTimeout(sb.from('tasks').delete().eq('id', taskId));
+        if (taskRes.error) {
+          handlePotentialAuthError(taskRes.error);
+          throw taskRes.error;
+        }
+      }
+      cache.tasks = cache.tasks.filter(function (t) { return t.id !== taskId; });
+      cache.submissions = cache.submissions.filter(function (s) { return s.taskId !== taskId; });
+      return { message: 'Task and all associated database records permanently deleted.' };
     },
 
     // --- Submissions ---
