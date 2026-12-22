@@ -2154,7 +2154,7 @@
           '</table>' +
           '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#FFFFFF;border-top:1px solid #E2E8F0;">' +
             '<span style="font-size:13.5px;font-weight:600;color:#334155;font-family:' + fontCss + ';">% Attach Bucket</span>' +
-            '<div style="padding:5px 14px;border-radius:6px;font-size:13px;font-weight:700;line-height:1.15;white-space:nowrap;text-align:center;background:' + bucket.bg + ';color:' + bucket.text + ';border:1px solid ' + bucket.border + ';font-family:Arial,Helvetica,sans-serif;">' + bucket.label + '</div>' +
+            '<div style="padding:2px 14px 8px 14px;border-radius:6px;font-size:13px;font-weight:700;line-height:1.2;white-space:nowrap;text-align:center;background:' + bucket.bg + ';color:' + bucket.text + ';border:1px solid ' + bucket.border + ';font-family:Arial,Helvetica,sans-serif;">' + bucket.label + '</div>' +
           '</div>' +
         '</div>' +
         focusHtml +
