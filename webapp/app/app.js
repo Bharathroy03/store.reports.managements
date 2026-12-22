@@ -4012,7 +4012,6 @@
         '<p class="text-[13px] text-slate-600 mt-2 leading-relaxed">Get instant WhatsApp-style lock-screen alerts when each 2-hour report slot starts.</p>' +
         '<div class="mt-5 flex flex-col gap-2">' +
           '<button id="push-modal-allow-btn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-[#1E3A8A] hover:bg-[#1E40AF] text-white text-[14px] font-semibold transition-colors cursor-pointer">Allow Notifications</button>' +
-          '<button id="push-modal-later-btn" type="button" class="w-full py-2 px-4 rounded-xl text-[13px] font-medium text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer">Later</button>' +
         '</div>' +
       '</div>';
 
@@ -4021,11 +4020,6 @@
     function closePushModal() {
       if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
     }
-
-    $('push-modal-later-btn').onclick = function () {
-      try { sessionStorage.setItem('push_prompt_dismissed', '1'); } catch (_) {}
-      closePushModal();
-    };
 
     $('push-modal-allow-btn').onclick = async function () {
       var allowBtn = $('push-modal-allow-btn');
@@ -4051,9 +4045,6 @@
     }
     if (Notification.permission === 'denied') return;
     if (Notification.permission === 'default') {
-      try {
-        if (sessionStorage.getItem('push_prompt_dismissed') === '1') return;
-      } catch (_) {}
       setTimeout(showPushPermissionModal, 350);
     }
   }
