@@ -2044,9 +2044,9 @@
     var totalAttachPct = totalVal > 0 ? (totalAttach / totalVal) * 100 : 0;
     var bucket = getAttachBucket(totalAttachPct);
 
-    var fontCss = "'Plus Jakarta Sans',Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-    var tdStyle = 'padding:12px 16px;font-size:13.5px;line-height:1.4;color:#0F172A;border-bottom:1px solid #E2E8F0;font-variant-numeric:tabular-nums;font-family:' + fontCss + ';';
-    var thStyle = 'padding:11px 16px;font-size:13px;line-height:1.3;font-weight:700;letter-spacing:0.01em;text-align:center;color:#FFFFFF;background:' + theme.gradient + ';font-family:' + fontCss + ';';
+    var fontCss = "'Times New Roman',Times,serif";
+    var tdStyle = 'padding:12px 16px;font-size:13.5px;line-height:1.4;color:#0F172A;border-bottom:1px solid #E2E8F0;font-variant-numeric:tabular-nums;font-family:' + fontCss + ' !important;';
+    var thStyle = 'padding:11px 16px;font-size:13px;line-height:1.3;font-weight:700;letter-spacing:0.01em;vertical-align:middle;color:#FFFFFF;background:#1E3A8A;font-family:' + fontCss + ' !important;';
 
     function formatProperLabel(str) {
       return String(str || '').trim().replace(/\b([a-z])([a-z]*)/g, function (_, first, rest) {
@@ -2067,8 +2067,8 @@
         '<div style="border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;background:#FFFFFF;">' +
           '<table style="width:100%;border-collapse:collapse;table-layout:fixed;">' +
             '<thead><tr>' +
-              '<th style="' + thStyle + 'width:70%;">Focus Parameters</th>' +
-              '<th style="' + thStyle + 'width:30%;">Value</th>' +
+              '<th style="' + thStyle + 'width:70%;text-align:left;">Focus Parameters</th>' +
+              '<th style="' + thStyle + 'width:30%;text-align:right;">Value</th>' +
             '</tr></thead>' +
             '<tbody>' +
               rFields.map(function (f, idx) {
@@ -2090,7 +2090,7 @@
     cardEl.style.borderRadius = '16px';
     cardEl.style.overflow = 'hidden';
     cardEl.style.border = '1px solid #E2E8F0';
-    cardEl.style.fontFamily = fontCss;
+    cardEl.style.setProperty('font-family', "'Times New Roman', Times, serif", 'important');
     cardEl.style.fontVariantNumeric = 'tabular-nums';
 
     cardEl.innerHTML =
@@ -2106,7 +2106,7 @@
       '</div>' +
       '<div style="padding:24px;display:flex;flex-direction:column;gap:20px;">' +
         '<div style="border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;background:#FFFFFF;">' +
-          '<div style="' + thStyle + '">Sales &amp; Achievement</div>' +
+          '<div style="' + thStyle + 'text-align:center;">Sales &amp; Achievement</div>' +
           '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#FFFFFF;border-bottom:1px solid #E2E8F0;">' +
             '<span style="font-size:13.5px;font-weight:600;color:#334155;">LYSDT</span>' +
             '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + lysdt.toLocaleString('en-IN') + '</span>' +
@@ -2137,9 +2137,9 @@
         '<div style="border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;background:#FFFFFF;">' +
           '<table style="width:100%;border-collapse:collapse;table-layout:fixed;">' +
             '<thead><tr>' +
-              '<th style="' + thStyle + 'width:50%;">Parameters</th>' +
-              '<th style="' + thStyle + 'width:25%;">Value</th>' +
-              '<th style="' + thStyle + 'width:25%;">% Attach</th>' +
+              '<th style="' + thStyle + 'width:50%;text-align:left;">Parameters</th>' +
+              '<th style="' + thStyle + 'width:25%;text-align:right;">Value</th>' +
+              '<th style="' + thStyle + 'width:25%;text-align:right;">% Attach</th>' +
             '</tr></thead>' +
             '<tbody>' +
               '<tr style="background:#FFFFFF;"><td style="' + tdStyle + 'font-weight:600;color:#334155;">VAS Value</td><td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;">' + vas.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + vasPct.toFixed(1) + '%</td></tr>' +
@@ -2154,7 +2154,7 @@
           '</table>' +
           '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#FFFFFF;border-top:1px solid #E2E8F0;">' +
             '<span style="font-size:13.5px;font-weight:600;color:#334155;font-family:' + fontCss + ';">% Attach Bucket</span>' +
-            '<div style="padding:2px 14px 8px 14px;border-radius:6px;font-size:13px;font-weight:700;line-height:1.2;white-space:nowrap;text-align:center;background:' + bucket.bg + ';color:' + bucket.text + ';border:1px solid ' + bucket.border + ';font-family:Arial,Helvetica,sans-serif;">' + bucket.label + '</div>' +
+            '<div style="padding:5px 14px;border-radius:6px;font-size:13px;font-weight:700;line-height:1.15;white-space:nowrap;text-align:center;background:' + bucket.bg + ';color:' + bucket.text + ';border:1px solid ' + bucket.border + ';font-family:Arial,Helvetica,sans-serif;">' + bucket.label + '</div>' +
           '</div>' +
         '</div>' +
         focusHtml +
