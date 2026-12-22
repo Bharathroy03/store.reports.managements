@@ -103,6 +103,49 @@
     return n;
   }
 
+  function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(text).catch(function () {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      });
+    }
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    return Promise.resolve();
+  }
+
+  async function shareTaskLink(info) {
+    var text = 'Hi ' + info.storeName + ', please complete "' + info.formTitle + '"' +
+      (info.dueDate ? ' (Due: ' + formatDate(info.dueDate) + ')' : '') +
+      ': ' + info.url;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: info.formTitle + ' — ' + info.storeName,
+          text: text,
+          url: info.url
+        });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener,noreferrer');
+  }
+
   function formatDate(isoOrDate) {
     if (!isoOrDate) return '—';
     var d = new Date(String(isoOrDate).length === 10 ? isoOrDate + 'T00:00:00' : isoOrDate);
@@ -880,6 +923,7 @@
           : '';
         var actionHtml =
           (taskUrl ? '<button type="button" data-copy-task-link="' + escapeHtml(taskUrl) + '" class="btn btn-secondary btn-sm text-[12px]">Copy Link</button>' : '') +
+          (taskUrl ? '<button type="button" data-share-task-link="' + escapeHtml(taskUrl) + '" data-share-store="' + escapeHtml(t.store_name) + '" data-share-form="' + escapeHtml(formTitle) + '" data-share-due="' + escapeHtml(t.due_date || '') + '" class="btn btn-secondary btn-sm text-[12px]">Share</button>' : '') +
           '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm text-[12px]">WhatsApp</a>' +
           (isAdmin
             ? '<button type="button" data-tracker-hard-delete="' + escapeHtml(t.id) + '" class="btn btn-sm text-white text-[12px] hover:opacity-90" style="background:#DC2626;"><span class="material-symbols-outlined text-[14px]">delete_forever</span><span>Hard Delete</span></button>'
@@ -1387,6 +1431,7 @@
             '<div class="flex flex-wrap items-center gap-xs shrink-0">' +
               '<button type="button" data-open-task="' + escapeHtml(task.id) + '" class="btn btn-outline-primary btn-sm">' + (isDone ? 'Fill Again' : 'Complete Task') + '</button>' +
               (taskUrl ? '<button type="button" data-copy-task-link="' + escapeHtml(taskUrl) + '" class="btn btn-secondary btn-sm">Copy Link</button>' : '') +
+              (taskUrl ? '<button type="button" data-share-task-link="' + escapeHtml(taskUrl) + '" data-share-store="' + escapeHtml(storeName) + '" data-share-form="' + escapeHtml(formTitle) + '" data-share-due="' + escapeHtml(task.dueDate || '') + '" class="btn btn-secondary btn-sm">Share</button>' : '') +
               (canManageTasks ? '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">WhatsApp</a>' : '') +
               (canManageTasks ? '<button type="button" data-delete-task="' + escapeHtml(task.id) + '" aria-label="Delete task" class="btn btn-sm bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">Archive</button>' : '') +
               (Store.isAdmin() ? '<button type="button" data-hard-delete-task="' + escapeHtml(task.id) + '" class="btn btn-sm text-white hover:opacity-90" style="background:#DC2626;"><span class="material-symbols-outlined text-[15px]">delete_forever</span><span>Hard Delete</span></button>' : '') +
@@ -2462,12 +2507,22 @@
     if ($('tracker-list-container')) {
       $('tracker-list-container').addEventListener('click', async function (e) {
         var copyLinkBtn = e.target.closest('button[data-copy-task-link]');
-        if (copyLinkBtn && navigator.clipboard) {
-          navigator.clipboard.writeText(copyLinkBtn.getAttribute('data-copy-task-link')).then(function () {
+        if (copyLinkBtn) {
+          copyTextToClipboard(copyLinkBtn.getAttribute('data-copy-task-link')).then(function () {
             copyLinkBtn.textContent = 'Copied!';
             showToast('Store task link copied!');
             setTimeout(function () { copyLinkBtn.textContent = 'Copy Link'; }, 1500);
-          }).catch(function () {});
+          });
+          return;
+        }
+        var shareLinkBtn = e.target.closest('button[data-share-task-link]');
+        if (shareLinkBtn) {
+          shareTaskLink({
+            url: shareLinkBtn.getAttribute('data-share-task-link'),
+            storeName: shareLinkBtn.getAttribute('data-share-store') || 'Store',
+            formTitle: shareLinkBtn.getAttribute('data-share-form') || 'Task',
+            dueDate: shareLinkBtn.getAttribute('data-share-due') || ''
+          });
           return;
         }
         var copyBtn = e.target.closest('button[data-copy-reminder]');
@@ -2679,12 +2734,22 @@
     });
     $('tasks-list-container').addEventListener('click', async function (e) {
       var copyLinkBtn = e.target.closest('button[data-copy-task-link]');
-      if (copyLinkBtn && navigator.clipboard) {
-        navigator.clipboard.writeText(copyLinkBtn.getAttribute('data-copy-task-link')).then(function () {
+      if (copyLinkBtn) {
+        copyTextToClipboard(copyLinkBtn.getAttribute('data-copy-task-link')).then(function () {
           copyLinkBtn.textContent = 'Copied!';
           showToast('Store task link copied!');
           setTimeout(function () { copyLinkBtn.textContent = 'Copy Link'; }, 1500);
-        }).catch(function () {});
+        });
+        return;
+      }
+      var shareLinkBtn = e.target.closest('button[data-share-task-link]');
+      if (shareLinkBtn) {
+        shareTaskLink({
+          url: shareLinkBtn.getAttribute('data-share-task-link'),
+          storeName: shareLinkBtn.getAttribute('data-share-store') || 'Store',
+          formTitle: shareLinkBtn.getAttribute('data-share-form') || 'Task',
+          dueDate: shareLinkBtn.getAttribute('data-share-due') || ''
+        });
         return;
       }
       var openBtn = e.target.closest('button[data-open-task]');
