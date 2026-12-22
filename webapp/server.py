@@ -1370,12 +1370,12 @@ def push_subscribe() -> Tuple[Response, int]:
     return jsonify({"subscribed": True}), 200
 
 
-@app.post("/api/push/notify-pending-slot")
-def push_notify_pending_slot() -> Tuple[Response, int]:
-    ctx, err = _verify_forms_caller(("admin", "asm"))
-    if err:
-        return err
-
+def _send_slot_push_notifications(
+    supabase_url: str,
+    db_headers: Dict[str, str],
+    target_slot: Dict[str, Any],
+    is_slot_start: bool = False,
+) -> Tuple[Response, int]:
     pub_key, priv_key, claims_email = _get_vapid_config()
     if not pub_key or not priv_key:
         return jsonify({"error": "VAPID keys are not configured on this server."}), 503
@@ -1385,8 +1385,99 @@ def push_notify_pending_slot() -> Tuple[Response, int]:
     except ImportError:
         return jsonify({"error": "pywebpush is not installed on this server."}), 500
 
+    today_ist = datetime.now(IST).date().isoformat()
+    p_res = requests.get(
+        f"{supabase_url}/rest/v1/profiles",
+        params={"role": "in.(store_manager,member)", "select": "id,name"},
+        headers=db_headers,
+        timeout=10,
+    )
+    stores = p_res.json() if p_res.ok and p_res.content else []
+
+    ping_res = requests.get(
+        f"{supabase_url}/rest/v1/scorecard_pings",
+        params={"log_date": f"eq.{today_ist}", "slot_id": f"eq.{target_slot['id']}", "select": "store_id"},
+        headers=db_headers,
+        timeout=10,
+    )
+    completed_ids = {r.get("store_id") for r in (ping_res.json() if ping_res.ok and ping_res.content else []) if r.get("store_id")}
+    pending_stores = {st["id"]: (st.get("name") or "Store") for st in stores if st.get("id") and st["id"] not in completed_ids}
+
+    if not pending_stores:
+        return jsonify({
+            "slot_id": target_slot["id"],
+            "slot_label": target_slot["label"],
+            "pending_stores": 0,
+            "sent": 0,
+            "message": "All stores have already exported for this slot!",
+        }), 200
+
+    sub_res = requests.get(
+        f"{supabase_url}/rest/v1/push_subscriptions",
+        params={"select": "id,store_id,endpoint,subscription_json"},
+        headers=db_headers,
+        timeout=10,
+    )
+    all_subs = sub_res.json() if sub_res.ok and sub_res.content else []
+    target_subs = [s for s in all_subs if s.get("store_id") in pending_stores and isinstance(s.get("subscription_json"), dict)]
+
+    sent = 0
+    failed = 0
+    title_prefix = "Slot Started" if is_slot_start else "Scorecard Reminder"
+    for sub_row in target_subs:
+        store_name = pending_stores.get(sub_row.get("store_id"), "Store")
+        body_msg = (
+            f"{store_name}: Window is now open! Please export & share your scorecard PNG."
+            if is_slot_start
+            else f"{store_name}: Please export & share your scorecard PNG now."
+        )
+        payload = json.dumps({
+            "title": f"{title_prefix} • {target_slot['label']}",
+            "body": body_msg,
+            "url": "/reports/create",
+        })
+        try:
+            webpush(
+                subscription_info=sub_row["subscription_json"],
+                data=payload,
+                vapid_private_key=priv_key,
+                vapid_claims={"sub": claims_email},
+                ttl=3600,
+            )
+            sent += 1
+        except WebPushException as exc:
+            failed += 1
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            if status_code in (404, 410) and sub_row.get("id"):
+                try:
+                    requests.delete(
+                        f"{supabase_url}/rest/v1/push_subscriptions",
+                        params={"id": f"eq.{sub_row['id']}"},
+                        headers=db_headers,
+                        timeout=5,
+                    )
+                except Exception:
+                    pass
+        except Exception:
+            failed += 1
+
+    return jsonify({
+        "slot_id": target_slot["id"],
+        "slot_label": target_slot["label"],
+        "pending_stores": len(pending_stores),
+        "subscribed_devices": len(target_subs),
+        "sent": sent,
+        "failed": failed,
+    }), 200
+
+
+@app.post("/api/push/notify-pending-slot")
+def push_notify_pending_slot() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm"))
+    if err:
+        return err
+
     now_ist = datetime.now(IST)
-    today_ist = now_ist.date().isoformat()
     now_time = now_ist.time().replace(tzinfo=None)
     target_slot = _get_active_ist_slot(now_ist)
     if not target_slot:
@@ -1411,84 +1502,33 @@ def push_notify_pending_slot() -> Tuple[Response, int]:
         if service_key
         else ctx["headers"]
     )
+    return _send_slot_push_notifications(ctx["url"], db_headers, target_slot, is_slot_start=False)
 
-    p_res = requests.get(
-        f"{ctx['url']}/rest/v1/profiles",
-        params={"role": "in.(store_manager,member)", "select": "id,name"},
-        headers=db_headers,
-        timeout=10,
-    )
-    stores = p_res.json() if p_res.ok and p_res.content else []
 
-    ping_res = requests.get(
-        f"{ctx['url']}/rest/v1/scorecard_pings",
-        params={"log_date": f"eq.{today_ist}", "slot_id": f"eq.{target_slot['id']}", "select": "store_id"},
-        headers=db_headers,
-        timeout=10,
-    )
-    completed_ids = {r.get("store_id") for r in (ping_res.json() if ping_res.ok and ping_res.content else []) if r.get("store_id")}
-    pending_stores = {st["id"]: (st.get("name") or "Store") for st in stores if st.get("id") and st["id"] not in completed_ids}
+@app.route("/api/cron/slot-start", methods=["GET", "POST"])
+def cron_slot_start() -> Tuple[Response, int]:
+    file_env = _load_env_file(ROOT_ENV_LOCAL)
+    cron_secret = (os.environ.get("CRON_SECRET") or file_env.get("CRON_SECRET") or "").strip()
+    auth_header = request.headers.get("Authorization", "")
+    token = re.sub(r"^Bearer\s+", "", auth_header, flags=re.IGNORECASE).strip()
+    if not cron_secret or token != cron_secret:
+        return jsonify({"error": "Unauthorized"}), 401
 
-    if not pending_stores:
-        return jsonify({
-            "slot_id": target_slot["id"],
-            "slot_label": target_slot["label"],
-            "pending_stores": 0,
-            "sent": 0,
-            "message": "All stores have already exported for this slot!",
-        }), 200
+    supabase_url, service_key = _get_supabase_config()
+    if not supabase_url or not service_key:
+        return jsonify({"error": "Server configuration missing."}), 500
 
-    sub_res = requests.get(
-        f"{ctx['url']}/rest/v1/push_subscriptions",
-        params={"select": "id,store_id,endpoint,subscription_json"},
-        headers=db_headers,
-        timeout=10,
-    )
-    all_subs = sub_res.json() if sub_res.ok and sub_res.content else []
-    target_subs = [s for s in all_subs if s.get("store_id") in pending_stores and isinstance(s.get("subscription_json"), dict)]
+    now_ist = datetime.now(IST)
+    target_slot = _get_active_ist_slot(now_ist)
+    if not target_slot:
+        return jsonify({"slot_id": None, "sent": 0, "message": "Not inside an official IST slot start window."}), 200
 
-    sent = 0
-    failed = 0
-    for sub_row in target_subs:
-        store_name = pending_stores.get(sub_row.get("store_id"), "Store")
-        payload = json.dumps({
-            "title": f"Scorecard Reminder • {target_slot['label']}",
-            "body": f"{store_name}: Please export & share your scorecard PNG now.",
-            "url": "/reports/create",
-        })
-        try:
-            webpush(
-                subscription_info=sub_row["subscription_json"],
-                data=payload,
-                vapid_private_key=priv_key,
-                vapid_claims={"sub": claims_email},
-                ttl=3600,
-            )
-            sent += 1
-        except WebPushException as exc:
-            failed += 1
-            status_code = getattr(getattr(exc, "response", None), "status_code", None)
-            if status_code in (404, 410) and sub_row.get("id"):
-                try:
-                    requests.delete(
-                        f"{ctx['url']}/rest/v1/push_subscriptions",
-                        params={"id": f"eq.{sub_row['id']}"},
-                        headers=db_headers,
-                        timeout=5,
-                    )
-                except Exception:
-                    pass
-        except Exception:
-            failed += 1
-
-    return jsonify({
-        "slot_id": target_slot["id"],
-        "slot_label": target_slot["label"],
-        "pending_stores": len(pending_stores),
-        "subscribed_devices": len(target_subs),
-        "sent": sent,
-        "failed": failed,
-    }), 200
+    db_headers = {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Content-Type": "application/json",
+    }
+    return _send_slot_push_notifications(supabase_url, db_headers, target_slot, is_slot_start=True)
 
 
 @app.get("/api/public/task/<public_token>")

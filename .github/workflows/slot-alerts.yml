@@ -1,0 +1,17 @@
+name: 5-Slot Scorecard Start Alerts
+
+on:
+  schedule:
+    # IST = UTC+5:30 -> 12:00 PM, 2:00 PM, 4:00 PM, 6:00 PM, 9:00 PM IST
+    - cron: '30 6,8,10,12,15 * * *'
+  workflow_dispatch:
+
+jobs:
+  notify-slot-start:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Slot Start Push Notifications
+        run: |
+          curl -fsS -X POST "https://store-reports-managements.vercel.app/api/cron/slot-start" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json"
