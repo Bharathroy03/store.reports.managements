@@ -13,6 +13,25 @@
   var ALLOWED_LOGO_EXTS = /\.(png|jpe?g|webp)$/i;
   var EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+  var ROLE_META = {
+    admin: {
+      label: 'Admin',
+      badgeClass: 'bg-purple-100 text-purple-800 border border-purple-200'
+    },
+    asm: {
+      label: 'Area Sales Manager',
+      badgeClass: 'bg-indigo-100 text-indigo-800 border border-indigo-200'
+    },
+    store_manager: {
+      label: 'Store Manager',
+      badgeClass: 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+    }
+  };
+
+  function getRoleMeta(role) {
+    return ROLE_META[role] || ROLE_META.store_manager;
+  }
+
   var PAGE_LABELS = [
     { key: 'reports',       label: 'Reports (View)' },
     { key: 'tasks',         label: 'Assigned Tasks' },
@@ -762,9 +781,9 @@
   // --- VIEW: TASKS ---
   function renderTasksView() {
     var user = Store.getSessionUser();
-    var isAdmin = Store.isAdmin();
+    var canManageTasks = Store.canManageTasks();
     var allTasks = Store.getTasks();
-    var visibleTasks = isAdmin ? allTasks : allTasks.filter(function (t) { return t.assigneeId === user.id; });
+    var visibleTasks = canManageTasks ? allTasks : allTasks.filter(function (t) { return t.assigneeId === user.id; });
     var filtered = appState.taskFilter === 'All'
       ? visibleTasks
       : visibleTasks.filter(function (t) { return t.status === appState.taskFilter; });
@@ -772,7 +791,7 @@
     configureHeader({
       title: 'Assigned Tasks',
       subtitle: visibleTasks.length + ' total · ' + visibleTasks.filter(function (t) { return t.status === 'Pending'; }).length + ' pending',
-      actionsHtml: isAdmin
+      actionsHtml: canManageTasks
         ? '<button id="assign-task-btn" type="button" class="btn btn-primary btn-sm"><span class="material-symbols-outlined text-body-md">add</span><span>Assign</span></button>'
         : '<button id="logout-header-btn" type="button" class="btn btn-secondary btn-sm">Sign Out</button>',
       onBindActions: function () {
@@ -789,7 +808,7 @@
     var container = $('tasks-list-container');
     if (filtered.length === 0) {
       container.innerHTML = '<div class="p-2xl text-center rounded-lg border border-dashed border-light-outline-variant bg-light-surface-container-lowest text-body-sm text-light-on-surface-variant flex flex-col items-center gap-sm">' +
-        '<span>' + (isAdmin ? 'No tasks yet. Assign a form to get started.' : 'No tasks match this filter.') + '</span>' +
+        '<span>' + (canManageTasks ? 'No tasks yet. Assign a form to a Store Manager to get started.' : 'No tasks match this filter.') + '</span>' +
         (Store.hasPageAccess('forms') ? '<a href="/forms" data-link class="btn btn-outline-primary btn-sm">Browse Forms</a>' : '') +
         '</div>';
       return;
@@ -821,7 +840,7 @@
             '</div>' +
             '<div class="flex items-center gap-xs shrink-0">' +
               '<button type="button" data-open-task="' + escapeHtml(task.id) + '" class="btn btn-outline-primary btn-sm">' + (isDone ? 'Fill Again' : 'Open Form') + '</button>' +
-              (isAdmin ? '<button type="button" data-delete-task="' + escapeHtml(task.id) + '" aria-label="Delete task" class="btn-icon btn-icon-danger"><span class="material-symbols-outlined text-title-md">delete</span></button>' : '') +
+              (canManageTasks ? '<button type="button" data-delete-task="' + escapeHtml(task.id) + '" aria-label="Delete task" class="btn-icon btn-icon-danger"><span class="material-symbols-outlined text-title-md">delete</span></button>' : '') +
             '</div>' +
           '</div>' +
         '</article>'
@@ -830,14 +849,14 @@
   }
 
   function openAssignTaskModal() {
-    if (!Store.isAdmin()) return;
+    if (!Store.canManageTasks()) return;
     var forms = Store.getForms();
-    var users = Store.getUsers();
+    var storeManagers = Store.getUsers().filter(function (u) { return u.role === 'store_manager'; });
     if (forms.length === 0) return showToast('Create a form first before assigning a task.', 'error');
-    if (users.length === 0) return showToast('No team members available to assign.', 'error');
+    if (storeManagers.length === 0) return showToast('No Store Manager accounts available to assign.', 'error');
 
     var formOpts = forms.map(function (f) { return '<option value="' + escapeHtml(f.id) + '">' + escapeHtml(f.title) + '</option>'; }).join('');
-    var userOpts = users.map(function (u) { return '<option value="' + escapeHtml(u.id) + '">' + escapeHtml(u.name) + ' (' + escapeHtml(u.role) + ')</option>'; }).join('');
+    var userOpts = storeManagers.map(function (u) { return '<option value="' + escapeHtml(u.id) + '">' + escapeHtml(u.name) + '</option>'; }).join('');
     var defaultDue = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 
     openModal('Assign New Task',
@@ -1353,7 +1372,7 @@
     var isAdmin = Store.isAdmin();
     var users = Store.getUsers();
 
-    var memberCount = users.filter(function (u) { return u.role === 'member'; }).length;
+    var memberCount = users.filter(function (u) { return u.role === 'store_manager'; }).length;
     $('create-user-btn').hidden = !isAdmin;
     $('bulk-access-btn').hidden = !isAdmin || memberCount === 0;
     $('users-heading').textContent = isAdmin ? 'Team Members' : 'My Profile';
@@ -1363,15 +1382,14 @@
 
     configureHeader({
       title: isAdmin ? 'Users' : 'Profile',
-      subtitle: isAdmin ? users.length + (users.length === 1 ? ' member' : ' members') : currentUser.role,
+      subtitle: isAdmin ? users.length + (users.length === 1 ? ' member' : ' members') : getRoleMeta(currentUser.role).label,
       actionsHtml: '<button id="logout-header-btn" type="button" class="btn btn-secondary btn-sm">Sign Out</button>',
       onBindActions: function () { $('logout-header-btn').onclick = handleLogout; }
     });
 
     $('users-list-container').innerHTML = users.map(function (u) {
-      var roleBadge = u.role === 'admin'
-        ? 'bg-light-primary-container text-light-on-primary-container'
-        : 'bg-light-surface border border-light-outline-variant text-light-on-surface-variant';
+      var roleInfo = getRoleMeta(u.role);
+      var roleBadge = roleInfo.badgeClass;
       var isSelf = u.id === currentUser.id;
       var accessBadges = u.role === 'admin'
         ? '<span class="px-sm py-0.5 rounded-full text-label-sm bg-light-success-container text-light-on-success-container">All Pages</span>'
@@ -1397,7 +1415,7 @@
                 '<div class="text-body-sm text-light-on-surface-variant truncate">' + escapeHtml(u.email) + '</div>' +
               '</div>' +
             '</div>' +
-            '<span class="px-sm py-xs rounded-full text-label-sm capitalize shrink-0 ' + roleBadge + '">' + escapeHtml(u.role) + '</span>' +
+            '<span class="px-sm py-xs rounded-full text-label-sm font-medium shrink-0 ' + roleBadge + '">' + escapeHtml(roleInfo.label) + '</span>' +
           '</div>' +
           '<div class="pt-sm border-t border-light-outline-variant flex flex-wrap items-center justify-between gap-sm">' +
             '<div class="flex flex-wrap items-center gap-xs min-w-0">' + accessBadges + '</div>' +
@@ -1410,13 +1428,14 @@
 
   function openCreateUserModal() {
     if (!Store.isAdmin()) return;
+    var defaultPages = ['forms', 'tasks', 'reports', 'create-report'];
     openModal('Create Store User',
       '<form id="admin-create-user-form" class="flex flex-col gap-md">' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Store Name</span><input name="name" type="text" required maxlength="80" placeholder="Enter store name" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Store Name / Name</span><input name="name" type="text" required maxlength="80" placeholder="Enter store or manager name" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Email Address</span><input name="email" type="email" required maxlength="254" placeholder="store@company.com" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Password (min 8 chars)</span><input name="password" type="password" required minlength="8" maxlength="128" placeholder="Temporary password" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Role</span><select id="cu-role" name="role" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"><option value="member">Member (restricted)</option><option value="admin">Admin (all access)</option></select></label>' +
-        '<div class="flex flex-col gap-xs"><span class="text-label-md">Allowed Pages</span><div id="cu-pages-wrap">' + renderPageCheckboxGrid(['reports'], false) + '</div></div>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Role</span><select id="cu-role" name="role" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"><option value="store_manager" selected>Store Manager</option><option value="asm">Area Sales Manager</option><option value="admin">Admin</option></select></label>' +
+        '<div class="flex flex-col gap-xs"><span class="text-label-md">Allowed Pages</span><div id="cu-pages-wrap">' + renderPageCheckboxGrid(defaultPages, false) + '</div></div>' +
         '<label class="flex items-start gap-sm p-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm text-light-on-surface cursor-pointer">' +
           '<input id="cu-admin-approve" name="adminApproved" type="checkbox" required class="mt-0.5 rounded border-light-outline-variant text-light-primary focus:ring-light-primary">' +
           '<span><strong>Admin Approval:</strong> I approve creating this user account.</span>' +
@@ -1426,8 +1445,9 @@
     );
 
     $('cu-role').onchange = function () {
-      var isAdm = $('cu-role').value === 'admin';
-      $('cu-pages-wrap').innerHTML = renderPageCheckboxGrid(isAdm ? Store.ALL_PAGES : ['reports'], isAdm);
+      var roleVal = $('cu-role').value;
+      var isAdm = roleVal === 'admin';
+      $('cu-pages-wrap').innerHTML = renderPageCheckboxGrid(isAdm ? Store.ALL_PAGES : defaultPages, isAdm);
     };
 
     $('admin-create-user-form').onsubmit = async function (e) {
@@ -1470,17 +1490,19 @@
 
     openModal('Edit User & Page Access',
       '<form id="admin-edit-user-form" class="flex flex-col gap-md">' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Store Name</span><input name="name" type="text" required maxlength="80" value="' + escapeHtml(u.name) + '" placeholder="Enter store name" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Store Name / Name</span><input name="name" type="text" required maxlength="80" value="' + escapeHtml(u.name) + '" placeholder="Enter store or manager name" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
         '<div class="text-body-sm text-light-on-surface-variant">Email: <strong>' + escapeHtml(u.email) + '</strong></div>' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Role</span><select id="eu-role" name="role" ' + (isSelf ? 'disabled' : '') + ' class="w-full px-md py-sm rounded-lg border border-light-outline-variant"><option value="member"' + (u.role === 'member' ? ' selected' : '') + '>Member (restricted)</option><option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>Admin (all access)</option></select></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Role</span><select id="eu-role" name="role" ' + (isSelf ? 'disabled' : '') + ' class="w-full px-md py-sm rounded-lg border border-light-outline-variant"><option value="store_manager"' + (u.role === 'store_manager' ? ' selected' : '') + '>Store Manager</option><option value="asm"' + (u.role === 'asm' ? ' selected' : '') + '>Area Sales Manager</option><option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>Admin</option></select></label>' +
         '<div class="flex flex-col gap-xs"><span class="text-label-md">Allowed Pages (updates live!)</span><div id="eu-pages-wrap">' + renderPageCheckboxGrid(u.allowedPages || [], u.role === 'admin') + '</div></div>' +
         '<button type="submit" id="eu-submit-btn" class="btn btn-primary btn-lg btn-block">Save Changes</button>' +
       '</form>'
     );
 
     $('eu-role').onchange = function () {
-      var isAdm = $('eu-role').value === 'admin';
-      $('eu-pages-wrap').innerHTML = renderPageCheckboxGrid(isAdm ? Store.ALL_PAGES : (u.allowedPages || ['reports']), isAdm);
+      var roleVal = $('eu-role').value;
+      var isAdm = roleVal === 'admin';
+      var fallbackPages = ['forms', 'tasks', 'reports', 'create-report'];
+      $('eu-pages-wrap').innerHTML = renderPageCheckboxGrid(isAdm ? Store.ALL_PAGES : (u.allowedPages || fallbackPages), isAdm);
     };
 
     $('admin-edit-user-form').onsubmit = async function (e) {
@@ -1511,17 +1533,17 @@
 
   function openBulkMembersAccessModal() {
     if (!Store.isAdmin()) return;
-    var members = Store.getUsers().filter(function (u) { return u.role === 'member'; });
+    var members = Store.getUsers().filter(function (u) { return u.role === 'store_manager'; });
     if (!members.length) {
-      showToast('No member accounts found to update.', 'error');
+      showToast('No Store Manager accounts found to update.', 'error');
       return;
     }
 
-    var currentMemberPages = Array.isArray(members[0].allowedPages) ? members[0].allowedPages.slice() : ['reports'];
+    var currentMemberPages = Array.isArray(members[0].allowedPages) ? members[0].allowedPages.slice() : ['forms', 'tasks', 'reports', 'create-report'];
 
-    openModal('All Members Access (' + members.length + ')',
+    openModal('All Store Managers Access (' + members.length + ')',
       '<form id="admin-bulk-access-form" class="flex flex-col gap-md">' +
-        '<p class="text-body-sm text-light-on-surface-variant">Select which pages <strong>all ' + members.length + ' member accounts</strong> can access. Admin accounts keep full access.</p>' +
+        '<p class="text-body-sm text-light-on-surface-variant">Select which pages <strong>all ' + members.length + ' Store Manager accounts</strong> can access. Admin accounts keep full access.</p>' +
         '<div class="flex flex-wrap items-center gap-xs">' +
           '<button type="button" id="bulk-preset-reports" class="btn btn-secondary btn-sm">Reports Only</button>' +
           '<button type="button" id="bulk-preset-all" class="btn btn-secondary btn-sm">Select All</button>' +
@@ -1755,7 +1777,7 @@
         return;
       }
       var delBtn = e.target.closest('button[data-delete-task]');
-      if (delBtn && Store.isAdmin()) {
+      if (delBtn && Store.canManageTasks()) {
         delBtn.disabled = true;
         try {
           await Store.deleteTask(delBtn.getAttribute('data-delete-task'));
@@ -1914,7 +1936,7 @@
         return;
       }
       var delBtn = e.target.closest('button[data-delete-user]');
-      if (delBtn && Store.isAdmin()) {
+      if (delBtn && Store.canManageTasks()) {
         openDeleteUserModal(delBtn.getAttribute('data-delete-user'));
       }
     });

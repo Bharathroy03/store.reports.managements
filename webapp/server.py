@@ -68,11 +68,21 @@ def _get_supabase_config() -> Tuple[str, str]:
     return url, service_key
 
 
+VALID_ROLES = {"admin", "asm", "store_manager"}
+
+
+def _normalize_role(raw: Any) -> str:
+    val = str(raw or "").strip().lower()
+    if val in VALID_ROLES:
+        return val
+    return "store_manager"
+
+
 def _sanitize_pages(pages: Any, role: str) -> List[str]:
     if role == "admin":
         return list(ALL_PAGES)
     if not isinstance(pages, list):
-        return ["reports"]
+        return ["forms", "tasks", "reports", "create-report"]
     seen: List[str] = []
     for p in pages:
         if isinstance(p, str) and p in ALL_PAGES and p not in seen:
@@ -188,7 +198,7 @@ def admin_users() -> Tuple[Response, int]:
         name = str(body.get("name") or "").strip()
         email = str(body.get("email") or "").strip().lower()
         password = str(body.get("password") or "")
-        role = "admin" if body.get("role") == "admin" else "member"
+        role = _normalize_role(body.get("role"))
         allowed_pages = _sanitize_pages(body.get("allowed_pages"), role)
 
         if len(name) < 2 or len(name) > 80:
@@ -240,7 +250,7 @@ def admin_users() -> Tuple[Response, int]:
         user_id = str(body.get("id") or "").strip()
         if not user_id:
             return jsonify({"error": "User ID is required."}), 400
-        role = "admin" if body.get("role") == "admin" else "member"
+        role = _normalize_role(body.get("role"))
         name = str(body.get("name") or "").strip()
         password = str(body.get("password") or "")
         allowed_pages = _sanitize_pages(body.get("allowed_pages"), role)
@@ -280,10 +290,10 @@ def admin_users() -> Tuple[Response, int]:
         return jsonify({"user": rows[0]}), 200
 
     if action == "bulk_update_access":
-        allowed_pages = _sanitize_pages(body.get("allowed_pages"), "member")
+        allowed_pages = _sanitize_pages(body.get("allowed_pages"), "store_manager")
         upd_res = requests.patch(
             f"{supabase_url}/rest/v1/profiles",
-            params={"role": "eq.member"},
+            params={"role": "in.(store_manager,member)"},
             headers={**admin_headers, "Prefer": "return=representation"},
             json={"allowed_pages": allowed_pages},
             timeout=10,

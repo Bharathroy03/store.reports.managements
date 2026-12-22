@@ -24,9 +24,15 @@ function json(data: unknown, status = 200) {
   });
 }
 
+function normalizeRole(input: unknown): string {
+  const val = String(input || "").trim().toLowerCase();
+  if (val === "admin" || val === "asm" || val === "store_manager") return val;
+  return "store_manager";
+}
+
 function sanitizePages(input: unknown, role: string): string[] {
   if (role === "admin") return [...ALL_PAGES];
-  if (!Array.isArray(input)) return ["reports"];
+  if (!Array.isArray(input)) return ["forms", "tasks", "reports", "create-report"];
   return input
     .filter((p): p is string => typeof p === "string" && ALL_PAGES.includes(p))
     .filter((v, i, a) => a.indexOf(v) === i);
@@ -89,7 +95,7 @@ Deno.serve(async (req: Request) => {
       const name = String(body?.name || "").trim();
       const email = String(body?.email || "").trim().toLowerCase();
       const password = String(body?.password || "");
-      const role = body?.role === "admin" ? "admin" : "member";
+      const role = normalizeRole(body?.role);
       const allowedPages = sanitizePages(body?.allowed_pages, role);
 
       if (name.length < 2 || name.length > 80) {

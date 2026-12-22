@@ -199,10 +199,17 @@
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
 
-  var DEFAULT_MEMBER_PAGES = ['reports', 'create-report'];
+  var DEFAULT_MEMBER_PAGES = ['forms', 'tasks', 'reports', 'create-report'];
+
+  function normalizeRole(rawRole) {
+    var val = String(rawRole || '').trim().toLowerCase();
+    if (val === 'admin' || val === 'asm' || val === 'store_manager') return val;
+    return 'store_manager';
+  }
 
   function sanitizeAllowedPages(pages, role) {
-    if (role === 'admin') return ALL_PAGES.slice();
+    var normRole = normalizeRole(role);
+    if (normRole === 'admin') return ALL_PAGES.slice();
     if (!Array.isArray(pages)) return DEFAULT_MEMBER_PAGES.slice();
     var out = [];
     pages.forEach(function (p) {
@@ -255,7 +262,7 @@
   }
 
   function mapProfileRow(row) {
-    var role = row.role === 'admin' ? 'admin' : 'member';
+    var role = normalizeRole(row.role);
     return {
       id: row.id,
       name: row.name,
@@ -500,9 +507,20 @@
       return !!(cache.currentUser && cache.currentUser.role === 'admin');
     },
 
+    isAsm: function () {
+      return !!(cache.currentUser && cache.currentUser.role === 'asm');
+    },
+
+    canManageTasks: function () {
+      return !!(cache.currentUser && (cache.currentUser.role === 'admin' || cache.currentUser.role === 'asm'));
+    },
+
     hasPageAccess: function (pageKey) {
       if (!cache.currentUser) return false;
       if (cache.currentUser.role === 'admin') return true;
+      if (cache.currentUser.role === 'asm' && (pageKey === 'users' || pageKey === 'report-format' || pageKey === 'form-builder')) {
+        return false;
+      }
       var pages = cache.currentUser.allowedPages || [];
       return pages.indexOf(pageKey) !== -1;
     },
@@ -690,7 +708,7 @@
       var name = String(data.name || '').trim();
       var email = String(data.email || '').trim().toLowerCase();
       var password = String(data.password || '');
-      var role = data.role === 'admin' ? 'admin' : 'member';
+      var role = normalizeRole(data.role);
       var allowedPages = sanitizeAllowedPages(data.allowedPages, role);
 
       if (name.length < 2 || name.length > 80) {
@@ -783,7 +801,7 @@
       if (!Store.isAdmin()) throw makeSafeError('Only admins can update users.', '42501');
       checkRateLimit('write');
       markLocalWrite();
-      var role = updates.role === 'admin' ? 'admin' : 'member';
+      var role = normalizeRole(updates.role);
       var name = String(updates.name || '').trim();
       var allowedPages = sanitizeAllowedPages(updates.allowedPages, role);
 
@@ -873,10 +891,10 @@
       checkRateLimit('write');
       markLocalWrite();
 
-      var cleanPages = sanitizeAllowedPages(allowedPages, 'member');
+      var cleanPages = sanitizeAllowedPages(allowedPages, 'store_manager');
       var updatedRows = [];
 
-      // Prefer Flask /api/admin/users so service_role persists all member rows reliably
+      // Prefer Flask /api/admin/users so service_role persists all store manager rows reliably
       try {
         var apiRes = await callFlaskAdminApi({
           action: 'bulk_update_access',
@@ -894,7 +912,7 @@
         var res = await withTimeout(
           sb.from('profiles')
             .update({ allowed_pages: cleanPages })
-            .eq('role', 'member')
+            .in('role', ['store_manager', 'member'])
             .select('id, name, email, role, initials, allowed_pages')
         );
         if (res.error) {
@@ -1061,7 +1079,7 @@
     },
 
     addTask: async function (data) {
-      if (!Store.isAdmin()) throw makeSafeError('Only admins can assign tasks.', '42501');
+      if (!Store.canManageTasks()) throw makeSafeError('Only admins or Area Sales Managers can assign tasks.', '42501');
       checkRateLimit('write');
       markLocalWrite();
       var sb = getClient();
@@ -1088,7 +1106,7 @@
     },
 
     deleteTask: async function (id) {
-      if (!Store.isAdmin()) throw makeSafeError('Only admins can delete tasks.', '42501');
+      if (!Store.canManageTasks()) throw makeSafeError('Only admins or Area Sales Managers can delete tasks.', '42501');
       checkRateLimit('write');
       markLocalWrite();
       var sb = getClient();
