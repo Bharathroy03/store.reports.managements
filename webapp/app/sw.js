@@ -1,4 +1,4 @@
-const CACHE_NAME = "team-ops-flask-pwa-v27";
+const CACHE_NAME = "team-ops-flask-pwa-v28";
 const SHELL_ASSETS = ["/", "/manifest.json", "/icons/icon-192x192.png", "/icons/icon-512x512.png"];
 
 self.addEventListener("install", (event) => {
@@ -47,5 +47,57 @@ self.addEventListener("fetch", (event) => {
         return response;
       })
       .catch(() => caches.match(request))
+  );
+});
+
+self.addEventListener("push", (event) => {
+  let payload = {
+    title: "Scorecard Reminder",
+    body: "Please export & share your scorecard PNG now.",
+    url: "/reports/create"
+  };
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === "object") {
+        payload = Object.assign(payload, parsed);
+      }
+    } catch (_) {
+      const txt = event.data.text();
+      if (txt) payload.body = txt;
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/icons/icon-192x192.png",
+      badge: "/icons/icon-192x192.png",
+      vibrate: [200, 100, 200],
+      requireInteraction: true,
+      tag: "slot-reminder",
+      data: { url: payload.url || "/reports/create" }
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || "/reports/create";
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if (client.url && client.url.indexOf(self.location.origin) === 0) {
+          if (typeof client.navigate === "function") {
+            client.navigate(targetUrl).catch(() => undefined);
+          }
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
   );
 });

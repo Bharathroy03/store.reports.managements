@@ -3179,6 +3179,9 @@
     if ($('slot-tracker-png-btn')) {
       $('slot-tracker-png-btn').addEventListener('click', exportSlotTrackerPng);
     }
+    if ($('slot-tracker-push-btn')) {
+      $('slot-tracker-push-btn').addEventListener('click', sendPushAlertToPendingStores);
+    }
 
     // Report Format Setup
     $('format-add-field-btn').addEventListener('click', function () {
@@ -3920,12 +3923,139 @@
     });
   }
 
+  // --- Web Push Notifications (Lock-Screen Slot Reminders) ---
+  function urlBase64ToUint8Array(base64String) {
+    var padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    var base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    var rawData = window.atob(base64);
+    var outputArray = new Uint8Array(rawData.length);
+    for (var i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  function updateAlertsButtonState(isSubscribed) {
+    var btn = $('enable-alerts-btn');
+    var lbl = $('enable-alerts-label');
+    if (!btn || !lbl) return;
+    var supported = ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window);
+    var user = Store.getSessionUser();
+    if (!supported || !user) {
+      btn.hidden = true;
+      return;
+    }
+    btn.hidden = false;
+    if (isSubscribed || Notification.permission === 'granted') {
+      lbl.textContent = 'Alerts On';
+      btn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[12px] font-semibold hover:bg-emerald-100 transition-all cursor-pointer shrink-0';
+    } else {
+      lbl.textContent = 'Enable Alerts';
+      btn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[12px] font-semibold hover:bg-amber-100 transition-all cursor-pointer shrink-0';
+    }
+  }
+
+  async function subscribeDeviceToPush(silentIfDenied) {
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+      if (!silentIfDenied) showToast('Push alerts are not supported in this browser.', 'error');
+      return;
+    }
+    var perm = Notification.permission;
+    if (perm === 'default' && !silentIfDenied) {
+      perm = await Notification.requestPermission();
+    }
+    if (perm !== 'granted') {
+      if (!silentIfDenied) showToast('Notification permission was not granted.', 'error');
+      updateAlertsButtonState(false);
+      return;
+    }
+
+    var reg = await navigator.serviceWorker.ready;
+    var existingSub = await reg.pushManager.getSubscription();
+    if (!existingSub) {
+      var keyRes = await fetchWithTimeout('/api/push/vapid-public-key', {}, 10000);
+      var keyData = await keyRes.json().catch(function () { return {}; });
+      if (!keyRes.ok || !keyData.publicKey) {
+        throw new Error(keyData.error || 'Push server key is unavailable.');
+      }
+      existingSub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+      });
+    }
+
+    var token = await Store.getAuthToken();
+    if (!token) return;
+    var subRes = await fetchWithTimeout('/api/push/subscribe', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + token
+      },
+      body: JSON.stringify({ subscription: existingSub.toJSON() })
+    }, 10000);
+    var subData = await subRes.json().catch(function () { return {}; });
+    if (!subRes.ok) {
+      throw new Error(subData.error || 'Could not register push alerts.');
+    }
+    updateAlertsButtonState(true);
+    if (!silentIfDenied) showToast('Lock-screen alerts enabled for this device!');
+  }
+
+  function initPushAlerts() {
+    var btn = $('enable-alerts-btn');
+    if (btn) {
+      btn.addEventListener('click', async function () {
+        btn.disabled = true;
+        try {
+          await subscribeDeviceToPush(false);
+        } catch (err) {
+          showError(err);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+  }
+
+  async function sendPushAlertToPendingStores() {
+    var btn = $('slot-tracker-push-btn');
+    var lbl = $('slot-tracker-push-label');
+    if (!btn || !lbl) return;
+    btn.disabled = true;
+    lbl.textContent = 'Sending Alerts...';
+    try {
+      var token = await Store.getAuthToken();
+      var res = await fetchWithTimeout('/api/push/notify-pending-slot', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify({})
+      }, 20000);
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) throw new Error(data.error || 'Could not send push alerts.');
+      if (data.message) {
+        showToast(data.message);
+      } else {
+        showToast('Sent ' + (data.sent || 0) + ' lock-screen alert(s) to ' + (data.pending_stores || 0) + ' pending store(s).');
+      }
+    } catch (err) {
+      showError(err);
+    } finally {
+      btn.disabled = false;
+      lbl.textContent = 'Send Push Alert to Pending Stores';
+    }
+  }
+
   // --- Bootstrap ---
   async function bootstrap() {
     initCustomInputs();
     initLogin();
     initEvents();
     initPwaInstall();
+    initPushAlerts();
 
     var path = window.location.pathname || '';
     if (path.indexOf('/t/') === 0 && path.length > 3) {
@@ -3938,6 +4068,10 @@
     try {
       var user = await Store.initSession();
       if (user) {
+        updateAlertsButtonState(false);
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          subscribeDeviceToPush(true).catch(function () {});
+        }
         if (user.role === 'store_manager') {
           await Store.refreshMyPendingTasks();
         }

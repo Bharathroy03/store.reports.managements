@@ -1271,6 +1271,206 @@ def scorecard_tracker() -> Tuple[Response, int]:
     }), 200
 
 
+def _get_vapid_config() -> Tuple[str, str, str]:
+    file_env = _load_env_file(ROOT_ENV_LOCAL)
+    pub_key = (
+        os.environ.get("VAPID_PUBLIC_KEY")
+        or file_env.get("VAPID_PUBLIC_KEY")
+        or ""
+    ).strip()
+    priv_key = (
+        os.environ.get("VAPID_PRIVATE_KEY")
+        or file_env.get("VAPID_PRIVATE_KEY")
+        or ""
+    ).strip()
+    claims_email = (
+        os.environ.get("VAPID_CLAIMS_EMAIL")
+        or file_env.get("VAPID_CLAIMS_EMAIL")
+        or "mailto:support@hreeem.com"
+    ).strip()
+    if claims_email and not claims_email.startswith("mailto:"):
+        claims_email = f"mailto:{claims_email}"
+    return pub_key, priv_key, claims_email
+
+
+@app.get("/api/push/vapid-public-key")
+def get_vapid_public_key() -> Tuple[Response, int]:
+    pub_key, _, _ = _get_vapid_config()
+    if not pub_key:
+        return jsonify({"error": "Push notifications are not configured on this server."}), 503
+    return jsonify({"publicKey": pub_key}), 200
+
+
+@app.post("/api/push/subscribe")
+def push_subscribe() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm", "store_manager"))
+    if err:
+        return err
+
+    body = request.get_json(silent=True) or {}
+    sub = body.get("subscription") if isinstance(body.get("subscription"), dict) else None
+    if not sub:
+        return jsonify({"error": "Valid push subscription object is required."}), 400
+
+    endpoint = str(sub.get("endpoint") or "").strip()
+    keys = sub.get("keys") if isinstance(sub.get("keys"), dict) else {}
+    p256dh = str(keys.get("p256dh") or "").strip()
+    auth_key = str(keys.get("auth") or "").strip()
+    if not endpoint.startswith("https://") or len(endpoint) > 1000 or not p256dh or not auth_key:
+        return jsonify({"error": "Invalid push subscription endpoint or keys."}), 400
+
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Content-Type": "application/json",
+        }
+        if service_key
+        else ctx["headers"]
+    )
+
+    upsert_res = requests.post(
+        f"{ctx['url']}/rest/v1/push_subscriptions",
+        params={"on_conflict": "endpoint"},
+        headers={**db_headers, "Prefer": "resolution=merge-duplicates,return=representation"},
+        json={
+            "store_id": ctx["caller_id"],
+            "endpoint": endpoint,
+            "subscription_json": {
+                "endpoint": endpoint,
+                "keys": {"p256dh": p256dh, "auth": auth_key},
+            },
+            "updated_at": datetime.utcnow().isoformat() + "Z",
+        },
+        timeout=10,
+    )
+    if not upsert_res.ok:
+        return jsonify({"error": "Could not save push subscription."}), 500
+    return jsonify({"subscribed": True}), 200
+
+
+@app.post("/api/push/notify-pending-slot")
+def push_notify_pending_slot() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm"))
+    if err:
+        return err
+
+    pub_key, priv_key, claims_email = _get_vapid_config()
+    if not pub_key or not priv_key:
+        return jsonify({"error": "VAPID keys are not configured on this server."}), 503
+
+    try:
+        from pywebpush import webpush, WebPushException
+    except ImportError:
+        return jsonify({"error": "pywebpush is not installed on this server."}), 500
+
+    now_ist = datetime.now(IST)
+    today_ist = now_ist.date().isoformat()
+    now_time = now_ist.time().replace(tzinfo=None)
+    target_slot = _get_active_ist_slot(now_ist)
+    if not target_slot:
+        started_slots = [s for s in SCORECARD_SLOTS if s["start"] <= now_time]
+        if started_slots:
+            target_slot = started_slots[-1]
+    if not target_slot:
+        return jsonify({
+            "slot_id": None,
+            "pending_stores": 0,
+            "sent": 0,
+            "message": "Slot 1 has not started yet today (starts at 12:00 PM IST).",
+        }), 200
+
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Content-Type": "application/json",
+        }
+        if service_key
+        else ctx["headers"]
+    )
+
+    p_res = requests.get(
+        f"{ctx['url']}/rest/v1/profiles",
+        params={"role": "in.(store_manager,member)", "select": "id,name"},
+        headers=db_headers,
+        timeout=10,
+    )
+    stores = p_res.json() if p_res.ok and p_res.content else []
+
+    ping_res = requests.get(
+        f"{ctx['url']}/rest/v1/scorecard_pings",
+        params={"log_date": f"eq.{today_ist}", "slot_id": f"eq.{target_slot['id']}", "select": "store_id"},
+        headers=db_headers,
+        timeout=10,
+    )
+    completed_ids = {r.get("store_id") for r in (ping_res.json() if ping_res.ok and ping_res.content else []) if r.get("store_id")}
+    pending_stores = {st["id"]: (st.get("name") or "Store") for st in stores if st.get("id") and st["id"] not in completed_ids}
+
+    if not pending_stores:
+        return jsonify({
+            "slot_id": target_slot["id"],
+            "slot_label": target_slot["label"],
+            "pending_stores": 0,
+            "sent": 0,
+            "message": "All stores have already exported for this slot!",
+        }), 200
+
+    sub_res = requests.get(
+        f"{ctx['url']}/rest/v1/push_subscriptions",
+        params={"select": "id,store_id,endpoint,subscription_json"},
+        headers=db_headers,
+        timeout=10,
+    )
+    all_subs = sub_res.json() if sub_res.ok and sub_res.content else []
+    target_subs = [s for s in all_subs if s.get("store_id") in pending_stores and isinstance(s.get("subscription_json"), dict)]
+
+    sent = 0
+    failed = 0
+    for sub_row in target_subs:
+        store_name = pending_stores.get(sub_row.get("store_id"), "Store")
+        payload = json.dumps({
+            "title": f"Scorecard Reminder • {target_slot['label']}",
+            "body": f"{store_name}: Please export & share your scorecard PNG now.",
+            "url": "/reports/create",
+        })
+        try:
+            webpush(
+                subscription_info=sub_row["subscription_json"],
+                data=payload,
+                vapid_private_key=priv_key,
+                vapid_claims={"sub": claims_email},
+                ttl=3600,
+            )
+            sent += 1
+        except WebPushException as exc:
+            failed += 1
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            if status_code in (404, 410) and sub_row.get("id"):
+                try:
+                    requests.delete(
+                        f"{ctx['url']}/rest/v1/push_subscriptions",
+                        params={"id": f"eq.{sub_row['id']}"},
+                        headers=db_headers,
+                        timeout=5,
+                    )
+                except Exception:
+                    pass
+        except Exception:
+            failed += 1
+
+    return jsonify({
+        "slot_id": target_slot["id"],
+        "slot_label": target_slot["label"],
+        "pending_stores": len(pending_stores),
+        "subscribed_devices": len(target_subs),
+        "sent": sent,
+        "failed": failed,
+    }), 200
+
+
 @app.get("/api/public/task/<public_token>")
 def get_public_task(public_token: str) -> Tuple[Response, int]:
     supabase_url, service_key = _get_supabase_config()
