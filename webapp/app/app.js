@@ -3555,8 +3555,374 @@
     }
   }
 
+  // --- Custom Select & Calendar Date Picker Enhancer ---
+  var activeCustomPortal = null;
+
+  function closeCustomPortal() {
+    if (!activeCustomPortal) return;
+    if (activeCustomPortal.trigger) activeCustomPortal.trigger.classList.remove('cui-open');
+    if (activeCustomPortal.backdrop && activeCustomPortal.backdrop.parentNode) {
+      activeCustomPortal.backdrop.parentNode.removeChild(activeCustomPortal.backdrop);
+    }
+    if (activeCustomPortal.popover && activeCustomPortal.popover.parentNode) {
+      activeCustomPortal.popover.parentNode.removeChild(activeCustomPortal.popover);
+    }
+    activeCustomPortal = null;
+  }
+
+  function formatPrettyDate(iso) {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+    var parts = iso.split('-');
+    var dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  function getIstIsoDate(offsetDays) {
+    var now = new Date();
+    if (offsetDays) now.setDate(now.getDate() + offsetDays);
+    return now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  }
+
+  function positionPopover(popover, triggerEl, minW) {
+    if (window.innerWidth < 640) return;
+    var rect = triggerEl.getBoundingClientRect();
+    var w = Math.max(rect.width, minW || 220);
+    var maxW = Math.min(w, window.innerWidth - 16);
+    var left = Math.min(Math.max(8, rect.left), window.innerWidth - maxW - 8);
+    popover.style.width = maxW + 'px';
+    popover.style.left = left + 'px';
+    var spaceBelow = window.innerHeight - rect.bottom - 12;
+    if (spaceBelow >= 240 || spaceBelow >= rect.top) {
+      popover.style.top = (rect.bottom + 6) + 'px';
+      popover.style.bottom = 'auto';
+    } else {
+      popover.style.bottom = (window.innerHeight - rect.top + 6) + 'px';
+      popover.style.top = 'auto';
+    }
+  }
+
+  function syncCustomSelect(sel) {
+    if (!sel || !sel._cuiTextEl) return;
+    var opt = sel.options[sel.selectedIndex];
+    var label = opt ? opt.text : 'Select option';
+    sel._cuiTextEl.textContent = label;
+    sel._cuiTextEl.classList.toggle('cui-placeholder', !sel.value && opt && !opt.value);
+    if (sel._cuiTriggerEl) sel._cuiTriggerEl.disabled = !!sel.disabled;
+  }
+
+  function syncCustomDate(inp) {
+    if (!inp || !inp._cuiTextEl) return;
+    var pretty = formatPrettyDate(inp.value);
+    inp._cuiTextEl.textContent = pretty || 'Select date';
+    inp._cuiTextEl.classList.toggle('cui-placeholder', !pretty);
+    if (inp._cuiTriggerEl) inp._cuiTriggerEl.disabled = !!inp.disabled;
+  }
+
+  function openSelectPortal(sel, triggerEl) {
+    if (activeCustomPortal && activeCustomPortal.source === sel) {
+      closeCustomPortal();
+      return;
+    }
+    closeCustomPortal();
+
+    var backdrop = document.createElement('div');
+    backdrop.className = 'cui-portal-backdrop';
+    backdrop.onclick = closeCustomPortal;
+
+    var popover = document.createElement('div');
+    popover.className = 'cui-popover';
+    popover.onclick = function (e) { e.stopPropagation(); };
+
+    var handle = document.createElement('div');
+    handle.className = 'cui-sheet-handle';
+    popover.appendChild(handle);
+
+    var opts = Array.prototype.slice.call(sel.options || []);
+    var searchInput = null;
+    if (opts.length >= 5) {
+      var sw = document.createElement('div');
+      sw.className = 'cui-search-wrap';
+      sw.innerHTML = '<span class="material-symbols-outlined text-[18px] text-slate-400">search</span>';
+      searchInput = document.createElement('input');
+      searchInput.type = 'text';
+      searchInput.placeholder = 'Search...';
+      searchInput.className = 'cui-search-input';
+      sw.appendChild(searchInput);
+      popover.appendChild(sw);
+    }
+
+    var listEl = document.createElement('div');
+    listEl.className = 'cui-options';
+    popover.appendChild(listEl);
+
+    function renderList(filter) {
+      var q = String(filter || '').trim().toLowerCase();
+      listEl.innerHTML = '';
+      var shown = 0;
+      opts.forEach(function (o) {
+        if (q && o.text.toLowerCase().indexOf(q) === -1) return;
+        shown++;
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        var isSel = o.value === sel.value;
+        btn.className = 'cui-option' + (isSel ? ' cui-selected' : '');
+        btn.disabled = !!o.disabled;
+        btn.innerHTML = '<span class="truncate">' + escapeHtml(o.text) + '</span>' +
+          (isSel ? '<span class="material-symbols-outlined text-[18px] text-blue-600">check</span>' : '');
+        btn.onclick = function () {
+          sel.value = o.value;
+          syncCustomSelect(sel);
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+          closeCustomPortal();
+        };
+        listEl.appendChild(btn);
+      });
+      if (shown === 0) {
+        listEl.innerHTML = '<div class="px-3 py-4 text-center text-xs text-slate-400">No matching options</div>';
+      }
+    }
+
+    renderList('');
+    if (searchInput) {
+      searchInput.addEventListener('input', function () { renderList(searchInput.value); });
+    }
+
+    document.body.appendChild(backdrop);
+    document.body.appendChild(popover);
+    positionPopover(popover, triggerEl, 220);
+    triggerEl.classList.add('cui-open');
+    activeCustomPortal = { source: sel, trigger: triggerEl, backdrop: backdrop, popover: popover };
+    if (searchInput && window.innerWidth >= 640) {
+      setTimeout(function () { searchInput.focus(); }, 20);
+    }
+  }
+
+  function openDatePortal(inp, triggerEl) {
+    if (activeCustomPortal && activeCustomPortal.source === inp) {
+      closeCustomPortal();
+      return;
+    }
+    closeCustomPortal();
+
+    var backdrop = document.createElement('div');
+    backdrop.className = 'cui-portal-backdrop';
+    backdrop.onclick = closeCustomPortal;
+
+    var popover = document.createElement('div');
+    popover.className = 'cui-popover';
+    popover.onclick = function (e) { e.stopPropagation(); };
+
+    var handle = document.createElement('div');
+    handle.className = 'cui-sheet-handle';
+    popover.appendChild(handle);
+
+    var calBox = document.createElement('div');
+    calBox.className = 'cui-cal-box';
+    popover.appendChild(calBox);
+
+    var todayIso = getIstIsoDate(0);
+    var yesterdayIso = getIstIsoDate(-1);
+    var curIso = /^\d{4}-\d{2}-\d{2}$/.test(inp.value) ? inp.value : todayIso;
+    var parts = curIso.split('-');
+    var viewYear = Number(parts[0]);
+    var viewMonth = Number(parts[1]) - 1;
+
+    function selectDateIso(isoVal) {
+      inp.value = isoVal;
+      syncCustomDate(inp);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      closeCustomPortal();
+    }
+
+    function renderCal() {
+      var monthName = new Date(viewYear, viewMonth, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      var firstDay = new Date(viewYear, viewMonth, 1).getDay();
+      var daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+      var chipsHtml = '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:10px;">' +
+        '<div style="display:flex;gap:6px;">' +
+          '<button type="button" data-cui-chip="' + todayIso + '" class="cui-cal-chip">Today</button>' +
+          '<button type="button" data-cui-chip="' + yesterdayIso + '" class="cui-cal-chip">Yesterday</button>' +
+        '</div>' +
+        (!inp.required ? '<button type="button" data-cui-chip="" class="cui-cal-chip">Clear</button>' : '') +
+      '</div>';
+
+      var navHtml = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
+        '<button type="button" data-cui-nav="-1" class="btn-icon"><span class="material-symbols-outlined text-[18px]">chevron_left</span></button>' +
+        '<span style="font-size:13.5px;font-weight:700;color:#0F172A;">' + escapeHtml(monthName) + '</span>' +
+        '<button type="button" data-cui-nav="1" class="btn-icon"><span class="material-symbols-outlined text-[18px]">chevron_right</span></button>' +
+      '</div>';
+
+      var wkHtml = '<div class="cui-cal-grid" style="margin-bottom:4px;">' +
+        ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(function (d) {
+          return '<div style="text-align:center;font-size:11px;font-weight:600;color:#94A3B8;padding:2px 0;">' + d + '</div>';
+        }).join('') +
+      '</div>';
+
+      var cellsHtml = '<div class="cui-cal-grid">';
+      for (var i = 0; i < firstDay; i++) cellsHtml += '<div></div>';
+      for (var day = 1; day <= daysInMonth; day++) {
+        var mm = String(viewMonth + 1).padStart(2, '0');
+        var dd = String(day).padStart(2, '0');
+        var iso = viewYear + '-' + mm + '-' + dd;
+        var cls = 'cui-cal-day' + (iso === todayIso ? ' cui-today' : '') + (iso === inp.value ? ' cui-day-selected' : '');
+        cellsHtml += '<button type="button" data-cui-day="' + iso + '" class="' + cls + '">' + day + '</button>';
+      }
+      cellsHtml += '</div>';
+
+      calBox.innerHTML = chipsHtml + navHtml + wkHtml + cellsHtml;
+
+      calBox.querySelectorAll('[data-cui-chip]').forEach(function (b) {
+        b.onclick = function () { selectDateIso(b.getAttribute('data-cui-chip')); };
+      });
+      calBox.querySelectorAll('[data-cui-nav]').forEach(function (b) {
+        b.onclick = function () {
+          viewMonth += Number(b.getAttribute('data-cui-nav'));
+          if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+          if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+          renderCal();
+        };
+      });
+      calBox.querySelectorAll('[data-cui-day]').forEach(function (b) {
+        b.onclick = function () { selectDateIso(b.getAttribute('data-cui-day')); };
+      });
+    }
+
+    renderCal();
+    document.body.appendChild(backdrop);
+    document.body.appendChild(popover);
+    positionPopover(popover, triggerEl, 300);
+    triggerEl.classList.add('cui-open');
+    activeCustomPortal = { source: inp, trigger: triggerEl, backdrop: backdrop, popover: popover };
+  }
+
+  function enhanceCustomControl(el) {
+    if (!el || el.dataset.cuiEnhanced === '1') return;
+    if (el.tagName === 'SELECT') {
+      el.dataset.cuiEnhanced = '1';
+      var wrap = document.createElement('div');
+      wrap.className = 'cui-wrap';
+      el.parentNode.insertBefore(wrap, el);
+      wrap.appendChild(el);
+      el.classList.add('cui-native-hidden');
+
+      var trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'cui-trigger';
+      var textEl = document.createElement('span');
+      textEl.className = 'cui-trigger-text';
+      var iconEl = document.createElement('span');
+      iconEl.className = 'material-symbols-outlined cui-chevron';
+      iconEl.textContent = 'expand_more';
+      trigger.appendChild(textEl);
+      trigger.appendChild(iconEl);
+      wrap.appendChild(trigger);
+
+      el._cuiTextEl = textEl;
+      el._cuiTriggerEl = trigger;
+      syncCustomSelect(el);
+
+      trigger.addEventListener('click', function () {
+        if (!el.disabled) openSelectPortal(el, trigger);
+      });
+      el.addEventListener('change', function () { syncCustomSelect(el); });
+
+      var optObs = new MutationObserver(function () { syncCustomSelect(el); });
+      optObs.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+    } else if (el.tagName === 'INPUT' && el.type === 'date') {
+      el.dataset.cuiEnhanced = '1';
+      var dWrap = document.createElement('div');
+      dWrap.className = 'cui-wrap';
+      el.parentNode.insertBefore(dWrap, el);
+      dWrap.appendChild(el);
+      el.classList.add('cui-native-hidden');
+
+      var dTrigger = document.createElement('button');
+      dTrigger.type = 'button';
+      dTrigger.className = 'cui-trigger';
+      var calIcon = document.createElement('span');
+      calIcon.className = 'material-symbols-outlined text-[18px] text-blue-600';
+      calIcon.textContent = 'calendar_month';
+      var dText = document.createElement('span');
+      dText.className = 'cui-trigger-text tabular-nums';
+      var dChev = document.createElement('span');
+      dChev.className = 'material-symbols-outlined cui-chevron';
+      dChev.textContent = 'expand_more';
+      dTrigger.appendChild(calIcon);
+      dTrigger.appendChild(dText);
+      dTrigger.appendChild(dChev);
+      dWrap.appendChild(dTrigger);
+
+      el._cuiTextEl = dText;
+      el._cuiTriggerEl = dTrigger;
+      syncCustomDate(el);
+
+      dTrigger.addEventListener('click', function () {
+        if (!el.disabled) openDatePortal(el, dTrigger);
+      });
+      el.addEventListener('change', function () { syncCustomDate(el); });
+    }
+  }
+
+  function enhanceCustomInputs(root) {
+    var scope = root || document;
+    scope.querySelectorAll('select, input[type="date"]').forEach(enhanceCustomControl);
+  }
+
+  function initCustomInputs() {
+    // Intercept programmatic .value updates on enhanced controls
+    var selDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    if (selDesc && selDesc.set && !HTMLSelectElement.prototype._cuiPatched) {
+      HTMLSelectElement.prototype._cuiPatched = true;
+      Object.defineProperty(HTMLSelectElement.prototype, 'value', {
+        configurable: true,
+        get: function () { return selDesc.get.call(this); },
+        set: function (v) {
+          selDesc.set.call(this, v);
+          if (this._cuiTextEl) syncCustomSelect(this);
+        }
+      });
+    }
+    var inpDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    if (inpDesc && inpDesc.set && !HTMLInputElement.prototype._cuiPatched) {
+      HTMLInputElement.prototype._cuiPatched = true;
+      Object.defineProperty(HTMLInputElement.prototype, 'value', {
+        configurable: true,
+        get: function () { return inpDesc.get.call(this); },
+        set: function (v) {
+          inpDesc.set.call(this, v);
+          if (this._cuiTextEl) syncCustomDate(this);
+        }
+      });
+    }
+
+    enhanceCustomInputs(document);
+    var domObs = new MutationObserver(function (mutations) {
+      mutations.forEach(function (m) {
+        m.addedNodes.forEach(function (node) {
+          if (node.nodeType !== 1) return;
+          if (node.matches && node.matches('select, input[type="date"]')) {
+            enhanceCustomControl(node);
+          } else if (node.querySelectorAll) {
+            enhanceCustomInputs(node);
+          }
+        });
+      });
+    });
+    domObs.observe(document.body, { childList: true, subtree: true });
+
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeCustomPortal();
+    });
+    window.addEventListener('resize', function () {
+      if (activeCustomPortal) closeCustomPortal();
+    });
+  }
+
   // --- Bootstrap ---
   async function bootstrap() {
+    initCustomInputs();
     initLogin();
     initEvents();
     initPwaInstall();
