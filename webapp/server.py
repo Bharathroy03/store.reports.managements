@@ -426,7 +426,7 @@ def _load_form_bundle(ctx: Dict[str, Any], form_id: str) -> Tuple[Optional[Dict[
 
     p_res = requests.get(
         f"{url}/rest/v1/profiles",
-        params={"select": "id,name,email,role,initials"},
+        params={"select": "id,name,email,role,initials", "order": "name.asc"},
         headers=headers,
         timeout=10,
     )
@@ -486,6 +486,7 @@ def form_tracker(form_id: str) -> Tuple[Response, int]:
             "created_at": t.get("created_at"),
         })
 
+    enriched.sort(key=lambda item: (item.get("store_name") or "").lower())
     total = len(enriched)
     pct = round((completed_count / total) * 100) if total > 0 else 0
     return jsonify({
@@ -516,7 +517,7 @@ def assign_form_tasks(form_id: str) -> Tuple[Response, int]:
     if assign_all:
         p_res = requests.get(
             f"{ctx['url']}/rest/v1/profiles",
-            params={"role": "in.(store_manager,member)", "select": "id"},
+            params={"role": "in.(store_manager,member)", "select": "id", "order": "name.asc"},
             headers=ctx["headers"],
             timeout=10,
         )
@@ -598,6 +599,8 @@ def _build_filtered_responses(ctx: Dict[str, Any], form_id: str) -> Tuple[Option
             "task_status": task_row.get("status") if task_row else "Submitted",
             "answers": s.get("answers") if isinstance(s.get("answers"), dict) else {},
         })
+
+    filtered_rows.sort(key=lambda item: (item.get("store_name") or "").lower())
 
     # Aggregated summary for choice questions
     summary: Dict[str, Any] = {}

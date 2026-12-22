@@ -698,7 +698,7 @@
         var results;
         try {
           results = await withTimeout(Promise.all([
-            sb.from('profiles').select('id, name, email, role, initials, allowed_pages').order('created_at', { ascending: true }),
+            sb.from('profiles').select('id, name, email, role, initials, allowed_pages').order('name', { ascending: true }),
             sb.from('forms').select('id, title, subtitle, created_at, updated_at').order('updated_at', { ascending: false }),
             sb.from('form_questions').select('id, form_id, position, label, type, options, required').order('position', { ascending: true }),
             sb.from('tasks').select('id, form_id, assignee_id, due_date, status, public_token, completed_at, created_at').order('created_at', { ascending: false }),
@@ -808,7 +808,9 @@
 
     // --- Users CRUD (Admin) ---
     getUsers: function () {
-      return cache.users.slice();
+      return cache.users.slice().sort(function (a, b) {
+        return String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' });
+      });
     },
 
     getUserById: function (id) {

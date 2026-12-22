@@ -1366,9 +1366,13 @@
     var canManageTasks = Store.canManageTasks();
     var allTasks = Store.getTasks();
     var visibleTasks = canManageTasks ? allTasks : allTasks.filter(function (t) { return t.assigneeId === user.id; });
-    var filtered = appState.taskFilter === 'All'
+    var filtered = (appState.taskFilter === 'All'
       ? visibleTasks
-      : visibleTasks.filter(function (t) { return t.status === appState.taskFilter; });
+      : visibleTasks.filter(function (t) { return t.status === appState.taskFilter; })).slice().sort(function (a, b) {
+      var uA = Store.getUserById(a.assigneeId);
+      var uB = Store.getUserById(b.assigneeId);
+      return String(uA ? uA.name : '').localeCompare(String(uB ? uB.name : ''), undefined, { sensitivity: 'base' });
+    });
 
     configureHeader({
       title: 'Assigned Tasks',
