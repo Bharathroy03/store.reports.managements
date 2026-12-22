@@ -14,6 +14,12 @@
   var ALLOWED_LOGO_EXTS = /\.(png|jpe?g|webp)$/i;
   var EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+  function makeApiError(msg) {
+    var e = new Error(msg);
+    e.isSafe = true;
+    return e;
+  }
+
   function fetchWithTimeout(url, options, timeoutMs) {
     var ms = timeoutMs || 15000;
     if (typeof AbortController === 'undefined') {
@@ -1226,7 +1232,7 @@
       }, 20000);
       if (!xlRes.ok) {
         var errJson = await xlRes.json().catch(function () { return {}; });
-        throw new Error(errJson.error || 'Could not export Excel file.');
+        throw makeApiError(errJson.error || 'Could not export Excel file.');
       }
       var blob = await xlRes.blob();
       var dlUrl = URL.createObjectURL(blob);
@@ -3976,7 +3982,7 @@
       var keyRes = await fetchWithTimeout('/api/push/vapid-public-key', {}, 10000);
       var keyData = await keyRes.json().catch(function () { return {}; });
       if (!keyRes.ok || !keyData.publicKey) {
-        throw new Error(keyData.error || 'Push server key is unavailable.');
+        throw makeApiError(keyData.error || 'Push server key is unavailable.');
       }
       existingSub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
@@ -3996,7 +4002,7 @@
     }, 10000);
     var subData = await subRes.json().catch(function () { return {}; });
     if (!subRes.ok) {
-      throw new Error(subData.error || 'Could not register push alerts.');
+      throw makeApiError(subData.error || 'Could not register push alerts.');
     }
     updateAlertsButtonState(true);
     if (!silentIfDenied) showToast('Lock-screen alerts enabled for this device!');
@@ -4035,7 +4041,7 @@
         body: JSON.stringify({})
       }, 20000);
       var data = await res.json().catch(function () { return {}; });
-      if (!res.ok) throw new Error(data.error || 'Could not send push alerts.');
+      if (!res.ok) throw makeApiError(data.error || 'Could not send push alerts.');
       if (data.message) {
         showToast(data.message);
       } else {
