@@ -639,6 +639,18 @@
     </div>
   </div>
 
+  <!-- Confirmation Dialog Overlay (sits above modals for create/alter/delete) -->
+  <div id="confirm-backdrop" hidden class="fixed inset-0 z-[60] bg-dark-slate/60 backdrop-blur-[2px] flex items-center justify-center p-lg">
+    <div role="alertdialog" aria-modal="true" class="w-full max-w-sm bg-light-surface-container-lowest rounded-lg border border-light-outline-variant shadow-2xl p-lg sm:p-xl flex flex-col gap-md">
+      <h3 id="confirm-title" class="text-title-md text-light-on-surface">Confirm Action</h3>
+      <p id="confirm-message" class="text-body-sm text-light-on-surface-variant break-anywhere"></p>
+      <div class="flex items-center gap-sm pt-xs">
+        <button id="confirm-cancel-btn" type="button" class="btn btn-secondary btn-md flex-1">Cancel</button>
+        <button id="confirm-ok-btn" type="button" class="btn btn-primary btn-md flex-1">Confirm</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toast-container" class="fixed left-1/2 -translate-x-1/2 z-50 flex flex-col gap-xs items-center pointer-events-none"></div>
 

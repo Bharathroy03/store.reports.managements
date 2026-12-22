@@ -207,6 +207,40 @@
     $('modal-body').innerHTML = '';
   }
 
+  function confirmActionDialog(opts) {
+    var cfg = opts || {};
+    return new Promise(function (resolve) {
+      var backdrop = $('confirm-backdrop');
+      var titleEl = $('confirm-title');
+      var msgEl = $('confirm-message');
+      var cancelBtn = $('confirm-cancel-btn');
+      var okBtn = $('confirm-ok-btn');
+      if (!backdrop || !cancelBtn || !okBtn) {
+        resolve(window.confirm(cfg.message || 'Are you sure?'));
+        return;
+      }
+      titleEl.textContent = cfg.title || 'Confirm Action';
+      msgEl.textContent = cfg.message || 'Are you sure you want to proceed?';
+      okBtn.textContent = cfg.confirmText || 'Confirm';
+      okBtn.className = cfg.isDanger
+        ? 'btn btn-md flex-1 bg-light-error text-light-on-error hover:opacity-90'
+        : 'btn btn-primary btn-md flex-1';
+
+      function cleanup(result) {
+        backdrop.hidden = true;
+        cancelBtn.onclick = null;
+        okBtn.onclick = null;
+        backdrop.onclick = null;
+        resolve(result);
+      }
+
+      cancelBtn.onclick = function () { cleanup(false); };
+      okBtn.onclick = function () { cleanup(true); };
+      backdrop.onclick = function (e) { if (e.target === backdrop) cleanup(false); };
+      backdrop.hidden = false;
+    });
+  }
+
   function setSwitchState(btn, checked) {
     btn.setAttribute('aria-checked', String(checked));
     var knob = btn.querySelector('.toggle-knob');
@@ -854,6 +888,12 @@
     $('assign-all-stores-btn').onclick = async function () {
       var due = $('bulk-assign-due').value;
       if (!due) return showToast('Select a due date.', 'error');
+      var ok = await confirmActionDialog({
+        title: 'Assign to All Stores?',
+        message: 'Assign "' + form.title + '" to all ' + storeManagers.length + ' Store Manager accounts (Due ' + due + ')?',
+        confirmText: 'Assign All'
+      });
+      if (!ok) return;
       var btn = $('assign-all-stores-btn');
       btn.disabled = true;
       try {
@@ -874,6 +914,12 @@
       var ids = fd.getAll('assigneeIds');
       var due = String(fd.get('dueDate') || '');
       if (!ids.length) return showToast('Select at least one store.', 'error');
+      var ok = await confirmActionDialog({
+        title: 'Assign Selected Stores?',
+        message: 'Assign "' + form.title + '" to ' + ids.length + ' selected Store Manager(s) (Due ' + due + ')?',
+        confirmText: 'Assign'
+      });
+      if (!ok) return;
       var btn = $('bulk-assign-submit');
       btn.disabled = true;
       try {
@@ -1089,6 +1135,13 @@
             }
           }
 
+          var ok = await confirmActionDialog({
+            title: form.isNew ? 'Create Form?' : 'Save Form Changes?',
+            message: (form.isNew ? 'Create new form "' : 'Save changes to "') + form.title + '" with ' + form.questions.length + ' question(s)?',
+            confirmText: form.isNew ? 'Create Form' : 'Save Changes'
+          });
+          if (!ok) return;
+
           btn.disabled = true;
           try {
             await Store.saveForm(form);
@@ -1284,6 +1337,12 @@
       var fd = new FormData(e.target);
       var dueDate = String(fd.get('dueDate') || '');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return showToast('Please select a valid due date.', 'error');
+      var ok = await confirmActionDialog({
+        title: 'Assign New Task?',
+        message: 'Assign this form task (Due ' + dueDate + ')?',
+        confirmText: 'Assign Task'
+      });
+      if (!ok) return;
       var btn = $('assign-task-submit');
       btn.disabled = true;
       try {
@@ -1465,6 +1524,12 @@
         if (!isEmpty && q.type === 'Number' && !Number.isFinite(Number(val))) return showToast('Enter a valid number for: ' + q.label, 'error');
         answers[q.id] = val;
       }
+      var ok = await confirmActionDialog({
+        title: 'Submit Form Response?',
+        message: 'Submit your answers for "' + form.title + '"?',
+        confirmText: 'Submit'
+      });
+      if (!ok) return;
       var btn = $('fill-submit-btn');
       btn.disabled = true;
       btn.textContent = 'Submitting...';
@@ -1608,6 +1673,12 @@
             if (!draft.headerTitle || draft.headerTitle.length > 120) {
               return showToast('Header title must be 1–120 characters.', 'error');
             }
+            var ok = await confirmActionDialog({
+              title: 'Save Report Format?',
+              message: 'Save changes to the report format "' + draft.headerTitle + '"?',
+              confirmText: 'Save Format'
+            });
+            if (!ok) return;
             btn.disabled = true;
             try {
               await Store.saveReportFormat(draft);
@@ -2026,6 +2097,12 @@
       }
       var role = fd.get('role');
       var allowedPages = role === 'admin' ? Store.ALL_PAGES.slice() : fd.getAll('allowedPages');
+      var ok = await confirmActionDialog({
+        title: 'Create User Account?',
+        message: 'Create ' + getRoleMeta(role).label + ' account for "' + String(fd.get('name') || '').trim() + '" (' + String(fd.get('email') || '').trim() + ')?',
+        confirmText: 'Create User'
+      });
+      if (!ok) return;
       var btn = $('cu-submit-btn');
       btn.disabled = true;
       btn.textContent = 'Creating...';
@@ -2077,6 +2154,12 @@
       var fd = new FormData(e.target);
       var role = isSelf ? 'admin' : fd.get('role');
       var allowedPages = role === 'admin' ? Store.ALL_PAGES.slice() : fd.getAll('allowedPages');
+      var ok = await confirmActionDialog({
+        title: 'Save User Changes?',
+        message: 'Update account details & permissions for "' + String(fd.get('name') || '').trim() + '"?',
+        confirmText: 'Save Changes'
+      });
+      if (!ok) return;
       var btn = $('eu-submit-btn');
       btn.disabled = true;
       btn.textContent = 'Saving...';
@@ -2135,6 +2218,12 @@
       e.preventDefault();
       var fd = new FormData(e.target);
       var allowedPages = fd.getAll('allowedPages');
+      var ok = await confirmActionDialog({
+        title: 'Update All Store Managers?',
+        message: 'Apply selected page permissions to all ' + members.length + ' Store Manager accounts?',
+        confirmText: 'Apply to All'
+      });
+      if (!ok) return;
       var btn = $('bulk-submit-btn');
       btn.disabled = true;
       btn.textContent = 'Updating all members...';
@@ -2323,6 +2412,14 @@
         appState.editingForm.isNew = false;
         navigate('form-builder');
       } else if (action === 'delete' && Store.isAdmin()) {
+        var delForm = Store.getFormById(id);
+        var okDelForm = await confirmActionDialog({
+          title: 'Delete Form?',
+          message: 'Permanently delete "' + (delForm ? delForm.title : 'this form') + '" and all its tasks/responses?',
+          confirmText: 'Delete',
+          isDanger: true
+        });
+        if (!okDelForm) return;
         btn.disabled = true;
         try {
           await Store.deleteForm(id);
@@ -2443,6 +2540,13 @@
       }
       var delBtn = e.target.closest('button[data-delete-task]');
       if (delBtn && Store.canManageTasks()) {
+        var okDelTask = await confirmActionDialog({
+          title: 'Delete Task?',
+          message: 'Remove this assigned task from the list?',
+          confirmText: 'Delete',
+          isDanger: true
+        });
+        if (!okDelTask) return;
         delBtn.disabled = true;
         try {
           await Store.deleteTask(delBtn.getAttribute('data-delete-task'));
