@@ -3285,6 +3285,12 @@
       });
     });
     $('sc-export-png-btn').addEventListener('click', function () {
+      var curUser = Store.getSessionUser();
+      if (curUser && curUser.role === 'store_manager' && ('Notification' in window) && ('PushManager' in window) && Notification.permission !== 'granted') {
+        maybePromptPushNotifications(curUser);
+        showToast('Please allow notifications to export your scorecard.', 'error');
+        return;
+      }
       var requiredIds = ['sc-total-value', 'sc-vas', 'sc-cd', 'sc-acc'];
       var missingId = requiredIds.find(function (id) {
         return !$(id) || String($(id).value || '').trim() === '';
@@ -3998,20 +4004,29 @@
     if (!silentIfDenied) showToast('Lock-screen alerts enabled for this device!');
   }
 
-  function showPushPermissionModal() {
-    if ($('push-permission-modal')) return;
+  function showPushPermissionModal(mode) {
+    var existing = $('push-permission-modal');
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+    var isDenied = mode === 'denied';
     var overlay = document.createElement('div');
     overlay.id = 'push-permission-modal';
-    overlay.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs';
+    overlay.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs';
     overlay.innerHTML =
       '<div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 text-center animate-fade-slide">' +
-        '<div class="w-12 h-12 rounded-full bg-blue-50 text-[#1E3A8A] mx-auto flex items-center justify-center mb-4">' +
-          '<span class="material-symbols-outlined text-[26px]">notifications_active</span>' +
+        '<div class="w-12 h-12 rounded-full ' + (isDenied ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-[#1E3A8A]') + ' mx-auto flex items-center justify-center mb-4">' +
+          '<span class="material-symbols-outlined text-[26px]">' + (isDenied ? 'notifications_off' : 'notifications_active') + '</span>' +
         '</div>' +
-        '<h3 class="font-headline text-[18px] font-bold text-slate-900">Enable Scorecard Reminders?</h3>' +
-        '<p class="text-[13px] text-slate-600 mt-2 leading-relaxed">Get instant WhatsApp-style lock-screen alerts when each 2-hour report slot starts.</p>' +
+        '<h3 class="font-headline text-[18px] font-bold text-slate-900">' + (isDenied ? 'Notifications Required' : 'Enable Scorecard Reminders?') + '</h3>' +
+        '<p class="text-[13px] text-slate-600 mt-2 leading-relaxed">' +
+          (isDenied
+            ? 'Notifications are currently blocked. Open your browser Site Settings -> Notifications -> Allow, then tap below to continue creating reports.'
+            : 'Get instant WhatsApp-style lock-screen alerts when each 2-hour report slot starts. Allowing notifications is required to create reports.') +
+        '</p>' +
         '<div class="mt-5 flex flex-col gap-2">' +
-          '<button id="push-modal-allow-btn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-[#1E3A8A] hover:bg-[#1E40AF] text-white text-[14px] font-semibold transition-colors cursor-pointer">Allow Notifications</button>' +
+          '<button id="push-modal-allow-btn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-[#1E3A8A] hover:bg-[#1E40AF] text-white text-[14px] font-semibold transition-colors cursor-pointer">' +
+            (isDenied ? 'I Enabled Notifications — Check Again' : 'Allow Notifications') +
+          '</button>' +
         '</div>' +
       '</div>';
 
@@ -4024,14 +4039,27 @@
     $('push-modal-allow-btn').onclick = async function () {
       var allowBtn = $('push-modal-allow-btn');
       allowBtn.disabled = true;
-      allowBtn.textContent = 'Enabling...';
+      allowBtn.textContent = 'Checking...';
       try {
+        if (Notification.permission === 'denied') {
+          showToast('Still blocked. Allow Notifications in browser Site Settings first.', 'error');
+          allowBtn.disabled = false;
+          allowBtn.textContent = 'I Enabled Notifications — Check Again';
+          return;
+        }
         await subscribeDeviceToPush(false);
-        closePushModal();
+        if (Notification.permission === 'granted') {
+          closePushModal();
+        } else if (Notification.permission === 'denied') {
+          showPushPermissionModal('denied');
+        } else {
+          allowBtn.disabled = false;
+          allowBtn.textContent = 'Allow Notifications';
+        }
       } catch (err) {
         showError(err);
         allowBtn.disabled = false;
-        allowBtn.textContent = 'Allow Notifications';
+        allowBtn.textContent = isDenied ? 'I Enabled Notifications — Check Again' : 'Allow Notifications';
       }
     };
   }
@@ -4043,9 +4071,12 @@
       subscribeDeviceToPush(true).catch(function () {});
       return;
     }
-    if (Notification.permission === 'denied') return;
+    if (Notification.permission === 'denied') {
+      setTimeout(function () { showPushPermissionModal('denied'); }, 250);
+      return;
+    }
     if (Notification.permission === 'default') {
-      setTimeout(showPushPermissionModal, 350);
+      setTimeout(function () { showPushPermissionModal('default'); }, 250);
     }
   }
 
