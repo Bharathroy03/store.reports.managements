@@ -307,6 +307,14 @@
         clone.style.width = fixedWidth + 'px';
         clone.style.height = 'auto';
         clone.style.overflow = 'visible';
+        var clonedBanner = clone.querySelector('#sc-card-banner');
+        if (clonedBanner) {
+          clonedBanner.className = 'flex flex-row items-center justify-between gap-4';
+        }
+        var clonedScoreWrap = clone.querySelector('#sc-card-score-wrap');
+        if (clonedScoreWrap) {
+          clonedScoreWrap.className = 'text-right shrink-0';
+        }
         tempWrap.appendChild(clone);
         document.body.appendChild(tempWrap);
         target = clone;
@@ -1256,12 +1264,12 @@
     cardEl.style.fontVariantNumeric = 'tabular-nums';
 
     cardEl.innerHTML =
-      '<div style="background:' + theme.gradient + ';color:#FFFFFF;padding:20px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">' +
-        '<div style="min-width:0;">' +
+      '<div id="sc-card-banner" style="background:' + theme.gradient + ';color:#FFFFFF;padding:20px 24px;" class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">' +
+        '<div class="min-w-0">' +
           '<div style="font-size:12px;font-weight:600;letter-spacing:0.02em;color:#CBD5E1;margin-bottom:4px;">Store</div>' +
           '<div style="font-size:18px;font-weight:800;color:#FFFFFF;line-height:1.25;word-break:break-word;">' + escapeHtml(storeName) + '</div>' +
         '</div>' +
-        '<div style="text-align:right;flex-shrink:0;">' +
+        '<div id="sc-card-score-wrap" class="border-t border-white/15 pt-2 sm:border-t-0 sm:pt-0 text-left sm:text-right shrink-0">' +
           '<div style="font-size:12px;font-weight:600;letter-spacing:0.02em;color:#CBD5E1;margin-bottom:4px;">Score @</div>' +
           '<div style="font-size:14px;font-weight:600;color:#E2E8F0;white-space:nowrap;">' + escapeHtml(scoreLabel) + '</div>' +
         '</div>' +
