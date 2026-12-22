@@ -1854,7 +1854,7 @@
         return !$(id) || String($(id).value || '').trim() === '';
       });
       if (missingId) {
-        setScorecardTab('enter');
+        if ($('sc-tab-enter')) $('sc-tab-enter').click();
         if ($(missingId)) $(missingId).focus();
         showToast('Please enter Total Value, VAS Value, CD Value, and Acc Value.', 'error');
         return;
