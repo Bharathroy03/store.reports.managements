@@ -23,6 +23,7 @@
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
   <script src="/tailwind-config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" crossorigin="anonymous"></script>
 
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -161,28 +162,127 @@
     <!-- Main View Outlet -->
     <main class="flex-1 w-full max-w-2xl mx-auto p-md sm:p-lg flex flex-col gap-lg">
 
-      <!-- VIEW 1: FORMS LIST -->
+      <!-- VIEW 1: FORMS (Role-Based: Admin/ASM 3-Tab Suite vs Store Manager Filler) -->
       <section id="view-forms" hidden class="app-view flex flex-col gap-lg">
-        <div class="flex flex-wrap items-center justify-between gap-sm">
-          <div class="min-w-0 flex-1">
-            <h2 class="font-headline text-headline-md text-light-on-surface">Forms Library</h2>
-            <p class="text-body-sm text-light-on-surface-variant">Create, edit, and preview operational checklists.</p>
-          </div>
-          <button id="new-form-btn" type="button" class="btn btn-primary btn-md">
-            <span class="material-symbols-outlined text-title-md">add</span>
-            <span>New Form</span>
-          </button>
+        <!-- Segmented Switcher (Admin & ASM only) -->
+        <div id="forms-mode-switcher" hidden role="tablist" aria-label="Forms workspace" class="grid grid-cols-3 gap-xs p-xs rounded-xl bg-light-surface-container-lowest border border-light-outline-variant shadow-xs">
+          <button type="button" data-forms-subtab="library" class="forms-subtab-btn btn btn-sm btn-primary w-full text-[12px]">Forms</button>
+          <button type="button" data-forms-subtab="tracker" class="forms-subtab-btn btn btn-sm w-full text-light-on-surface-variant text-[12px]">Live Tracker</button>
+          <button type="button" data-forms-subtab="responses" class="forms-subtab-btn btn btn-sm w-full text-light-on-surface-variant text-[12px]">Responses</button>
         </div>
-        <div id="forms-list-container" class="flex flex-col gap-md"></div>
+
+        <!-- Panel A: Forms Library / Builder -->
+        <div id="forms-library-panel" class="flex flex-col gap-md">
+          <div class="flex flex-wrap items-center justify-between gap-sm">
+            <div class="min-w-0 flex-1">
+              <h2 id="forms-heading" class="font-headline text-headline-md text-light-on-surface">Forms Library</h2>
+              <p id="forms-subheading" class="text-body-sm text-light-on-surface-variant">Create, edit, and assign operational checklists.</p>
+            </div>
+            <button id="new-form-btn" type="button" class="btn btn-primary btn-md">
+              <span class="material-symbols-outlined text-title-md">add</span>
+              <span>New Form</span>
+            </button>
+          </div>
+          <div id="forms-list-container" class="flex flex-col gap-md"></div>
+        </div>
+
+        <!-- Panel B: Live Task Tracker (Admin & ASM) -->
+        <div id="forms-tracker-panel" hidden class="flex flex-col gap-md">
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md sm:p-lg flex flex-col gap-md shadow-sm">
+            <div class="flex flex-col sm:flex-row gap-sm items-stretch sm:items-end">
+              <label class="flex flex-col gap-xs flex-1 min-w-0">
+                <span class="text-label-sm font-semibold text-light-on-surface">Select Form</span>
+                <select id="tracker-form-select" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"></select>
+              </label>
+              <button id="tracker-assign-btn" type="button" class="btn btn-primary btn-md shrink-0">
+                <span class="material-symbols-outlined text-title-md">group_add</span>
+                <span>Assign Stores</span>
+              </button>
+            </div>
+            <div id="tracker-kpi-box" class="flex flex-col gap-xs pt-sm border-t border-light-outline-variant">
+              <div class="flex items-center justify-between text-label-md">
+                <span id="tracker-kpi-text" class="font-semibold text-light-on-surface">Completed: 0 / 0</span>
+                <span id="tracker-kpi-pct" class="font-bold text-light-primary tabular-nums">0%</span>
+              </div>
+              <div class="w-full h-2.5 rounded-full bg-light-surface overflow-hidden border border-light-outline-variant">
+                <div id="tracker-kpi-bar" class="h-full bg-light-primary transition-all duration-300" style="width: 0%;"></div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-sm flex-wrap">
+              <div class="flex flex-wrap items-center gap-xs">
+                <button type="button" data-tracker-filter="All" class="tracker-filter-chip chip chip-active">All</button>
+                <button type="button" data-tracker-filter="Completed" class="tracker-filter-chip chip">Completed</button>
+                <button type="button" data-tracker-filter="Pending" class="tracker-filter-chip chip">Pending</button>
+              </div>
+              <span class="text-[11px] text-light-on-surface-variant flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-light-success animate-pulse"></span>
+                <span>Live sync (10s)</span>
+              </span>
+            </div>
+          </div>
+          <div id="tracker-list-container" class="flex flex-col gap-sm"></div>
+        </div>
+
+        <!-- Panel C: Live Responses & Excel Export (Admin & ASM) -->
+        <div id="forms-responses-panel" hidden class="flex flex-col gap-md">
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md sm:p-lg flex flex-col gap-md shadow-sm">
+            <div class="flex flex-col sm:flex-row gap-sm items-stretch sm:items-end">
+              <label class="flex flex-col gap-xs flex-1 min-w-0">
+                <span class="text-label-sm font-semibold text-light-on-surface">Select Form</span>
+                <select id="resp-form-select" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"></select>
+              </label>
+              <button id="resp-export-xlsx-btn" type="button" class="btn btn-primary btn-md shrink-0">
+                <span class="material-symbols-outlined text-title-md">table_view</span>
+                <span>Export to Excel (.xlsx)</span>
+              </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-sm">
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface-variant">Filter Store</span>
+                <input id="resp-store-filter" type="text" placeholder="Search store name..." class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface-variant">From Date</span>
+                <input id="resp-from-filter" type="date" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface-variant">To Date</span>
+                <input id="resp-to-filter" type="date" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+            </div>
+            <div class="flex items-center justify-between gap-sm pt-sm border-t border-light-outline-variant">
+              <span id="resp-count-label" class="text-label-sm text-light-on-surface-variant">0 responses</span>
+              <div class="inline-flex rounded-lg bg-light-surface border border-light-outline-variant p-0.5 gap-xs">
+                <button type="button" data-resp-view="summary" class="resp-view-btn btn btn-sm btn-secondary text-[12px]">Summary</button>
+                <button type="button" data-resp-view="table" class="resp-view-btn btn btn-sm text-light-on-surface-variant text-[12px]">Table</button>
+              </div>
+            </div>
+          </div>
+          <div id="forms-responses-content" class="flex flex-col gap-md"></div>
+        </div>
       </section>
 
       <!-- VIEW 2: FORM BUILDER (Admin Only) -->
       <section id="view-form-builder" hidden class="app-view flex flex-col gap-lg">
         <section aria-label="Form details" class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg shadow-sm overflow-hidden">
           <div class="h-1.5 w-full bg-light-primary"></div>
-          <div class="p-lg sm:p-xl flex flex-col gap-sm">
+          <div class="p-lg sm:p-xl flex flex-col gap-md">
             <input id="builder-form-title" type="text" maxlength="120" placeholder="Enter form title" aria-label="Form title" class="w-full px-0 py-xs border-0 border-b border-transparent focus:border-light-primary focus:ring-0 bg-transparent font-headline text-headline-md text-light-on-surface placeholder:text-light-outline">
             <input id="builder-form-subtitle" type="text" maxlength="500" placeholder="Add a short description for your team..." aria-label="Form subtitle" class="w-full px-0 py-xs border-0 border-b border-transparent focus:border-light-primary focus:ring-0 bg-transparent font-body text-body-sm text-light-on-surface-variant placeholder:text-light-outline">
+            <div class="pt-md border-t border-light-outline-variant grid grid-cols-1 sm:grid-cols-3 gap-md items-center">
+              <label class="flex items-center justify-between gap-sm cursor-pointer">
+                <span class="text-label-md text-light-on-surface">Active (Accepting)</span>
+                <input id="builder-setting-active" type="checkbox" checked class="rounded border-light-outline-variant text-light-primary focus:ring-light-primary">
+              </label>
+              <label class="flex items-center justify-between gap-sm cursor-pointer">
+                <span class="text-label-md text-light-on-surface">Allow Multiple</span>
+                <input id="builder-setting-multiple" type="checkbox" checked class="rounded border-light-outline-variant text-light-primary focus:ring-light-primary">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface-variant">Deadline (Optional)</span>
+                <input id="builder-setting-deadline" type="datetime-local" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+            </div>
           </div>
         </section>
 

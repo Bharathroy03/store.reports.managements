@@ -63,6 +63,13 @@
   var appState = {
     authMode: 'signin',
     currentRoute: 'reports',
+    formsSubTab: 'library',
+    trackerFormId: null,
+    trackerFilter: 'All',
+    trackerPollTimer: null,
+    respFormId: null,
+    respView: 'summary',
+    respData: null,
     taskFilter: 'All',
     editingForm: null,
     selectedReportFormId: null,
@@ -613,9 +620,28 @@
     });
   }
 
-  // --- VIEW: FORMS LIST ---
+  function stopTrackerPolling() {
+    if (appState.trackerPollTimer) {
+      clearInterval(appState.trackerPollTimer);
+      appState.trackerPollTimer = null;
+    }
+  }
+
+  function startTrackerPolling() {
+    stopTrackerPolling();
+    appState.trackerPollTimer = setInterval(function () {
+      if (appState.currentRoute === 'forms' && appState.formsSubTab === 'tracker' && Store.canManageTasks()) {
+        refreshLiveTracker(true);
+      } else {
+        stopTrackerPolling();
+      }
+    }, 10000);
+  }
+
+  // --- VIEW: FORMS LIST / TRACKER / RESPONSES ---
   function renderFormsView() {
     var isAdmin = Store.isAdmin();
+    var canManage = Store.canManageTasks();
     var forms = Store.getForms();
 
     configureHeader({
@@ -625,41 +651,383 @@
       onBindActions: function () { $('logout-header-btn').onclick = handleLogout; }
     });
 
+    $('forms-mode-switcher').hidden = !canManage;
+    if (!canManage) {
+      appState.formsSubTab = 'library';
+    }
+
+    document.querySelectorAll('.forms-subtab-btn').forEach(function (btn) {
+      var active = btn.getAttribute('data-forms-subtab') === appState.formsSubTab;
+      btn.className = 'forms-subtab-btn btn btn-sm w-full text-[12px] ' +
+        (active ? 'btn-primary shadow-xs' : 'text-light-on-surface-variant');
+    });
+
+    $('forms-library-panel').hidden = appState.formsSubTab !== 'library';
+    $('forms-tracker-panel').hidden = !canManage || appState.formsSubTab !== 'tracker';
+    $('forms-responses-panel').hidden = !canManage || appState.formsSubTab !== 'responses';
+
+    if (appState.formsSubTab === 'tracker' && canManage) {
+      renderFormsTrackerPanel(forms);
+      startTrackerPolling();
+      return;
+    }
+    stopTrackerPolling();
+
+    if (appState.formsSubTab === 'responses' && canManage) {
+      renderFormsResponsesPanel(forms);
+      return;
+    }
+
     $('new-form-btn').hidden = !isAdmin;
+    $('forms-heading').textContent = canManage ? 'Forms Library' : 'Assigned & Available Forms';
+    $('forms-subheading').textContent = isAdmin
+      ? 'Build checklists, assign stores, and track responses.'
+      : (canManage ? 'Preview forms and assign them to Store Managers.' : 'Fill out operational checklists assigned to your store.');
+
+    var user = Store.getSessionUser();
+    var visibleForms = canManage
+      ? forms
+      : forms.filter(function (f) { return !f.settings || f.settings.isActive !== false; });
 
     var container = $('forms-list-container');
-    if (forms.length === 0) {
+    if (visibleForms.length === 0) {
       container.innerHTML = '<div class="p-2xl text-center rounded-lg border border-dashed border-light-outline-variant bg-light-surface-container-lowest text-body-sm text-light-on-surface-variant">' +
-        (isAdmin ? 'No forms yet. Click New Form to create your first checklist.' : 'No forms are available yet.') +
+        (isAdmin ? 'No forms yet. Click New Form to create your first checklist.' : 'No active forms are available right now.') +
         '</div>';
       return;
     }
 
-    container.innerHTML = forms.map(function (form) {
+    container.innerHTML = visibleForms.map(function (form) {
       var qCount = (form.questions || []).length;
-      var adminBtns = isAdmin
-        ? '<button type="button" data-action="edit" data-id="' + escapeHtml(form.id) + '" class="btn btn-outline-primary btn-sm">Edit</button>' +
-          '<button type="button" data-action="delete" data-id="' + escapeHtml(form.id) + '" class="btn-icon btn-icon-danger" aria-label="Delete form"><span class="material-symbols-outlined text-title-md">delete</span></button>'
+      var settings = form.settings || { isActive: true, allowMultiple: true, deadline: '' };
+      var statusBadge = settings.isActive === false
+        ? '<span class="px-sm py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-semibold">Closed</span>'
+        : '<span class="px-sm py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-semibold">Active</span>';
+      var deadlineHtml = settings.deadline
+        ? '<span class="text-[11px] text-light-on-surface-variant">Due ' + escapeHtml(settings.deadline.replace('T', ' ')) + '</span>'
         : '';
+
+      var adminBtns = '';
+      if (isAdmin) {
+        adminBtns =
+          '<button type="button" data-action="edit" data-id="' + escapeHtml(form.id) + '" class="btn btn-outline-primary btn-sm">Edit</button>' +
+          '<button type="button" data-action="delete" data-id="' + escapeHtml(form.id) + '" class="btn-icon btn-icon-danger" aria-label="Delete form"><span class="material-symbols-outlined text-title-md">delete</span></button>';
+      }
+      var assignBtn = canManage
+        ? '<button type="button" data-action="assign" data-id="' + escapeHtml(form.id) + '" class="btn btn-secondary btn-sm">Assign</button>'
+        : '';
+
+      var alreadyDone = !canManage && settings.allowMultiple === false &&
+        Store.getSubmissions().some(function (s) { return s.formId === form.id && s.submittedBy === user.id; });
+
       return (
         '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg sm:p-xl shadow-sm flex flex-col gap-md">' +
           '<div class="flex items-start justify-between gap-md">' +
             '<div class="min-w-0 flex-1">' +
-              '<h3 class="text-title-md text-light-on-surface break-anywhere">' + escapeHtml(form.title) + '</h3>' +
+              '<div class="flex flex-wrap items-center gap-xs">' +
+                '<h3 class="text-title-md text-light-on-surface break-anywhere">' + escapeHtml(form.title) + '</h3>' +
+                statusBadge +
+              '</div>' +
               '<p class="text-body-sm text-light-on-surface-variant mt-xs break-anywhere">' + escapeHtml(form.subtitle) + '</p>' +
+              deadlineHtml +
             '</div>' +
             '<span class="px-sm py-xs rounded-full bg-light-primary-container text-light-on-primary-container text-label-sm shrink-0 tabular-nums">' + qCount + ' Q</span>' +
           '</div>' +
           '<div class="pt-sm border-t border-light-outline-variant flex flex-wrap items-center justify-between gap-sm">' +
             '<span class="text-label-sm text-light-on-surface-variant">Updated ' + escapeHtml(formatDate(form.updatedAt)) + '</span>' +
-            '<div class="flex items-center gap-xs">' +
-              '<button type="button" data-action="fill" data-id="' + escapeHtml(form.id) + '" class="btn btn-primary btn-sm">Open Form</button>' +
+            '<div class="flex flex-wrap items-center gap-xs">' +
+              (alreadyDone
+                ? '<span class="px-sm py-xs rounded-lg bg-light-success-container text-light-on-success-container text-label-sm">Submitted</span>'
+                : '<button type="button" data-action="fill" data-id="' + escapeHtml(form.id) + '" class="btn btn-primary btn-sm">Open Form</button>') +
+              assignBtn +
               adminBtns +
             '</div>' +
           '</div>' +
         '</article>'
       );
     }).join('');
+  }
+
+  function renderFormsTrackerPanel(forms) {
+    var sel = $('tracker-form-select');
+    if (!forms.length) {
+      sel.innerHTML = '<option value="">No forms available</option>';
+      $('tracker-list-container').innerHTML = '<div class="p-xl text-center text-body-sm text-light-on-surface-variant bg-light-surface-container-lowest rounded-lg border border-dashed border-light-outline-variant">Create a form first to track store completions.</div>';
+      return;
+    }
+    if (!appState.trackerFormId || !forms.some(function (f) { return f.id === appState.trackerFormId; })) {
+      appState.trackerFormId = forms[0].id;
+    }
+    sel.innerHTML = forms.map(function (f) {
+      return '<option value="' + escapeHtml(f.id) + '"' + (f.id === appState.trackerFormId ? ' selected' : '') + '>' + escapeHtml(f.title) + '</option>';
+    }).join('');
+    document.querySelectorAll('.tracker-filter-chip').forEach(function (chip) {
+      var active = chip.getAttribute('data-tracker-filter') === appState.trackerFilter;
+      chip.className = 'tracker-filter-chip chip' + (active ? ' chip-active' : '');
+    });
+    refreshLiveTracker(false);
+  }
+
+  async function refreshLiveTracker(silent) {
+    if (!appState.trackerFormId) return;
+    var container = $('tracker-list-container');
+    if (!silent) {
+      container.innerHTML = '<div class="p-lg text-center text-body-sm text-light-on-surface-variant">Loading live tracker...</div>';
+    }
+    try {
+      var data = await Store.fetchFormTracker(appState.trackerFormId);
+      $('tracker-kpi-text').textContent = 'Completed: ' + data.completed_count + ' / ' + data.total_assigned;
+      $('tracker-kpi-pct').textContent = data.completion_pct + '%';
+      $('tracker-kpi-bar').style.width = data.completion_pct + '%';
+
+      var tasks = (data.tasks || []).filter(function (t) {
+        if (appState.trackerFilter === 'All') return true;
+        return t.status === appState.trackerFilter;
+      });
+      if (!tasks.length) {
+        container.innerHTML = '<div class="p-xl text-center text-body-sm text-light-on-surface-variant bg-light-surface-container-lowest rounded-lg border border-dashed border-light-outline-variant">No assigned stores match this filter.</div>';
+        return;
+      }
+
+      var form = Store.getFormById(appState.trackerFormId);
+      var formTitle = form ? form.title : 'Form';
+      container.innerHTML = tasks.map(function (t) {
+        var isDone = t.status === 'Completed';
+        var badge = isDone
+          ? '<span class="px-sm py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold">Completed</span>'
+          : '<span class="px-sm py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">Pending</span>';
+        var meta = isDone && t.completed_at
+          ? 'Submitted ' + new Date(t.completed_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })
+          : 'Due ' + escapeHtml(formatDate(t.due_date));
+        var reminderMsg = 'Reminder: Please complete "' + formTitle + '" for ' + t.store_name + (t.due_date ? ' (Due ' + t.due_date + ')' : '') + '.';
+        var waUrl = 'https://wa.me/?text=' + encodeURIComponent(reminderMsg);
+        var actionHtml = !isDone
+          ? '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm text-[12px]">WhatsApp Reminder</a>' +
+            '<button type="button" data-copy-reminder="' + escapeHtml(reminderMsg) + '" class="btn-icon" title="Copy reminder"><span class="material-symbols-outlined text-title-md">content_copy</span></button>'
+          : '';
+
+        return (
+          '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md shadow-sm flex flex-wrap items-center justify-between gap-sm">' +
+            '<div class="min-w-0 flex-1">' +
+              '<div class="flex items-center gap-xs flex-wrap">' +
+                '<span class="text-label-lg text-light-on-surface truncate">' + escapeHtml(t.store_name) + '</span>' +
+                badge +
+              '</div>' +
+              '<div class="text-body-sm text-light-on-surface-variant tabular-nums mt-0.5">' + escapeHtml(meta) + '</div>' +
+            '</div>' +
+            '<div class="flex items-center gap-xs shrink-0">' + actionHtml + '</div>' +
+          '</article>'
+        );
+      }).join('');
+    } catch (err) {
+      if (!silent) showError(err);
+    }
+  }
+
+  function openAssignStoresModal(formId) {
+    if (!Store.canManageTasks()) return;
+    var form = Store.getFormById(formId);
+    var storeManagers = Store.getUsers().filter(function (u) { return u.role === 'store_manager'; });
+    if (!form) return;
+    if (!storeManagers.length) return showToast('No Store Manager accounts available.', 'error');
+
+    var defaultDue = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    var checkboxes = storeManagers.map(function (u) {
+      return '<label class="flex items-center gap-sm text-body-sm text-light-on-surface cursor-pointer">' +
+        '<input type="checkbox" name="assigneeIds" value="' + escapeHtml(u.id) + '" checked class="rounded border-light-outline-variant text-light-primary">' +
+        '<span class="truncate">' + escapeHtml(u.name) + '</span>' +
+      '</label>';
+    }).join('');
+
+    openModal('Assign: ' + form.title,
+      '<form id="bulk-assign-form" class="flex flex-col gap-md">' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Due Date</span><input id="bulk-assign-due" name="dueDate" type="date" required value="' + defaultDue + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
+        '<div class="flex items-center justify-between gap-sm">' +
+          '<span class="text-label-md">Store Managers (' + storeManagers.length + ')</span>' +
+          '<button type="button" id="assign-all-stores-btn" class="btn btn-secondary btn-sm">Assign to All Stores</button>' +
+        '</div>' +
+        '<div class="max-h-56 overflow-y-auto flex flex-col gap-xs p-md rounded-lg bg-light-surface border border-light-outline-variant">' + checkboxes + '</div>' +
+        '<button type="submit" id="bulk-assign-submit" class="btn btn-primary btn-lg btn-block">Assign Selected Stores</button>' +
+      '</form>'
+    );
+
+    $('assign-all-stores-btn').onclick = async function () {
+      var due = $('bulk-assign-due').value;
+      if (!due) return showToast('Select a due date.', 'error');
+      var btn = $('assign-all-stores-btn');
+      btn.disabled = true;
+      try {
+        var res = await Store.assignFormTasks({ formId: form.id, assignAll: true, dueDate: due });
+        closeModal();
+        showToast('Assigned to all ' + (res.assigned_count || storeManagers.length) + ' stores!');
+        if (appState.currentRoute === 'forms' && appState.formsSubTab === 'tracker') refreshLiveTracker(false);
+      } catch (err) {
+        showError(err);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    $('bulk-assign-form').onsubmit = async function (e) {
+      e.preventDefault();
+      var fd = new FormData(e.target);
+      var ids = fd.getAll('assigneeIds');
+      var due = String(fd.get('dueDate') || '');
+      if (!ids.length) return showToast('Select at least one store.', 'error');
+      var btn = $('bulk-assign-submit');
+      btn.disabled = true;
+      try {
+        var res = await Store.assignFormTasks({ formId: form.id, assignAll: false, assigneeIds: ids, dueDate: due });
+        closeModal();
+        showToast('Assigned to ' + (res.assigned_count || ids.length) + ' store(s)!');
+        if (appState.currentRoute === 'forms' && appState.formsSubTab === 'tracker') refreshLiveTracker(false);
+      } catch (err) {
+        showError(err);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
+
+  function renderFormsResponsesPanel(forms) {
+    var sel = $('resp-form-select');
+    if (!forms.length) {
+      sel.innerHTML = '<option value="">No forms available</option>';
+      $('forms-responses-content').innerHTML = '<div class="p-xl text-center text-body-sm text-light-on-surface-variant bg-light-surface-container-lowest rounded-lg border border-dashed border-light-outline-variant">Create a form first to view responses.</div>';
+      return;
+    }
+    if (!appState.respFormId || !forms.some(function (f) { return f.id === appState.respFormId; })) {
+      appState.respFormId = forms[0].id;
+    }
+    sel.innerHTML = forms.map(function (f) {
+      return '<option value="' + escapeHtml(f.id) + '"' + (f.id === appState.respFormId ? ' selected' : '') + '>' + escapeHtml(f.title) + '</option>';
+    }).join('');
+    document.querySelectorAll('.resp-view-btn').forEach(function (btn) {
+      var active = btn.getAttribute('data-resp-view') === appState.respView;
+      btn.className = 'resp-view-btn btn btn-sm text-[12px] ' + (active ? 'btn-secondary shadow-xs' : 'text-light-on-surface-variant');
+    });
+    loadFormResponsesData();
+  }
+
+  async function loadFormResponsesData() {
+    if (!appState.respFormId) return;
+    var container = $('forms-responses-content');
+    container.innerHTML = '<div class="p-lg text-center text-body-sm text-light-on-surface-variant">Loading responses...</div>';
+    try {
+      var filters = {
+        store: ($('resp-store-filter').value || '').trim(),
+        from: $('resp-from-filter').value || '',
+        to: $('resp-to-filter').value || ''
+      };
+      var data = await Store.fetchFormResponses(appState.respFormId, filters);
+      appState.respData = data;
+      $('resp-count-label').textContent = (data.total || 0) + ((data.total === 1) ? ' response' : ' responses');
+      renderResponsesContent();
+    } catch (err) {
+      showError(err);
+    }
+  }
+
+  function renderResponsesContent() {
+    var data = appState.respData;
+    var container = $('forms-responses-content');
+    if (!data || !data.responses || !data.responses.length) {
+      container.innerHTML = '<div class="p-xl text-center text-body-sm text-light-on-surface-variant bg-light-surface-container-lowest rounded-lg border border-dashed border-light-outline-variant">No responses match the selected filters.</div>';
+      return;
+    }
+
+    if (appState.respView === 'summary') {
+      var summaryKeys = Object.keys(data.summary || {});
+      if (!summaryKeys.length) {
+        container.innerHTML = '<div class="p-lg text-center text-body-sm text-light-on-surface-variant bg-light-surface-container-lowest rounded-lg border border-light-outline-variant">No Dropdown / Multiple Choice / Checkbox questions to summarize. Switch to <strong>Table</strong> view to inspect all ' + data.responses.length + ' responses.</div>';
+        return;
+      }
+      container.innerHTML = summaryKeys.map(function (qId) {
+        var item = data.summary[qId];
+        var bars = (item.options || []).map(function (o) {
+          return '<div class="flex flex-col gap-1">' +
+            '<div class="flex justify-between text-body-sm"><span>' + escapeHtml(o.label) + '</span><span class="font-semibold tabular-nums">' + o.count + ' (' + o.pct + '%)</span></div>' +
+            '<div class="w-full h-2 rounded-full bg-light-surface overflow-hidden"><div class="h-full bg-light-primary" style="width:' + o.pct + '%"></div></div>' +
+          '</div>';
+        }).join('');
+        return '<article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg flex flex-col gap-sm shadow-sm">' +
+          '<h3 class="text-label-lg text-light-on-surface">' + escapeHtml(item.label) + '</h3>' +
+          (bars || '<p class="text-body-sm text-light-on-surface-variant">No answers yet.</p>') +
+        '</article>';
+      }).join('');
+      return;
+    }
+
+    var questions = data.questions || [];
+    var ths = ['Store Name', 'Submitted At', 'Status'].concat(questions.map(function (q) { return q.label; }));
+    var thead = '<tr>' + ths.map(function (h) {
+      return '<th class="px-md py-sm text-left text-label-sm font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">' + escapeHtml(h) + '</th>';
+    }).join('') + '</tr>';
+
+    var tbody = data.responses.map(function (r) {
+      var cells = [
+        escapeHtml(r.store_name),
+        escapeHtml(r.submitted_at ? new Date(r.submitted_at).toLocaleString('en-IN') : ''),
+        escapeHtml(r.task_status || 'Submitted')
+      ].concat(questions.map(function (q) {
+        var val = (r.answers || {})[q.id];
+        if (Array.isArray(val)) return escapeHtml(val.join(', '));
+        if (typeof val === 'string' && val.indexOf('data:image/') === 0) {
+          return '<img src="' + val + '" alt="Photo" class="h-10 w-10 object-cover rounded">';
+        }
+        return escapeHtml(val == null ? '' : String(val));
+      }));
+      return '<tr class="border-b border-light-outline-variant">' + cells.map(function (c) {
+        return '<td class="px-md py-sm text-body-sm text-light-on-surface align-top">' + c + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+
+    container.innerHTML = '<div class="table-scroll bg-light-surface-container-lowest border border-light-outline-variant rounded-lg shadow-sm">' +
+      '<table class="w-full border-collapse"><thead>' + thead + '</thead><tbody>' + tbody + '</tbody></table>' +
+    '</div>';
+  }
+
+  async function exportResponsesToExcel() {
+    if (!appState.respFormId) return;
+    var form = Store.getFormById(appState.respFormId);
+    var slug = ((form && form.title) || 'Form').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'Form';
+    var today = new Date().toISOString().slice(0, 10);
+    var filename = slug + '_' + today + '.xlsx';
+
+    var data = appState.respData;
+    if (typeof window.XLSX === 'object' && data && Array.isArray(data.responses)) {
+      var questions = data.questions || [];
+      var sheetRows = data.responses.map(function (r) {
+        var row = {
+          'Submission ID': r.submission_id || '',
+          'Store Name': r.store_name || '',
+          'Submitted At': r.submitted_at || '',
+          'Task Status': r.task_status || 'Submitted'
+        };
+        questions.forEach(function (q) {
+          var val = (r.answers || {})[q.id];
+          if (Array.isArray(val)) row[q.label] = val.join(', ');
+          else if (typeof val === 'string' && val.indexOf('data:image/') === 0) row[q.label] = '[Photo Attached]';
+          else row[q.label] = val == null ? '' : String(val);
+        });
+        return row;
+      });
+      var ws = window.XLSX.utils.json_to_sheet(sheetRows);
+      var wb = window.XLSX.utils.book_new();
+      window.XLSX.utils.book_append_sheet(wb, ws, 'Responses');
+      window.XLSX.writeFile(wb, filename);
+      showToast('Exported ' + filename);
+      return;
+    }
+
+    // Fallback to Flask openpyxl endpoint
+    var token = await Store.getAuthToken();
+    var qs = new URLSearchParams();
+    if (token) qs.set('token', token);
+    if ($('resp-store-filter').value.trim()) qs.set('store', $('resp-store-filter').value.trim());
+    if ($('resp-from-filter').value) qs.set('from', $('resp-from-filter').value);
+    if ($('resp-to-filter').value) qs.set('to', $('resp-to-filter').value);
+    window.location.href = '/api/forms/' + encodeURIComponent(appState.respFormId) + '/export.xlsx?' + qs.toString();
   }
 
   function startNewForm() {
@@ -669,7 +1037,8 @@
       isNew: true,
       title: '',
       subtitle: '',
-      questions: [{ id: Store.uid('q'), label: '', type: 'Short Text', options: [], required: true }]
+      settings: { isActive: true, allowMultiple: true, deadline: '' },
+      questions: [{ id: Store.uid('q'), label: '', type: 'Short Text', options: [], hint: '', condition: null, required: true }]
     };
     navigate('form-builder');
   }
@@ -682,6 +1051,8 @@
     }
 
     var form = appState.editingForm;
+    if (!form.settings) form.settings = { isActive: true, allowMultiple: true, deadline: '' };
+
     configureHeader({
       title: form.title || 'New Form',
       subtitle: 'Form Builder',
@@ -692,6 +1063,11 @@
           var btn = $('builder-save-btn');
           form.title = $('builder-form-title').value.trim();
           form.subtitle = $('builder-form-subtitle').value.trim();
+          form.settings = {
+            isActive: $('builder-setting-active').checked,
+            allowMultiple: $('builder-setting-multiple').checked,
+            deadline: $('builder-setting-deadline').value || ''
+          };
 
           if (!form.title || form.title.length > 120) {
             showToast('Enter a form title (1–120 characters).', 'error');
@@ -707,8 +1083,8 @@
               showToast('Question ' + (i + 1) + ' cannot be empty.', 'error');
               return;
             }
-            if (q.type === 'Dropdown' && (!q.options || q.options.length === 0)) {
-              showToast('Question ' + (i + 1) + ' needs at least one dropdown option.', 'error');
+            if (['Dropdown', 'Multiple Choice', 'Checkboxes'].indexOf(q.type) >= 0 && (!q.options || q.options.length === 0)) {
+              showToast('Question ' + (i + 1) + ' needs at least one option.', 'error');
               return;
             }
           }
@@ -730,40 +1106,75 @@
 
     $('builder-form-title').value = form.title || '';
     $('builder-form-subtitle').value = form.subtitle || '';
+    $('builder-setting-active').checked = form.settings.isActive !== false;
+    $('builder-setting-multiple').checked = form.settings.allowMultiple !== false;
+    $('builder-setting-deadline').value = form.settings.deadline || '';
     renderBuilderQuestions();
   }
 
   function renderBuilderQuestions() {
     var form = appState.editingForm;
     var list = $('builder-questions-list');
+    var allTypes = ['Short Text', 'Paragraph', 'Number', 'Multiple Choice', 'Checkboxes', 'Dropdown', 'Date', 'Time', 'Photo Upload'];
 
     list.innerHTML = form.questions.map(function (q, idx) {
-      var optionsHtml = q.type === 'Dropdown'
-        ? '<label class="flex flex-col gap-xs"><span class="text-label-sm text-light-on-surface-variant">Dropdown Options (comma separated)</span>' +
+      var isChoice = ['Dropdown', 'Multiple Choice', 'Checkboxes'].indexOf(q.type) >= 0;
+      var optionsHtml = isChoice
+        ? '<label class="flex flex-col gap-xs"><span class="text-label-sm text-light-on-surface-variant">Options (comma separated)</span>' +
           '<input data-q-field="options" data-q-index="' + idx + '" type="text" maxlength="500" value="' + escapeHtml((q.options || []).join(', ')) + '" placeholder="Option 1, Option 2" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm focus:outline-none focus:border-light-primary"></label>'
         : '<div class="px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm text-light-on-surface-variant">' +
-          (q.type === 'Number' ? 'Numeric value input' : 'Short answer text input') +
+          escapeHtml(q.type) + ' input' +
           '</div>';
+
+      var typeOpts = allTypes.map(function (t) {
+        return '<option value="' + t + '"' + (q.type === t ? ' selected' : '') + '>' + t + '</option>';
+      }).join('');
+
+      var cond = q.condition && q.condition.enabled ? q.condition : { enabled: false, questionId: '', operator: 'equals', value: '' };
+      var prevQuestions = form.questions.slice(0, idx);
+      var condHtml = '';
+      if (idx > 0) {
+        var prevOpts = prevQuestions.map(function (pq, pIdx) {
+          return '<option value="' + escapeHtml(pq.id) + '"' + (cond.questionId === pq.id ? ' selected' : '') + '>Q' + (pIdx + 1) + ': ' + escapeHtml(pq.label || 'Untitled') + '</option>';
+        }).join('');
+        condHtml =
+          '<div class="pt-sm border-t border-light-outline-variant flex flex-col gap-xs">' +
+            '<label class="flex items-center gap-xs text-label-sm text-light-on-surface cursor-pointer">' +
+              '<input type="checkbox" data-q-cond-toggle="' + idx + '"' + (cond.enabled ? ' checked' : '') + ' class="rounded border-light-outline-variant text-light-primary">' +
+              '<span>Add Condition (Show ONLY IF previous question matches)</span>' +
+            '</label>' +
+            (cond.enabled
+              ? '<div class="grid grid-cols-1 sm:grid-cols-3 gap-xs">' +
+                  '<select data-q-cond-field="questionId" data-q-index="' + idx + '" class="px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">' + prevOpts + '</select>' +
+                  '<select data-q-cond-field="operator" data-q-index="' + idx + '" class="px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">' +
+                    '<option value="equals"' + (cond.operator === 'equals' ? ' selected' : '') + '>equals</option>' +
+                    '<option value="not_equals"' + (cond.operator === 'not_equals' ? ' selected' : '') + '>not equals</option>' +
+                    '<option value="contains"' + (cond.operator === 'contains' ? ' selected' : '') + '>contains</option>' +
+                  '</select>' +
+                  '<input type="text" data-q-cond-field="value" data-q-index="' + idx + '" value="' + escapeHtml(cond.value || '') + '" placeholder="Target value" class="px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">' +
+                '</div>'
+              : '') +
+          '</div>';
+      }
 
       return (
         '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg sm:p-xl shadow-sm flex flex-col gap-md">' +
           '<div class="flex items-center justify-between gap-sm">' +
             '<span class="text-label-sm text-light-on-surface-variant">Question ' + (idx + 1) + '</span>' +
             '<div class="flex items-center gap-xs">' +
+              '<button type="button" data-q-duplicate="' + idx + '" class="btn-icon" aria-label="Duplicate question" title="Duplicate"><span class="material-symbols-outlined text-title-md">content_copy</span></button>' +
               '<button type="button" data-q-move="up" data-q-index="' + idx + '" ' + (idx === 0 ? 'disabled' : '') + ' class="btn-icon" aria-label="Move up"><span class="material-symbols-outlined text-title-md">arrow_upward</span></button>' +
               '<button type="button" data-q-move="down" data-q-index="' + idx + '" ' + (idx === form.questions.length - 1 ? 'disabled' : '') + ' class="btn-icon" aria-label="Move down"><span class="material-symbols-outlined text-title-md">arrow_downward</span></button>' +
             '</div>' +
           '</div>' +
           '<input data-q-field="label" data-q-index="' + idx + '" type="text" maxlength="250" value="' + escapeHtml(q.label) + '" placeholder="Enter question text" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-md focus:outline-none focus:bg-light-surface-container-lowest focus:border-light-primary">' +
+          '<input data-q-field="hint" data-q-index="' + idx + '" type="text" maxlength="200" value="' + escapeHtml(q.hint || '') + '" placeholder="Helper / hint text (optional)" class="w-full px-md py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">' +
           '<label class="flex flex-col gap-xs">' +
             '<span class="text-label-sm text-light-on-surface-variant">Answer Type</span>' +
-            '<select data-q-field="type" data-q-index="' + idx + '" class="w-full px-md py-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant text-body-md">' +
-              '<option value="Short Text"' + (q.type === 'Short Text' ? ' selected' : '') + '>Short Text</option>' +
-              '<option value="Dropdown"' + (q.type === 'Dropdown' ? ' selected' : '') + '>Dropdown</option>' +
-              '<option value="Number"' + (q.type === 'Number' ? ' selected' : '') + '>Number</option>' +
-            '</select>' +
+            '<select data-q-field="type" data-q-index="' + idx + '" class="w-full px-md py-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant text-body-md">' + typeOpts + '</select>' +
           '</label>' +
           optionsHtml +
+          condHtml +
           '<footer class="pt-md border-t border-light-outline-variant flex items-center justify-between gap-md">' +
             '<div class="flex items-center gap-sm">' +
               '<span class="text-label-md text-light-on-surface">Required</span>' +
@@ -888,56 +1299,183 @@
     };
   }
 
+  function compressPhotoToBase64(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var maxSide = 900;
+          var scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          var w = Math.max(1, Math.round(img.width * scale));
+          var h = Math.max(1, Math.round(img.height * scale));
+          var canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.72));
+        };
+        img.onerror = reject;
+        img.src = reader.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function isQuestionVisible(q, draftAnswers) {
+    if (!q.condition || !q.condition.enabled || !q.condition.questionId) return true;
+    var raw = draftAnswers[q.condition.questionId];
+    var actual = Array.isArray(raw) ? raw.join(', ') : String(raw || '');
+    var target = String(q.condition.value || '');
+    var aLow = actual.trim().toLowerCase();
+    var tLow = target.trim().toLowerCase();
+    if (q.condition.operator === 'not_equals') return aLow !== tLow;
+    if (q.condition.operator === 'contains') return aLow.indexOf(tLow) !== -1;
+    return aLow === tLow;
+  }
+
   function openFillFormModal(formId, taskId) {
     var form = Store.getFormById(formId);
     if (!form) return showToast('This form is no longer available.', 'error');
+    var settings = form.settings || { isActive: true, allowMultiple: true, deadline: '' };
+    if (settings.isActive === false) {
+      return showToast('This form is currently closed.', 'error');
+    }
+    if (settings.deadline && new Date(settings.deadline).getTime() < Date.now()) {
+      return showToast('The submission deadline for this form has passed.', 'error');
+    }
+
+    var user = Store.getSessionUser();
+    var draftKey = 'top_form_draft_' + (user ? user.id : 'anon') + '_' + form.id;
+    var draft = {};
+    try { draft = JSON.parse(localStorage.getItem(draftKey) || '{}') || {}; } catch (_) { draft = {}; }
 
     var fieldsHtml = (form.questions || []).map(function (q) {
       var reqMark = q.required ? ' <span class="text-light-error">*</span>' : '';
-      var reqAttr = q.required ? ' required' : '';
+      var hintHtml = q.hint ? '<span class="text-[11px] text-light-on-surface-variant">' + escapeHtml(q.hint) + '</span>' : '';
+      var savedVal = draft[q.id];
       var control = '';
       if (q.type === 'Dropdown') {
-        var opts = (q.options || []).map(function (o) { return '<option value="' + escapeHtml(o) + '">' + escapeHtml(o) + '</option>'; }).join('');
-        control = '<select name="' + escapeHtml(q.id) + '"' + reqAttr + ' class="w-full px-md py-sm rounded-lg border border-light-outline-variant bg-light-surface-container-lowest"><option value="">Select an option...</option>' + opts + '</select>';
+        var opts = (q.options || []).map(function (o) {
+          return '<option value="' + escapeHtml(o) + '"' + (savedVal === o ? ' selected' : '') + '>' + escapeHtml(o) + '</option>';
+        }).join('');
+        control = '<select data-ans-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant bg-light-surface-container-lowest"><option value="">Select an option...</option>' + opts + '</select>';
+      } else if (q.type === 'Multiple Choice') {
+        control = '<div class="flex flex-col gap-xs">' + (q.options || []).map(function (o) {
+          return '<label class="flex items-center gap-sm text-body-sm cursor-pointer"><input type="radio" data-ans-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" value="' + escapeHtml(o) + '"' + (savedVal === o ? ' checked' : '') + ' class="text-light-primary"><span>' + escapeHtml(o) + '</span></label>';
+        }).join('') + '</div>';
+      } else if (q.type === 'Checkboxes') {
+        var savedArr = Array.isArray(savedVal) ? savedVal : [];
+        control = '<div class="flex flex-col gap-xs">' + (q.options || []).map(function (o) {
+          return '<label class="flex items-center gap-sm text-body-sm cursor-pointer"><input type="checkbox" data-ans-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" value="' + escapeHtml(o) + '"' + (savedArr.indexOf(o) !== -1 ? ' checked' : '') + ' class="rounded text-light-primary"><span>' + escapeHtml(o) + '</span></label>';
+        }).join('') + '</div>';
+      } else if (q.type === 'Paragraph') {
+        control = '<textarea rows="3" maxlength="2000" data-ans-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" placeholder="Your answer..." class="w-full px-md py-sm rounded-lg border border-light-outline-variant resize-y">' + escapeHtml(savedVal || '') + '</textarea>';
       } else if (q.type === 'Number') {
-        control = '<input type="number" step="any" min="-1000000000" max="1000000000" name="' + escapeHtml(q.id) + '"' + reqAttr + ' placeholder="0" class="w-full px-md py-sm rounded-lg border border-light-outline-variant font-mono tabular-nums">';
+        control = '<input type="number" step="any" data-ans-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" value="' + escapeHtml(savedVal || '') + '" placeholder="0" class="w-full px-md py-sm rounded-lg border border-light-outline-variant font-mono tabular-nums">';
+      } else if (q.type === 'Date') {
+        control = '<input type="date" data-ans-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" value="' + escapeHtml(savedVal || '') + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant">';
+      } else if (q.type === 'Time') {
+        control = '<input type="time" data-ans-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" value="' + escapeHtml(savedVal || '') + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant">';
+      } else if (q.type === 'Photo Upload') {
+        control = '<input type="file" accept="image/*" data-photo-q="' + escapeHtml(q.id) + '" class="w-full text-body-sm">' +
+          '<img data-photo-preview="' + escapeHtml(q.id) + '"' + (savedVal ? ' src="' + savedVal + '"' : ' hidden') + ' alt="Uploaded preview" class="mt-xs h-24 w-24 object-cover rounded-lg border border-light-outline-variant">';
       } else {
-        control = '<input type="text" maxlength="1000" name="' + escapeHtml(q.id) + '"' + reqAttr + ' placeholder="Your answer..." class="w-full px-md py-sm rounded-lg border border-light-outline-variant">';
+        control = '<input type="text" maxlength="1000" data-ans-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" value="' + escapeHtml(savedVal || '') + '" placeholder="Your answer..." class="w-full px-md py-sm rounded-lg border border-light-outline-variant">';
       }
-      return '<label class="flex flex-col gap-xs"><span class="text-label-md text-light-on-surface break-anywhere">' + escapeHtml(q.label) + reqMark + '</span>' + control + '</label>';
+      return '<div data-q-wrap="' + escapeHtml(q.id) + '" class="flex flex-col gap-xs"><span class="text-label-md text-light-on-surface break-anywhere">' + escapeHtml(q.label) + reqMark + '</span>' + hintHtml + control + '</div>';
     }).join('');
 
     openModal(form.title,
-      '<p class="text-body-sm text-light-on-surface-variant break-anywhere">' + escapeHtml(form.subtitle) + '</p>' +
-      '<form id="fill-form-submit" class="flex flex-col gap-md">' +
+      '<div class="flex flex-col gap-xs">' +
+        '<p class="text-body-sm text-light-on-surface-variant break-anywhere">' + escapeHtml(form.subtitle) + '</p>' +
+        '<div class="flex items-center justify-between text-[11px] text-light-on-surface-variant">' +
+          '<span id="fill-progress-text">0 answered</span>' +
+          '<span>Draft auto-saved</span>' +
+        '</div>' +
+        '<div class="w-full h-1.5 rounded-full bg-light-surface overflow-hidden"><div id="fill-progress-bar" class="h-full bg-light-primary transition-all" style="width:0%;"></div></div>' +
+      '</div>' +
+      '<form id="fill-form-submit" class="flex flex-col gap-md" novalidate>' +
         fieldsHtml +
         '<button type="submit" id="fill-submit-btn" class="btn btn-primary btn-lg btn-block">Submit Response</button>' +
       '</form>'
     );
 
+    function syncDraftAndConditions() {
+      var formEl = $('fill-form-submit');
+      if (!formEl) return;
+      var fd = new FormData(formEl);
+      (form.questions || []).forEach(function (q) {
+        if (q.type === 'Photo Upload') return;
+        if (q.type === 'Checkboxes') {
+          draft[q.id] = fd.getAll(q.id);
+        } else {
+          draft[q.id] = String(fd.get(q.id) || '').trim();
+        }
+      });
+      try { localStorage.setItem(draftKey, JSON.stringify(draft)); } catch (_) {}
+
+      var visibleCount = 0;
+      var answeredCount = 0;
+      (form.questions || []).forEach(function (q) {
+        var wrap = formEl.querySelector('[data-q-wrap="' + q.id + '"]');
+        var visible = isQuestionVisible(q, draft);
+        if (wrap) wrap.hidden = !visible;
+        if (visible) {
+          visibleCount++;
+          var v = draft[q.id];
+          if ((Array.isArray(v) && v.length > 0) || (!Array.isArray(v) && String(v || '').trim().length > 0)) {
+            answeredCount++;
+          }
+        }
+      });
+      var pct = visibleCount > 0 ? Math.round((answeredCount / visibleCount) * 100) : 0;
+      if ($('fill-progress-text')) $('fill-progress-text').textContent = answeredCount + ' of ' + visibleCount + ' answered';
+      if ($('fill-progress-bar')) $('fill-progress-bar').style.width = pct + '%';
+    }
+
+    $('fill-form-submit').addEventListener('input', syncDraftAndConditions);
+    $('fill-form-submit').addEventListener('change', async function (e) {
+      var photoQ = e.target.getAttribute('data-photo-q');
+      if (photoQ && e.target.files && e.target.files[0]) {
+        try {
+          var b64 = await compressPhotoToBase64(e.target.files[0]);
+          draft[photoQ] = b64;
+          var img = $('fill-form-submit').querySelector('[data-photo-preview="' + photoQ + '"]');
+          if (img) { img.src = b64; img.hidden = false; }
+        } catch (_) {
+          showToast('Could not process photo.', 'error');
+        }
+      }
+      syncDraftAndConditions();
+    });
+    syncDraftAndConditions();
+
     $('fill-form-submit').onsubmit = async function (e) {
       e.preventDefault();
-      var fd = new FormData(e.target);
+      syncDraftAndConditions();
       var answers = {};
       for (var i = 0; i < (form.questions || []).length; i++) {
         var q = form.questions[i];
-        var val = String(fd.get(q.id) || '').trim();
-        if (q.required && !val) return showToast('Please answer: ' + q.label, 'error');
-        if (val && q.type === 'Number' && !Number.isFinite(Number(val))) return showToast('Enter a valid number for: ' + q.label, 'error');
-        if (val && q.type === 'Dropdown' && (q.options || []).indexOf(val) === -1) return showToast('Invalid option selected.', 'error');
-        if (val.length > 1000) return showToast('Answer is too long.', 'error');
+        if (!isQuestionVisible(q, draft)) continue;
+        var val = draft[q.id];
+        var isEmpty = Array.isArray(val) ? val.length === 0 : !String(val || '').trim();
+        if (q.required && isEmpty) return showToast('Please answer: ' + q.label, 'error');
+        if (!isEmpty && q.type === 'Number' && !Number.isFinite(Number(val))) return showToast('Enter a valid number for: ' + q.label, 'error');
         answers[q.id] = val;
       }
-      var user = Store.getSessionUser();
       var btn = $('fill-submit-btn');
       btn.disabled = true;
       btn.textContent = 'Submitting...';
       try {
         await Store.submitForm({ formId: form.id, taskId: taskId || null, submittedBy: user.id, answers: answers });
+        try { localStorage.removeItem(draftKey); } catch (_) {}
         closeModal();
         showToast(taskId ? 'Response saved & task completed!' : 'Response saved!');
         if (appState.currentRoute === 'tasks') renderTasksView();
         if (appState.currentRoute === 'reports') renderReportsView();
+        if (appState.currentRoute === 'forms') renderFormsView();
       } catch (err) {
         showError(err);
       } finally {
@@ -1707,7 +2245,71 @@
     });
     $('no-access-signout-btn').addEventListener('click', handleLogout);
 
-    // Forms List
+    // Forms List + Subtabs + Tracker + Responses
+    document.querySelectorAll('.forms-subtab-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        appState.formsSubTab = btn.getAttribute('data-forms-subtab');
+        renderFormsView();
+      });
+    });
+    if ($('tracker-form-select')) {
+      $('tracker-form-select').addEventListener('change', function (e) {
+        appState.trackerFormId = e.target.value;
+        refreshLiveTracker(false);
+      });
+    }
+    if ($('tracker-assign-btn')) {
+      $('tracker-assign-btn').addEventListener('click', function () {
+        if (appState.trackerFormId) openAssignStoresModal(appState.trackerFormId);
+      });
+    }
+    document.querySelectorAll('.tracker-filter-chip').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        appState.trackerFilter = chip.getAttribute('data-tracker-filter');
+        document.querySelectorAll('.tracker-filter-chip').forEach(function (c) {
+          c.className = 'tracker-filter-chip chip' + (c === chip ? ' chip-active' : '');
+        });
+        refreshLiveTracker(true);
+      });
+    });
+    if ($('tracker-list-container')) {
+      $('tracker-list-container').addEventListener('click', function (e) {
+        var copyBtn = e.target.closest('button[data-copy-reminder]');
+        if (copyBtn && navigator.clipboard) {
+          navigator.clipboard.writeText(copyBtn.getAttribute('data-copy-reminder')).then(function () {
+            showToast('Reminder copied to clipboard!');
+          }).catch(function () {});
+        }
+      });
+    }
+    if ($('resp-form-select')) {
+      $('resp-form-select').addEventListener('change', function (e) {
+        appState.respFormId = e.target.value;
+        loadFormResponsesData();
+      });
+    }
+    ['resp-store-filter', 'resp-from-filter', 'resp-to-filter'].forEach(function (id) {
+      if ($(id)) $(id).addEventListener('input', loadFormResponsesData);
+    });
+    document.querySelectorAll('.resp-view-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        appState.respView = btn.getAttribute('data-resp-view');
+        document.querySelectorAll('.resp-view-btn').forEach(function (b) {
+          var active = b === btn;
+          b.className = 'resp-view-btn btn btn-sm text-[12px] ' + (active ? 'btn-secondary shadow-xs' : 'text-light-on-surface-variant');
+        });
+        renderResponsesContent();
+      });
+    });
+    if ($('resp-export-xlsx-btn')) {
+      $('resp-export-xlsx-btn').addEventListener('click', exportResponsesToExcel);
+    }
+    window.addEventListener('focus', function () {
+      if (appState.currentRoute === 'forms' && appState.formsSubTab === 'tracker' && Store.canManageTasks()) {
+        refreshLiveTracker(true);
+      }
+    });
+
     $('new-form-btn').addEventListener('click', startNewForm);
     $('forms-list-container').addEventListener('click', async function (e) {
       var btn = e.target.closest('button[data-action]');
@@ -1715,6 +2317,7 @@
       var action = btn.getAttribute('data-action');
       var id = btn.getAttribute('data-id');
       if (action === 'fill') openFillFormModal(id, null);
+      else if (action === 'assign' && Store.canManageTasks()) openAssignStoresModal(id);
       else if (action === 'edit' && Store.isAdmin()) {
         appState.editingForm = JSON.parse(JSON.stringify(Store.getFormById(id)));
         appState.editingForm.isNew = false;
@@ -1742,28 +2345,61 @@
     $('builder-add-question-btn').addEventListener('click', function () {
       if (!appState.editingForm) return;
       if (appState.editingForm.questions.length >= 50) return showToast('Maximum 50 questions per form.', 'error');
-      appState.editingForm.questions.push({ id: Store.uid('q'), label: '', type: 'Short Text', options: [], required: false });
+      appState.editingForm.questions.push({ id: Store.uid('q'), label: '', type: 'Short Text', options: [], hint: '', condition: null, required: false });
       renderBuilderQuestions();
     });
     $('builder-questions-list').addEventListener('input', function (e) {
       var idx = e.target.getAttribute('data-q-index');
       var field = e.target.getAttribute('data-q-field');
-      if (idx == null || !field) return;
+      var condField = e.target.getAttribute('data-q-cond-field');
+      if (idx == null) return;
       var q = appState.editingForm.questions[Number(idx)];
       if (field === 'label') q.label = e.target.value;
+      else if (field === 'hint') q.hint = e.target.value;
       else if (field === 'options') {
         q.options = e.target.value.split(',').map(function (s) { return s.trim().slice(0, 80); }).filter(Boolean).slice(0, 30);
+      } else if (condField === 'value' && q.condition) {
+        q.condition.value = e.target.value;
       }
     });
     $('builder-questions-list').addEventListener('change', function (e) {
+      var condToggleIdx = e.target.getAttribute('data-q-cond-toggle');
+      if (condToggleIdx != null) {
+        var cIdx = Number(condToggleIdx);
+        var cq = appState.editingForm.questions[cIdx];
+        var prevQ = appState.editingForm.questions[cIdx - 1];
+        cq.condition = e.target.checked
+          ? { enabled: true, questionId: prevQ ? prevQ.id : '', operator: 'equals', value: '' }
+          : null;
+        renderBuilderQuestions();
+        return;
+      }
+      var condField = e.target.getAttribute('data-q-cond-field');
+      if (condField) {
+        var cfIdx = Number(e.target.getAttribute('data-q-index'));
+        var cfQ = appState.editingForm.questions[cfIdx];
+        if (cfQ.condition) cfQ.condition[condField] = e.target.value;
+        return;
+      }
       if (e.target.getAttribute('data-q-field') !== 'type') return;
       var idx = Number(e.target.getAttribute('data-q-index'));
       var q = appState.editingForm.questions[idx];
       q.type = e.target.value;
-      if (q.type === 'Dropdown' && (!q.options || q.options.length === 0)) q.options = ['Yes', 'No'];
+      if (['Dropdown', 'Multiple Choice', 'Checkboxes'].indexOf(q.type) >= 0 && (!q.options || q.options.length === 0)) {
+        q.options = ['Yes', 'No'];
+      }
       renderBuilderQuestions();
     });
     $('builder-questions-list').addEventListener('click', function (e) {
+      var dup = e.target.closest('button[data-q-duplicate]');
+      if (dup) {
+        var dIdx = Number(dup.getAttribute('data-q-duplicate'));
+        var copy = JSON.parse(JSON.stringify(appState.editingForm.questions[dIdx]));
+        copy.id = Store.uid('q');
+        appState.editingForm.questions.splice(dIdx + 1, 0, copy);
+        renderBuilderQuestions();
+        return;
+      }
       var toggle = e.target.closest('button[data-q-toggle="required"]');
       if (toggle) {
         var tIdx = Number(toggle.getAttribute('data-q-index'));

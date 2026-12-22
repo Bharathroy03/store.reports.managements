@@ -273,21 +273,64 @@
     };
   }
 
+  var QUESTION_TYPES = [
+    'Short Text',
+    'Paragraph',
+    'Number',
+    'Multiple Choice',
+    'Checkboxes',
+    'Dropdown',
+    'Date',
+    'Time',
+    'Photo Upload'
+  ];
+
   function mapFormRow(row, questions) {
+    var settings = { isActive: true, allowMultiple: true, deadline: '' };
+    var visibleQuestions = [];
+    (questions || []).forEach(function (q) {
+      if (q.position === -1 || q.label === '__form_settings__') {
+        var rawMeta = Array.isArray(q.options) ? q.options[0] : q.options;
+        if (rawMeta && typeof rawMeta === 'object') {
+          settings = {
+            isActive: rawMeta.isActive !== false,
+            allowMultiple: rawMeta.allowMultiple !== false,
+            deadline: String(rawMeta.deadline || '')
+          };
+        }
+        return;
+      }
+      var rawOpts = q.options;
+      var choices = [];
+      var hint = '';
+      var condition = null;
+      var qType = q.type || 'Short Text';
+      if (Array.isArray(rawOpts)) {
+        choices = rawOpts;
+      } else if (rawOpts && typeof rawOpts === 'object') {
+        if (Array.isArray(rawOpts.choices)) choices = rawOpts.choices;
+        if (typeof rawOpts.hint === 'string') hint = rawOpts.hint;
+        if (rawOpts.fieldType && QUESTION_TYPES.indexOf(rawOpts.fieldType) !== -1) qType = rawOpts.fieldType;
+        if (rawOpts.condition && typeof rawOpts.condition === 'object') condition = rawOpts.condition;
+      }
+      visibleQuestions.push({
+        id: q.id,
+        label: q.label,
+        type: qType,
+        options: choices,
+        hint: hint,
+        condition: condition,
+        required: !!q.required
+      });
+    });
+
     return {
       id: row.id,
       title: row.title,
       subtitle: row.subtitle || '',
+      settings: settings,
       updatedAt: row.updated_at || row.created_at,
-      questions: (questions || []).map(function (q) {
-        return {
-          id: q.id,
-          label: q.label,
-          type: q.type,
-          options: Array.isArray(q.options) ? q.options : [],
-          required: !!q.required
-        };
-      })
+      questions: visibleQuestions
     };
   }
 
@@ -1029,18 +1072,54 @@
       var delQ = await withTimeout(sb.from('form_questions').delete().eq('form_id', formId));
       if (delQ.error) throw delQ.error;
 
-      var insertedQuestions = [];
-      if (questions.length > 0) {
-        var qRows = questions.map(function (q, idx) {
-          return {
-            form_id: formId,
-            position: idx,
-            label: String(q.label || '').trim().slice(0, 250),
-            type: ['Short Text', 'Dropdown', 'Number'].indexOf(q.type) >= 0 ? q.type : 'Short Text',
-            options: q.type === 'Dropdown' ? (q.options || []).map(function (o) { return String(o).trim().slice(0, 80); }).filter(Boolean).slice(0, 30) : [],
-            required: !!q.required
-          };
+      var settingsObj = form.settings && typeof form.settings === 'object' ? form.settings : {};
+      var qRows = [{
+        form_id: formId,
+        position: -1,
+        label: '__form_settings__',
+        type: 'Short Text',
+        options: {
+          isActive: settingsObj.isActive !== false,
+          allowMultiple: settingsObj.allowMultiple !== false,
+          deadline: String(settingsObj.deadline || '')
+        },
+        required: false
+      }];
+
+      questions.forEach(function (q, idx) {
+        var qType = QUESTION_TYPES.indexOf(q.type) >= 0 ? q.type : 'Short Text';
+        var dbBaseType = ['Short Text', 'Dropdown', 'Number'].indexOf(qType) >= 0 ? qType : 'Short Text';
+        var isChoice = ['Dropdown', 'Multiple Choice', 'Checkboxes'].indexOf(qType) >= 0;
+        var cleanChoices = isChoice
+          ? (q.options || []).map(function (o) { return String(o).trim().slice(0, 80); }).filter(Boolean).slice(0, 30)
+          : [];
+        var cleanHint = String(q.hint || '').trim().slice(0, 200);
+        var cond = q.condition && q.condition.enabled && q.condition.questionId
+          ? {
+              enabled: true,
+              questionId: String(q.condition.questionId),
+              operator: ['equals', 'not_equals', 'contains'].indexOf(q.condition.operator) >= 0 ? q.condition.operator : 'equals',
+              value: String(q.condition.value || '').trim()
+            }
+          : null;
+
+        qRows.push({
+          form_id: formId,
+          position: idx,
+          label: String(q.label || '').trim().slice(0, 250),
+          type: dbBaseType,
+          options: {
+            fieldType: qType,
+            choices: cleanChoices,
+            hint: cleanHint,
+            condition: cond
+          },
+          required: !!q.required
         });
+      });
+
+      var insertedQuestions = [];
+      if (qRows.length > 0) {
         var insQ = await withTimeout(
           sb.from('form_questions')
             .insert(qRows)
@@ -1071,6 +1150,131 @@
       cache.forms = cache.forms.filter(function (f) { return f.id !== id; });
       cache.tasks = cache.tasks.filter(function (t) { return t.formId !== id; });
       cache.submissions = cache.submissions.filter(function (s) { return s.formId !== id; });
+    },
+
+    getAuthToken: async function () {
+      var sb = getClient();
+      var sessRes = await withTimeout(sb.auth.getSession(), 6000);
+      return (sessRes && sessRes.data && sessRes.data.session && sessRes.data.session.access_token) || '';
+    },
+
+    fetchFormTracker: async function (formId) {
+      if (!Store.canManageTasks()) throw makeSafeError('Access denied.', '42501');
+      var token = await Store.getAuthToken();
+      if (token) {
+        try {
+          var res = await withTimeout(fetch('/api/forms/' + encodeURIComponent(formId) + '/tracker', {
+            headers: { 'Authorization': 'Bearer ' + token }
+          }), 10000);
+          if (res.ok) return await res.json();
+        } catch (_) {}
+      }
+      var tasks = cache.tasks.filter(function (t) { return t.formId === formId; });
+      var completed = 0;
+      var enriched = tasks.map(function (t) {
+        var u = Store.getUserById(t.assigneeId);
+        var isDone = t.status === 'Completed';
+        if (isDone) completed++;
+        return {
+          id: t.id,
+          form_id: t.formId,
+          assignee_id: t.assigneeId,
+          store_name: u ? u.name : 'Unassigned',
+          email: u ? u.email : '',
+          due_date: t.dueDate,
+          status: t.status,
+          completed_at: t.completedAt
+        };
+      });
+      var total = enriched.length;
+      return {
+        total_assigned: total,
+        completed_count: completed,
+        pending_count: Math.max(0, total - completed),
+        completion_pct: total > 0 ? Math.round((completed / total) * 100) : 0,
+        tasks: enriched
+      };
+    },
+
+    assignFormTasks: async function (data) {
+      if (!Store.canManageTasks()) throw makeSafeError('Only admins or Area Sales Managers can assign tasks.', '42501');
+      checkRateLimit('write');
+      markLocalWrite();
+      var token = await Store.getAuthToken();
+      if (token) {
+        try {
+          var res = await withTimeout(fetch('/api/forms/' + encodeURIComponent(data.formId) + '/assign', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + token
+            },
+            body: JSON.stringify({
+              assign_all: !!data.assignAll,
+              assignee_ids: data.assigneeIds || [],
+              due_date: data.dueDate
+            })
+          }), 12000);
+          var json = await res.json().catch(function () { return {}; });
+          if (res.ok) {
+            if (Array.isArray(json.tasks)) {
+              json.tasks.forEach(function (t) { cache.tasks.unshift(mapTaskRow(t)); });
+            }
+            return json;
+          }
+        } catch (_) {}
+      }
+      var ids = data.assignAll
+        ? cache.users.filter(function (u) { return u.role === 'store_manager'; }).map(function (u) { return u.id; })
+        : (data.assigneeIds || []);
+      var count = 0;
+      for (var i = 0; i < ids.length; i++) {
+        await Store.addTask({ formId: data.formId, assigneeId: ids[i], dueDate: data.dueDate });
+        count++;
+      }
+      return { assigned_count: count };
+    },
+
+    fetchFormResponses: async function (formId, filters) {
+      if (!Store.canManageTasks()) throw makeSafeError('Access denied.', '42501');
+      var f = filters || {};
+      var qs = new URLSearchParams();
+      if (f.store) qs.set('store', f.store);
+      if (f.from) qs.set('from', f.from);
+      if (f.to) qs.set('to', f.to);
+      var token = await Store.getAuthToken();
+      if (token) {
+        try {
+          var url = '/api/forms/' + encodeURIComponent(formId) + '/responses' + (qs.toString() ? '?' + qs.toString() : '');
+          var res = await withTimeout(fetch(url, {
+            headers: { 'Authorization': 'Bearer ' + token }
+          }), 10000);
+          if (res.ok) return await res.json();
+        } catch (_) {}
+      }
+      var form = Store.getFormById(formId);
+      var subs = cache.submissions.filter(function (s) { return s.formId === formId; });
+      var rows = subs.filter(function (s) {
+        var u = Store.getUserById(s.submittedBy);
+        var sName = u ? u.name : 'Unknown Store';
+        var day = String(s.submittedAt || '').slice(0, 10);
+        if (f.store && sName.toLowerCase().indexOf(f.store.toLowerCase()) === -1) return false;
+        if (f.from && day && day < f.from) return false;
+        if (f.to && day && day > f.to) return false;
+        return true;
+      }).map(function (s) {
+        var u = Store.getUserById(s.submittedBy);
+        var t = cache.tasks.find(function (tk) { return tk.id === s.taskId; });
+        return {
+          submission_id: s.id,
+          store_name: u ? u.name : 'Unknown Store',
+          email: u ? u.email : '',
+          submitted_at: s.submittedAt,
+          task_status: t ? t.status : 'Submitted',
+          answers: s.answers || {}
+        };
+      });
+      return { form: form, questions: form ? form.questions : [], total: rows.length, responses: rows, summary: {} };
     },
 
     // --- Tasks ---

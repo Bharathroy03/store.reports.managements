@@ -1,12 +1,14 @@
 """Production-ready Python Flask backend for Team Operations Portal."""
+import io
 import json
 import os
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import requests
-from flask import Flask, Response, jsonify, make_response, request, send_from_directory
+from flask import Flask, Response, jsonify, make_response, request, send_file, send_from_directory
 
 BASE_DIR = Path(__file__).resolve().parent
 APP_DIR = BASE_DIR / "app"
@@ -326,6 +328,374 @@ def admin_users() -> Tuple[Response, int]:
         return jsonify({"deleted": True}), 200
 
     return jsonify({"error": "Unsupported action."}), 400
+
+
+def _verify_forms_caller(allowed_roles: Tuple[str, ...]) -> Tuple[Optional[Dict[str, Any]], Optional[Tuple[Response, int]]]:
+    supabase_url, pub_key = _get_public_supabase_config()
+    _, service_key = _get_supabase_config()
+    api_key = pub_key or service_key
+    if not supabase_url or not api_key:
+        return None, (jsonify({"error": "Server Supabase configuration missing."}), 500)
+
+    auth_header = request.headers.get("Authorization", "")
+    token = re.sub(r"^Bearer\s+", "", auth_header, flags=re.IGNORECASE).strip()
+    if not token:
+        token = str(request.args.get("token") or "").strip()
+    if not token:
+        return None, (jsonify({"error": "Unauthorized"}), 401)
+
+    user_headers = {
+        "apikey": api_key,
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+    }
+    user_res = requests.get(f"{supabase_url}/auth/v1/user", headers=user_headers, timeout=10)
+    if not user_res.ok:
+        return None, (jsonify({"error": "Unauthorized"}), 401)
+
+    caller = user_res.json() or {}
+    caller_id = caller.get("id", "")
+    if not caller_id:
+        return None, (jsonify({"error": "Unauthorized"}), 401)
+
+    prof_res = requests.get(
+        f"{supabase_url}/rest/v1/profiles",
+        params={"id": f"eq.{caller_id}", "select": "id,name,email,role"},
+        headers=user_headers,
+        timeout=10,
+    )
+    prof_rows = prof_res.json() if prof_res.ok else []
+    role = _normalize_role(prof_rows[0].get("role")) if prof_rows else "store_manager"
+    if role not in allowed_roles:
+        return None, (jsonify({"error": "Admin or Area Sales Manager access required."}), 403)
+
+    return {
+        "url": supabase_url,
+        "headers": user_headers,
+        "caller_id": caller_id,
+        "role": role,
+    }, None
+
+
+def _load_form_bundle(ctx: Dict[str, Any], form_id: str) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    url = ctx["url"]
+    headers = ctx["headers"]
+
+    form_res = requests.get(
+        f"{url}/rest/v1/forms",
+        params={"id": f"eq.{form_id}", "select": "id,title,subtitle,created_at,updated_at"},
+        headers=headers,
+        timeout=10,
+    )
+    form_rows = form_res.json() if form_res.ok else []
+    if not form_rows:
+        return None, [], [], [], {}
+
+    q_res = requests.get(
+        f"{url}/rest/v1/form_questions",
+        params={"form_id": f"eq.{form_id}", "select": "id,form_id,position,label,type,options,required", "order": "position.asc"},
+        headers=headers,
+        timeout=10,
+    )
+    raw_questions = q_res.json() if q_res.ok else []
+    questions = [q for q in raw_questions if q.get("position", 0) >= 0 and q.get("label") != "__form_settings__"]
+
+    t_res = requests.get(
+        f"{url}/rest/v1/tasks",
+        params={"form_id": f"eq.{form_id}", "select": "id,form_id,assignee_id,due_date,status,completed_at,created_at", "order": "created_at.desc"},
+        headers=headers,
+        timeout=10,
+    )
+    tasks = t_res.json() if t_res.ok else []
+
+    s_res = requests.get(
+        f"{url}/rest/v1/form_submissions",
+        params={"form_id": f"eq.{form_id}", "select": "id,form_id,task_id,submitted_by,answers,submitted_at", "order": "submitted_at.desc"},
+        headers=headers,
+        timeout=10,
+    )
+    submissions = s_res.json() if s_res.ok else []
+
+    p_res = requests.get(
+        f"{url}/rest/v1/profiles",
+        params={"select": "id,name,email,role,initials"},
+        headers=headers,
+        timeout=10,
+    )
+    profiles = p_res.json() if p_res.ok else []
+    by_id = {p["id"]: p for p in profiles if p.get("id")}
+    return form_rows[0], questions, tasks, submissions, by_id
+
+
+@app.get("/api/forms/<form_id>/tracker")
+def form_tracker(form_id: str) -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm"))
+    if err:
+        return err
+
+    form_row, _, tasks, submissions, by_id = _load_form_bundle(ctx, form_id)
+    if not form_row:
+        return jsonify({"error": "Form not found."}), 404
+
+    sub_by_task = {s["task_id"]: s for s in submissions if s.get("task_id")}
+    sub_by_user: Dict[str, Dict[str, Any]] = {}
+    for s in submissions:
+        uid = s.get("submitted_by")
+        if uid and uid not in sub_by_user:
+            sub_by_user[uid] = s
+
+    enriched = []
+    completed_count = 0
+    for t in tasks:
+        uid = t.get("assignee_id") or ""
+        prof = by_id.get(uid, {})
+        sub = sub_by_task.get(t.get("id")) or sub_by_user.get(uid)
+        is_done = t.get("status") == "Completed"
+        if is_done:
+            completed_count += 1
+        enriched.append({
+            "id": t.get("id"),
+            "form_id": form_id,
+            "assignee_id": uid,
+            "store_name": prof.get("name") or "Unassigned",
+            "email": prof.get("email") or "",
+            "due_date": t.get("due_date") or "",
+            "status": t.get("status") or "Pending",
+            "completed_at": t.get("completed_at") or (sub.get("submitted_at") if is_done and sub else None),
+            "created_at": t.get("created_at"),
+        })
+
+    total = len(enriched)
+    pct = round((completed_count / total) * 100) if total > 0 else 0
+    return jsonify({
+        "form": form_row,
+        "total_assigned": total,
+        "completed_count": completed_count,
+        "pending_count": max(0, total - completed_count),
+        "completion_pct": pct,
+        "tasks": enriched,
+    }), 200
+
+
+@app.post("/api/forms/<form_id>/assign")
+def assign_form_tasks(form_id: str) -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm"))
+    if err:
+        return err
+
+    body = request.get_json(silent=True) or {}
+    due_date = str(body.get("due_date") or "").strip()
+    if not re.match(r"^\d{4}-\d{2}-\d{2}", due_date):
+        return jsonify({"error": "Valid due_date (YYYY-MM-DD) is required."}), 400
+    due_date_only = due_date[:10]
+
+    assign_all = bool(body.get("assign_all"))
+    assignee_ids = body.get("assignee_ids") if isinstance(body.get("assignee_ids"), list) else []
+
+    if assign_all:
+        p_res = requests.get(
+            f"{ctx['url']}/rest/v1/profiles",
+            params={"role": "in.(store_manager,member)", "select": "id"},
+            headers=ctx["headers"],
+            timeout=10,
+        )
+        rows = p_res.json() if p_res.ok else []
+        assignee_ids = [r["id"] for r in rows if r.get("id")]
+
+    clean_ids: List[str] = []
+    for uid in assignee_ids:
+        s = str(uid or "").strip()
+        if s and s not in clean_ids:
+            clean_ids.append(s)
+
+    if not clean_ids:
+        return jsonify({"error": "Select at least one Store Manager to assign."}), 400
+
+    payload = [
+        {
+            "form_id": form_id,
+            "assignee_id": uid,
+            "assigned_by": ctx["caller_id"],
+            "due_date": due_date_only,
+            "status": "Pending",
+        }
+        for uid in clean_ids
+    ]
+
+    ins_res = requests.post(
+        f"{ctx['url']}/rest/v1/tasks",
+        headers={**ctx["headers"], "Prefer": "return=representation"},
+        json=payload,
+        timeout=10,
+    )
+    if not ins_res.ok:
+        return jsonify({"error": "Could not assign tasks."}), 500
+    inserted = ins_res.json() if ins_res.content else []
+    return jsonify({"assigned_count": len(inserted), "tasks": inserted}), 201
+
+
+def _build_filtered_responses(ctx: Dict[str, Any], form_id: str) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
+    form_row, questions, tasks, submissions, by_id = _load_form_bundle(ctx, form_id)
+    if not form_row:
+        return None, [], [], {}
+
+    task_by_id = {t["id"]: t for t in tasks if t.get("id")}
+    store_filter = str(request.args.get("store") or "").strip().lower()
+    date_from = str(request.args.get("from") or "").strip()
+    date_to = str(request.args.get("to") or "").strip()
+
+    filtered_rows: List[Dict[str, Any]] = []
+    for s in submissions:
+        uid = s.get("submitted_by") or ""
+        prof = by_id.get(uid, {})
+        store_name = prof.get("name") or "Unknown Store"
+        submitted_at = str(s.get("submitted_at") or "")
+        day_part = submitted_at[:10]
+
+        if store_filter and store_filter not in store_name.lower():
+            continue
+        if date_from and day_part and day_part < date_from:
+            continue
+        if date_to and day_part and day_part > date_to:
+            continue
+
+        task_row = task_by_id.get(s.get("task_id") or "")
+        filtered_rows.append({
+            "submission_id": s.get("id"),
+            "store_name": store_name,
+            "email": prof.get("email") or "",
+            "submitted_at": submitted_at,
+            "task_status": task_row.get("status") if task_row else "Submitted",
+            "answers": s.get("answers") if isinstance(s.get("answers"), dict) else {},
+        })
+
+    # Aggregated summary for choice questions
+    summary: Dict[str, Any] = {}
+    total_resp = len(filtered_rows)
+    for q in questions:
+        q_id = q.get("id")
+        q_type = q.get("type")
+        raw_opts = q.get("options")
+        if isinstance(raw_opts, dict):
+            q_type = raw_opts.get("fieldType") or q_type
+        if q_type not in ("Dropdown", "Multiple Choice", "Checkboxes"):
+            continue
+        counts: Dict[str, int] = {}
+        for row in filtered_rows:
+            ans = row["answers"].get(q_id)
+            if isinstance(ans, list):
+                for item in ans:
+                    k = str(item or "").strip()
+                    if k:
+                        counts[k] = counts.get(k, 0) + 1
+            elif ans is not None and str(ans).strip():
+                k = str(ans).strip()
+                counts[k] = counts.get(k, 0) + 1
+        summary[q_id] = {
+            "label": q.get("label"),
+            "type": q_type,
+            "total": total_resp,
+            "options": [
+                {
+                    "label": opt_label,
+                    "count": cnt,
+                    "pct": round((cnt / total_resp) * 100) if total_resp > 0 else 0,
+                }
+                for opt_label, cnt in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+            ],
+        }
+
+    return form_row, questions, filtered_rows, summary
+
+
+@app.get("/api/forms/<form_id>/responses")
+def form_responses(form_id: str) -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm"))
+    if err:
+        return err
+
+    form_row, questions, rows, summary = _build_filtered_responses(ctx, form_id)
+    if not form_row:
+        return jsonify({"error": "Form not found."}), 404
+
+    return jsonify({
+        "form": form_row,
+        "questions": questions,
+        "total": len(rows),
+        "responses": rows,
+        "summary": summary,
+    }), 200
+
+
+@app.get("/api/forms/<form_id>/export.xlsx")
+def export_form_excel(form_id: str) -> Any:
+    ctx, err = _verify_forms_caller(("admin", "asm"))
+    if err:
+        return err
+
+    form_row, questions, rows, _ = _build_filtered_responses(ctx, form_id)
+    if not form_row:
+        return jsonify({"error": "Form not found."}), 404
+
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill
+    except ImportError:
+        return jsonify({"error": "openpyxl is not installed on server."}), 500
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Responses"
+
+    headers = ["Submission ID", "Store Name", "Submitted At", "Task Status"] + [
+        str(q.get("label") or f"Question {i + 1}") for i, q in enumerate(questions)
+    ]
+    ws.append(headers)
+
+    header_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+    header_font = Font(bold=True, color="FFFFFF")
+    for cell in ws[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+
+    for row in rows:
+        answers = row["answers"]
+        vals: List[Any] = [
+            row["submission_id"] or "",
+            row["store_name"] or "",
+            row["submitted_at"] or "",
+            row["task_status"] or "",
+        ]
+        for q in questions:
+            raw_ans = answers.get(q.get("id"))
+            if isinstance(raw_ans, list):
+                vals.append(", ".join(str(x) for x in raw_ans))
+            elif raw_ans is None:
+                vals.append("")
+            elif isinstance(raw_ans, str) and raw_ans.startswith("data:image/"):
+                vals.append("[Photo Attached]")
+            else:
+                vals.append(str(raw_ans))
+        ws.append(vals)
+
+    for col in ws.columns:
+        max_len = max((len(str(c.value or "")) for c in col), default=12)
+        ws.column_dimensions[col[0].column_letter].width = min(max(max_len + 4, 14), 48)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    slug = re.sub(r"[^a-zA-Z0-9]+", "_", form_row.get("title") or "Form").strip("_") or "Form"
+    today = datetime.now().strftime("%Y-%m-%d")
+    download_name = f"{slug}_{today}.xlsx"
+
+    return send_file(
+        buf,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name=download_name,
+    )
 
 
 @app.route("/", defaults={"req_path": ""})
