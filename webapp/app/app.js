@@ -77,6 +77,7 @@
     formatDraft: null,
     lastExportBlob: null,
     lastExportFilename: 'Store-Report.png',
+    lastExportStoreName: 'Store',
     scorecardTheme: 'royal-blue',
     scorecardLayout: 'clean-card',
     customReportData: {},
@@ -372,7 +373,7 @@
     }, 1000);
   }
 
-  async function sharePngBlob(blob, filename) {
+  async function sharePngBlob(blob, filename, storeName) {
     if (typeof navigator === 'undefined' || typeof navigator.share !== 'function' || typeof File !== 'function') {
       return false;
     }
@@ -380,9 +381,11 @@
     if (typeof navigator.canShare === 'function' && !navigator.canShare({ files: [file] })) {
       return false;
     }
+    var caption = (storeName ? String(storeName).trim() : 'Store') + ' Report';
     await navigator.share({
       files: [file],
-      title: 'Store Report'
+      title: caption,
+      text: caption
     });
     return true;
   }
@@ -444,6 +447,7 @@
 
       appState.lastExportBlob = blob;
       appState.lastExportFilename = outName;
+      appState.lastExportStoreName = getActiveScorecardStoreName();
 
       triggerBlobDownload(blob, outName);
 
@@ -466,7 +470,7 @@
       var isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
       if (isStandalone && isTouchDevice && canFileShare) {
         try {
-          await sharePngBlob(blob, outName);
+          await sharePngBlob(blob, outName, appState.lastExportStoreName);
         } catch (shareErr) {
           if (!shareErr || shareErr.name !== 'AbortError') {
             showToast('PNG downloaded. Use Share PNG to send to WhatsApp.', 'info');
@@ -2964,7 +2968,7 @@
           return;
         }
         try {
-          var shared = await sharePngBlob(appState.lastExportBlob, appState.lastExportFilename);
+          var shared = await sharePngBlob(appState.lastExportBlob, appState.lastExportFilename, appState.lastExportStoreName);
           if (!shared) {
             showToast('Sharing is not supported on this device. Use Save Report as PNG.', 'error');
           }
