@@ -584,11 +584,52 @@
       return pages.indexOf(pageKey) !== -1;
     },
 
+    getMyPendingTasks: function () {
+      if (!cache.currentUser) return [];
+      var uid = cache.currentUser.id;
+      return cache.tasks.filter(function (t) {
+        return t.assigneeId === uid && t.status === 'Pending';
+      });
+    },
+
+    refreshMyPendingTasks: async function () {
+      if (!cache.currentUser) return [];
+      var token = await Store.getAuthToken();
+      if (token) {
+        try {
+          var res = await withTimeout(fetch('/api/tasks/my-pending', {
+            headers: { 'Authorization': 'Bearer ' + token }
+          }), 8000);
+          if (res.ok) {
+            var data = await res.json();
+            if (Array.isArray(data.tasks)) {
+              var pendingById = {};
+              data.tasks.forEach(function (t) { pendingById[t.id] = mapTaskRow(t); });
+              var uid = cache.currentUser.id;
+              cache.tasks = cache.tasks.filter(function (t) {
+                return !(t.assigneeId === uid && t.status === 'Pending');
+              });
+              Object.keys(pendingById).forEach(function (id) {
+                cache.tasks.push(pendingById[id]);
+              });
+            }
+            return Store.getMyPendingTasks();
+          }
+        } catch (_) {}
+      }
+      return Store.getMyPendingTasks();
+    },
+
     getDefaultRoute: function () {
       if (!cache.currentUser) return 'login';
-      if (cache.currentUser.role === 'admin') return 'tasks';
+      if (cache.currentUser.role === 'admin' || cache.currentUser.role === 'asm') return 'tasks';
+      if (cache.currentUser.role === 'store_manager') {
+        if (Store.getMyPendingTasks().length > 0) return 'tasks';
+        if (Store.hasPageAccess('create-report')) return 'create-report';
+        if (Store.hasPageAccess('reports')) return 'reports';
+      }
       var pages = cache.currentUser.allowedPages || [];
-      var order = ['reports', 'tasks', 'forms', 'create-report', 'report-format', 'form-builder', 'users'];
+      var order = ['create-report', 'reports', 'tasks', 'forms', 'report-format', 'form-builder', 'users'];
       for (var i = 0; i < order.length; i++) {
         if (pages.indexOf(order[i]) !== -1) return order[i];
       }
@@ -1355,6 +1396,44 @@
     submitForm: async function (data) {
       checkRateLimit('write');
       markLocalWrite();
+      var token = await Store.getAuthToken();
+      if (token) {
+        try {
+          var apiRes = await withTimeout(fetch('/api/forms/' + encodeURIComponent(data.formId) + '/responses', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + token
+            },
+            body: JSON.stringify({
+              task_id: data.taskId || null,
+              answers: data.answers || {}
+            })
+          }), 12000);
+          if (apiRes.ok) {
+            var json = await apiRes.json();
+            var mappedApiSub = mapSubmissionRow(json.submission || {
+              id: uid('sub'),
+              form_id: data.formId,
+              task_id: data.taskId || null,
+              submitted_by: data.submittedBy,
+              answers: data.answers || {},
+              submitted_at: new Date().toISOString()
+            });
+            cache.submissions.unshift(mappedApiSub);
+            var doneId = json.completed_task_id || data.taskId;
+            if (doneId) {
+              var doneIdx = cache.tasks.findIndex(function (t) { return t.id === doneId; });
+              if (doneIdx >= 0) {
+                cache.tasks[doneIdx].status = 'Completed';
+                cache.tasks[doneIdx].completedAt = mappedApiSub.submittedAt;
+              }
+            }
+            return mappedApiSub;
+          }
+        } catch (_) {}
+      }
+
       var sb = getClient();
       var subRes = await withTimeout(
         sb.from('form_submissions')

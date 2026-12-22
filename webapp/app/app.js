@@ -465,11 +465,35 @@
 
   function updateBottomNav(route) {
     var nav = $('bottom-nav');
+    var user = Store.getSessionUser();
+    var isStoreMgr = !!(user && user.role === 'store_manager');
+    var pendingCount = isStoreMgr ? Store.getMyPendingTasks().length : 0;
     var visibleCount = 0;
+
+    var tasksLabel = $('nav-tasks-label');
+    var reportsIcon = $('nav-reports-icon');
+    var reportsLabel = $('nav-reports-label');
 
     document.querySelectorAll('.nav-tab').forEach(function (tab) {
       var key = tab.getAttribute('data-page-key');
       var allowed = Store.hasPageAccess(key);
+
+      if (isStoreMgr && key === 'tasks') {
+        allowed = pendingCount > 0;
+        if (tasksLabel) {
+          tasksLabel.innerHTML = pendingCount > 0
+            ? 'Tasks <span class="ml-0.5 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold">' + pendingCount + '</span>'
+            : 'Tasks';
+        }
+      }
+
+      if (isStoreMgr && key === 'reports') {
+        allowed = Store.hasPageAccess('reports') || Store.hasPageAccess('create-report');
+        if (reportsIcon) reportsIcon.textContent = pendingCount > 0 ? 'lock' : 'bar_chart';
+        if (reportsLabel) reportsLabel.textContent = pendingCount > 0 ? 'Reports' : 'Reports';
+        tab.setAttribute('href', (pendingCount === 0 && Store.hasPageAccess('create-report')) ? '/reports/create' : '/reports');
+      }
+
       tab.hidden = !allowed;
       if (allowed) visibleCount++;
     });
@@ -533,6 +557,14 @@
 
     if (!ROUTE_META[route]) {
       route = 'not-found';
+    }
+
+    // Task-First Workflow Gate for store_manager users
+    if (user.role === 'store_manager' && Store.getMyPendingTasks().length > 0 && (route === 'reports' || route === 'create-report')) {
+      if (!opts.silent) {
+        showToast('Please complete your assigned task before creating a report.', 'error');
+      }
+      route = 'tasks';
     }
 
     // Strict per-page access guard (members can ONLY view pages admin enabled!)
@@ -641,6 +673,9 @@
 
       try {
         var user = await Store.login(email, pass);
+        if (user && user.role === 'store_manager') {
+          await Store.refreshMyPendingTasks();
+        }
         showToast('Welcome back, ' + user.name + '!');
         navigate(Store.getDefaultRoute(), { replace: true });
       } catch (err) {
@@ -1537,6 +1572,19 @@
         await Store.submitForm({ formId: form.id, taskId: taskId || null, submittedBy: user.id, answers: answers });
         try { localStorage.removeItem(draftKey); } catch (_) {}
         closeModal();
+        if (user && user.role === 'store_manager') {
+          var remaining = Store.getMyPendingTasks().length;
+          if (remaining === 0) {
+            updateBottomNav('create-report');
+            showToast('Task Completed! Opening Create Report...');
+            navigate('create-report', { replace: true });
+            return;
+          }
+          updateBottomNav('tasks');
+          showToast('Task Completed! ' + remaining + ' pending task(s) remaining.');
+          if (appState.currentRoute === 'tasks') renderTasksView();
+          return;
+        }
         showToast(taskId ? 'Response saved & task completed!' : 'Response saved!');
         if (appState.currentRoute === 'tasks') renderTasksView();
         if (appState.currentRoute === 'reports') renderReportsView();
@@ -2794,6 +2842,9 @@
     try {
       var user = await Store.initSession();
       if (user) {
+        if (user.role === 'store_manager') {
+          await Store.refreshMyPendingTasks();
+        }
         navigate(requested && requested !== 'login' ? requested : Store.getDefaultRoute(), { replace: true });
       } else {
         navigate('login', { replace: true });

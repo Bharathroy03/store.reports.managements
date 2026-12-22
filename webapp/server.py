@@ -608,6 +608,106 @@ def _build_filtered_responses(ctx: Dict[str, Any], form_id: str) -> Tuple[Option
     return form_row, questions, filtered_rows, summary
 
 
+@app.get("/api/tasks/my-pending")
+def get_my_pending_tasks() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm", "store_manager"))
+    if err:
+        return err
+
+    res = requests.get(
+        f"{ctx['url']}/rest/v1/tasks",
+        params={
+            "assignee_id": f"eq.{ctx['caller_id']}",
+            "status": "eq.Pending",
+            "select": "id,form_id,assignee_id,due_date,status,completed_at,created_at",
+            "order": "due_date.asc",
+        },
+        headers=ctx["headers"],
+        timeout=10,
+    )
+    if not res.ok:
+        return jsonify({"error": "Could not load pending tasks."}), 500
+    rows = res.json() if res.content else []
+    return jsonify({"count": len(rows), "tasks": rows}), 200
+
+
+@app.post("/api/forms/<form_id>/responses")
+def submit_form_response(form_id: str) -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm", "store_manager"))
+    if err:
+        return err
+
+    body = request.get_json(silent=True) or {}
+    answers = body.get("answers") if isinstance(body.get("answers"), dict) else {}
+    task_id = str(body.get("task_id") or "").strip() or None
+
+    ins_res = requests.post(
+        f"{ctx['url']}/rest/v1/form_submissions",
+        headers={**ctx["headers"], "Prefer": "return=representation"},
+        json={
+            "form_id": form_id,
+            "task_id": task_id,
+            "submitted_by": ctx["caller_id"],
+            "answers": answers,
+        },
+        timeout=10,
+    )
+    if not ins_res.ok:
+        return jsonify({"error": "Could not save form submission."}), 500
+
+    sub_rows = ins_res.json() if ins_res.content else []
+    submission = sub_rows[0] if sub_rows else {}
+    completed_at = submission.get("submitted_at") or datetime.utcnow().isoformat() + "Z"
+
+    # Atomically mark matching task Completed in the same request
+    target_task_id = task_id
+    if not target_task_id:
+        find_res = requests.get(
+            f"{ctx['url']}/rest/v1/tasks",
+            params={
+                "form_id": f"eq.{form_id}",
+                "assignee_id": f"eq.{ctx['caller_id']}",
+                "status": "eq.Pending",
+                "select": "id",
+                "limit": "1",
+            },
+            headers=ctx["headers"],
+            timeout=10,
+        )
+        found = find_res.json() if find_res.ok and find_res.content else []
+        if found:
+            target_task_id = found[0].get("id")
+
+    task_updated = False
+    if target_task_id:
+        upd_res = requests.patch(
+            f"{ctx['url']}/rest/v1/tasks",
+            params={"id": f"eq.{target_task_id}"},
+            headers={**ctx["headers"], "Prefer": "return=representation"},
+            json={"status": "Completed", "completed_at": completed_at},
+            timeout=10,
+        )
+        task_updated = upd_res.ok
+
+    rem_res = requests.get(
+        f"{ctx['url']}/rest/v1/tasks",
+        params={
+            "assignee_id": f"eq.{ctx['caller_id']}",
+            "status": "eq.Pending",
+            "select": "id,form_id,assignee_id,due_date,status,completed_at,created_at",
+        },
+        headers=ctx["headers"],
+        timeout=10,
+    )
+    remaining = rem_res.json() if rem_res.ok and rem_res.content else []
+    return jsonify({
+        "submission": submission,
+        "completed_task_id": target_task_id,
+        "task_updated": task_updated,
+        "pending_tasks": remaining,
+    }), 200
+
+
 @app.get("/api/forms/<form_id>/responses")
 def form_responses(form_id: str) -> Tuple[Response, int]:
     ctx, err = _verify_forms_caller(("admin", "asm"))
