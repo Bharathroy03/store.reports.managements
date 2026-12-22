@@ -393,6 +393,30 @@
           </a>
         </div>
 
+        <!-- 5-Slot Scorecard Export Tracker (Admin & ASM Only) -->
+        <section id="slot-export-tracker-section" hidden aria-label="Slot Export Tracker" class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md sm:p-lg shadow-sm flex flex-col gap-md no-print">
+          <div class="flex flex-wrap items-center justify-between gap-sm">
+            <div>
+              <h2 class="font-headline text-title-md text-light-on-surface">Slot Export Tracker</h2>
+              <p class="text-[12px] text-light-on-surface-variant">5 daily IST scorecard windows (no report metrics stored).</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-xs">
+              <input id="slot-tracker-date" type="date" aria-label="Tracker date" class="px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm tabular-nums">
+              <button id="slot-tracker-refresh-btn" type="button" class="btn btn-secondary btn-sm">
+                <span class="material-symbols-outlined text-body-md">refresh</span>
+                <span>Refresh</span>
+              </button>
+              <button id="slot-tracker-export-btn" type="button" class="btn btn-primary btn-sm">
+                <span class="material-symbols-outlined text-body-md">table_view</span>
+                <span>Export Matrix (.xlsx)</span>
+              </button>
+            </div>
+          </div>
+          <div id="slot-tracker-matrix" class="table-scroll">
+            <div class="p-md text-center text-body-sm text-light-on-surface-variant">Loading slot tracker...</div>
+          </div>
+        </section>
+
         <section aria-label="Report filters" class="w-full flex flex-col sm:flex-row gap-sm">
           <select id="report-form-selector" aria-label="Select Form" class="flex-1 min-w-0 px-md py-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant font-body text-label-lg text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"></select>
           <select id="report-date-selector" aria-label="Date range" class="sm:w-48 shrink-0 px-md py-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant font-body text-label-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 tabular-nums">

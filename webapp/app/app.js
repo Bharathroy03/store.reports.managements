@@ -1739,6 +1739,17 @@
       appState.selectedReportFormId = forms[0] ? forms[0].id : null;
     }
 
+    var canManage = Store.canManageTasks();
+    if ($('slot-export-tracker-section')) {
+      $('slot-export-tracker-section').hidden = !canManage;
+      if (canManage) {
+        if ($('slot-tracker-date') && !$('slot-tracker-date').value) {
+          $('slot-tracker-date').value = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+        }
+        loadSlotExportTracker();
+      }
+    }
+
     var isAdmin = Store.isAdmin();
     configureHeader({
       title: 'Reports',
@@ -1826,6 +1837,122 @@
   }
 
   // --- VIEW: REPORT FORMAT SETUP ---
+  async function loadSlotExportTracker() {
+    var matrixEl = $('slot-tracker-matrix');
+    if (!matrixEl || !Store.canManageTasks()) return;
+    var dateVal = ($('slot-tracker-date') && $('slot-tracker-date').value) || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    matrixEl.innerHTML = '<div class="p-md text-center text-body-sm text-light-on-surface-variant">Loading 5-slot tracker...</div>';
+    try {
+      var token = await Store.getAuthToken();
+      var res = await fetch('/api/scorecard/tracker?date=' + encodeURIComponent(dateVal), {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      var data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not load slot tracker.');
+      appState.slotTrackerData = data;
+      renderSlotTrackerMatrix(data);
+    } catch (err) {
+      matrixEl.innerHTML = '<div class="p-md text-center text-body-sm text-light-error">' + escapeHtml(err.message || 'Could not load slot tracker.') + '</div>';
+    }
+  }
+
+  function renderSlotBadge(cell) {
+    if (!cell || cell.status === 'upcoming') {
+      return '<span class="inline-block px-sm py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-medium whitespace-nowrap">Upcoming</span>';
+    }
+    if (cell.status === 'completed') {
+      return '<span class="inline-block px-sm py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold whitespace-nowrap tabular-nums">&#10003; ' + escapeHtml(cell.time || 'Done') + '</span>';
+    }
+    if (cell.status === 'due') {
+      return '<span class="inline-block px-sm py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold whitespace-nowrap">Due Now</span>';
+    }
+    return '<span class="inline-block px-sm py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-semibold whitespace-nowrap">Missed</span>';
+  }
+
+  function renderSlotTrackerMatrix(data) {
+    var matrixEl = $('slot-tracker-matrix');
+    var stores = (data && data.stores) || [];
+    var slots = (data && data.slots) || [];
+    if (!stores.length) {
+      matrixEl.innerHTML = '<div class="p-md text-center text-body-sm text-light-on-surface-variant">No Store Manager accounts found.</div>';
+      return;
+    }
+
+    var ths = '<th class="sticky left-0 z-10 bg-light-surface px-md py-sm text-left text-label-sm font-semibold text-light-on-surface border-b border-light-outline-variant whitespace-nowrap">Store Name</th>' +
+      slots.map(function (s) {
+        return '<th class="px-sm py-sm text-center text-[11px] font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">' + escapeHtml(s.label) + '</th>';
+      }).join('') +
+      '<th class="px-sm py-sm text-center text-label-sm font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">Nudge</th>';
+
+    var rowsHtml = stores.map(function (st) {
+      var cellsHtml = slots.map(function (s) {
+        return '<td class="px-sm py-sm text-center border-b border-light-outline-variant">' + renderSlotBadge((st.slots || {})[s.id]) + '</td>';
+      }).join('');
+      var missing = st.missing_slots || [];
+      var nudgeBtn = missing.length
+        ? '<a href="https://wa.me/?text=' + encodeURIComponent('Hi ' + st.store_name + ', please export and share your Scorecard PNG for ' + missing[0] + '.') + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm text-[11px] whitespace-nowrap">WhatsApp</a>'
+        : '<span class="text-[11px] text-emerald-700 font-medium">On Track</span>';
+
+      return '<tr>' +
+        '<td class="sticky left-0 z-10 bg-light-surface-container-lowest px-md py-sm text-body-sm font-medium text-light-on-surface border-b border-light-outline-variant max-w-[200px] truncate">' + escapeHtml(st.store_name) + '</td>' +
+        cellsHtml +
+        '<td class="px-sm py-sm text-center border-b border-light-outline-variant">' + nudgeBtn + '</td>' +
+      '</tr>';
+    }).join('');
+
+    matrixEl.innerHTML = '<table class="w-full border-collapse"><thead><tr>' + ths + '</tr></thead><tbody>' + rowsHtml + '</tbody></table>';
+  }
+
+  function exportSlotMatrixExcel() {
+    var data = appState.slotTrackerData;
+    if (!data || !Array.isArray(data.stores) || !data.stores.length) {
+      return showToast('No tracker data to export.', 'error');
+    }
+    if (typeof window.XLSX !== 'object') {
+      return showToast('Excel library is still loading. Try again in a moment.', 'error');
+    }
+    var slots = data.slots || [];
+    var rows = data.stores.map(function (st) {
+      var row = { 'Store Name': st.store_name, 'Date': data.date };
+      slots.forEach(function (s) {
+        var cell = (st.slots || {})[s.id];
+        if (!cell) row[s.label] = '';
+        else if (cell.status === 'completed') row[s.label] = 'Completed (' + (cell.time || 'Done') + ')';
+        else if (cell.status === 'due') row[s.label] = 'Due Now';
+        else if (cell.status === 'missed') row[s.label] = 'Missed';
+        else row[s.label] = 'Upcoming';
+      });
+      return row;
+    });
+    var ws = window.XLSX.utils.json_to_sheet(rows);
+    var wb = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(wb, ws, 'Slot Tracker');
+    var fname = 'Slot_Export_Tracker_' + (data.date || 'today') + '.xlsx';
+    window.XLSX.writeFile(wb, fname);
+    showToast('Exported ' + fname);
+  }
+
+  function fireScorecardPingNonBlocking(storeName) {
+    try {
+      var user = Store.getSessionUser();
+      if (!user) return;
+      Store.getAuthToken().then(function (token) {
+        if (!token) return;
+        fetch('/api/scorecard/ping', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + token
+          },
+          body: JSON.stringify({
+            store_id: user.id,
+            store_name: storeName || user.name || 'Store'
+          })
+        }).catch(function () {});
+      }).catch(function () {});
+    } catch (_) {}
+  }
+
   function renderReportFormatView() {
     appState.formatDraft = Store.getReportFormat();
     var draft = appState.formatDraft;
@@ -2849,6 +2976,16 @@
       renderReportsView();
     });
 
+    if ($('slot-tracker-date')) {
+      $('slot-tracker-date').addEventListener('change', loadSlotExportTracker);
+    }
+    if ($('slot-tracker-refresh-btn')) {
+      $('slot-tracker-refresh-btn').addEventListener('click', loadSlotExportTracker);
+    }
+    if ($('slot-tracker-export-btn')) {
+      $('slot-tracker-export-btn').addEventListener('click', exportSlotMatrixExcel);
+    }
+
     // Report Format Setup
     $('format-add-field-btn').addEventListener('click', function () {
       if (appState.formatDraft.requiredFields.length >= 20) return showToast('Maximum 20 custom fields allowed.', 'error');
@@ -2955,6 +3092,7 @@
         'Save Report as PNG',
         600,
         function () {
+          fireScorecardPingNonBlocking(storeName);
           resetCreateReportForm();
           showToast('Report PNG downloaded! Form reset for next entry.');
         }

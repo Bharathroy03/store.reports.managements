@@ -4,7 +4,7 @@ import json
 import os
 import re
 import secrets
-from datetime import datetime
+from datetime import datetime, time as dt_time, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -912,6 +912,187 @@ def hard_delete_task(task_id: str) -> Tuple[Response, int]:
     return jsonify({
         "deleted": True,
         "message": "Task and all associated database records permanently deleted.",
+    }), 200
+
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+SCORECARD_SLOTS = [
+    {"id": "slot_1", "label": "Slot 1 (12:00–1:59 PM) • First", "start": dt_time(12, 0, 0), "end": dt_time(13, 59, 59)},
+    {"id": "slot_2", "label": "Slot 2 (2:00–3:59 PM)",         "start": dt_time(14, 0, 0), "end": dt_time(15, 59, 59)},
+    {"id": "slot_3", "label": "Slot 3 (4:00–5:59 PM)",         "start": dt_time(16, 0, 0), "end": dt_time(17, 59, 59)},
+    {"id": "slot_4", "label": "Slot 4 (6:00–7:59 PM)",         "start": dt_time(18, 0, 0), "end": dt_time(19, 59, 59)},
+    {"id": "slot_5", "label": "Slot 5 (9:00–11:30 PM) • Final", "start": dt_time(21, 0, 0), "end": dt_time(23, 30, 59)},
+]
+
+
+def _get_active_ist_slot(now_ist: datetime) -> Optional[Dict[str, Any]]:
+    t = now_ist.time().replace(tzinfo=None)
+    for slot in SCORECARD_SLOTS:
+        if slot["start"] <= t <= slot["end"]:
+            return slot
+    return None
+
+
+@app.post("/api/scorecard/ping")
+def scorecard_ping() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm", "store_manager"))
+    if err:
+        return err
+
+    body = request.get_json(silent=True) or {}
+    store_id = str(body.get("store_id") or ctx["caller_id"]).strip()
+    store_name = str(body.get("store_name") or "").strip() or "Store"
+
+    now_ist = datetime.now(IST)
+    today_ist = now_ist.date().isoformat()
+    active_slot = _get_active_ist_slot(now_ist)
+
+    if not active_slot:
+        return jsonify({
+            "logged": False,
+            "slot_id": None,
+            "log_date": today_ist,
+            "message": "Exported outside official slot windows.",
+        }), 200
+
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Content-Type": "application/json",
+        }
+        if service_key
+        else ctx["headers"]
+    )
+
+    upsert_res = requests.post(
+        f"{ctx['url']}/rest/v1/scorecard_pings",
+        params={"on_conflict": "store_id,log_date,slot_id"},
+        headers={**db_headers, "Prefer": "resolution=merge-duplicates,return=representation"},
+        json={
+            "store_id": store_id,
+            "store_name": store_name[:120],
+            "log_date": today_ist,
+            "slot_id": active_slot["id"],
+            "exported_at": now_ist.isoformat(),
+        },
+        timeout=10,
+    )
+    if not upsert_res.ok:
+        return jsonify({"logged": False, "error": "Could not log scorecard ping."}), 500
+
+    # 30-day rolling auto-cleanup
+    cutoff_date = (now_ist.date() - timedelta(days=30)).isoformat()
+    try:
+        requests.delete(
+            f"{ctx['url']}/rest/v1/scorecard_pings",
+            params={"log_date": f"lt.{cutoff_date}"},
+            headers=db_headers,
+            timeout=5,
+        )
+    except Exception:
+        pass
+
+    return jsonify({
+        "logged": True,
+        "slot_id": active_slot["id"],
+        "log_date": today_ist,
+        "exported_at_ist": now_ist.strftime("%I:%M %p"),
+    }), 200
+
+
+@app.get("/api/scorecard/tracker")
+def scorecard_tracker() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm"))
+    if err:
+        return err
+
+    now_ist = datetime.now(IST)
+    today_ist = now_ist.date().isoformat()
+    selected_date = str(request.args.get("date") or today_ist).strip()
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", selected_date):
+        selected_date = today_ist
+
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Content-Type": "application/json",
+        }
+        if service_key
+        else ctx["headers"]
+    )
+
+    p_res = requests.get(
+        f"{ctx['url']}/rest/v1/profiles",
+        params={"role": "in.(store_manager,member)", "select": "id,name,email", "order": "name.asc"},
+        headers=db_headers,
+        timeout=10,
+    )
+    stores = p_res.json() if p_res.ok and p_res.content else []
+
+    ping_res = requests.get(
+        f"{ctx['url']}/rest/v1/scorecard_pings",
+        params={"log_date": f"eq.{selected_date}", "select": "store_id,slot_id,exported_at"},
+        headers=db_headers,
+        timeout=10,
+    )
+    pings = ping_res.json() if ping_res.ok and ping_res.content else []
+    ping_map: Dict[Tuple[str, str], str] = {}
+    for p in pings:
+        sid = p.get("store_id") or ""
+        sl = p.get("slot_id") or ""
+        exp = str(p.get("exported_at") or "")
+        if sid and sl:
+            try:
+                dt_obj = datetime.fromisoformat(exp.replace("Z", "+00:00")).astimezone(IST)
+                ping_map[(sid, sl)] = dt_obj.strftime("%I:%M %p")
+            except Exception:
+                ping_map[(sid, sl)] = "Done"
+
+    now_time = now_ist.time().replace(tzinfo=None)
+    active_slot = _get_active_ist_slot(now_ist) if selected_date == today_ist else None
+
+    store_rows = []
+    for st in stores:
+        sid = st.get("id") or ""
+        slot_states = {}
+        missing_labels = []
+        for sl in SCORECARD_SLOTS:
+            sl_id = sl["id"]
+            if (sid, sl_id) in ping_map:
+                slot_states[sl_id] = {"status": "completed", "time": ping_map[(sid, sl_id)]}
+            elif selected_date < today_ist:
+                slot_states[sl_id] = {"status": "missed", "time": None}
+                missing_labels.append(sl["label"])
+            elif selected_date > today_ist:
+                slot_states[sl_id] = {"status": "upcoming", "time": None}
+            else:
+                if sl["start"] <= now_time <= sl["end"]:
+                    slot_states[sl_id] = {"status": "due", "time": None}
+                    missing_labels.append(sl["label"])
+                elif now_time > sl["end"]:
+                    slot_states[sl_id] = {"status": "missed", "time": None}
+                    missing_labels.append(sl["label"])
+                else:
+                    slot_states[sl_id] = {"status": "upcoming", "time": None}
+
+        store_rows.append({
+            "store_id": sid,
+            "store_name": st.get("name") or "Store",
+            "slots": slot_states,
+            "missing_slots": missing_labels,
+        })
+
+    return jsonify({
+        "date": selected_date,
+        "today_ist": today_ist,
+        "current_slot": active_slot["id"] if active_slot else None,
+        "slots": [{"id": s["id"], "label": s["label"]} for s in SCORECARD_SLOTS],
+        "stores": store_rows,
     }), 200
 
 
