@@ -2152,9 +2152,11 @@
               '</tr>' +
             '</tbody>' +
           '</table>' +
-          '<div style="padding:14px 16px;text-align:center;background:#FFFFFF;border-top:1px solid #E2E8F0;line-height:1.5;">' +
-            '<span style="display:inline-block;vertical-align:middle;font-size:12.5px;font-weight:600;color:#475569;margin-right:8px;">% Attach Bucket:</span>' +
-            '<span style="display:inline-block;vertical-align:middle;padding:5px 14px;border-radius:16px;font-size:12.5px;font-weight:700;line-height:1.25;white-space:nowrap;background:' + bucket.bg + ';color:' + bucket.text + ';border:1px solid ' + bucket.border + ';">' + bucket.label + '</span>' +
+          '<div style="padding:14px 16px;background:#FFFFFF;border-top:1px solid #E2E8F0;">' +
+            '<table style="margin:0 auto;border-collapse:separate;border-spacing:8px 0;"><tr>' +
+              '<td style="font-size:12.5px;font-weight:600;color:#475569;vertical-align:middle;white-space:nowrap;font-family:' + fontCss + ';">% Attach Bucket:</td>' +
+              '<td style="padding:6px 16px;border-radius:8px;font-size:12.5px;font-weight:700;line-height:1.2;white-space:nowrap;vertical-align:middle;text-align:center;background:' + bucket.bg + ';color:' + bucket.text + ';border:1px solid ' + bucket.border + ';font-family:' + fontCss + ';">' + bucket.label + '</td>' +
+            '</tr></table>' +
           '</div>' +
         '</div>' +
         focusHtml +
