@@ -291,6 +291,9 @@
     (questions || []).forEach(function (q) {
       if (q.position === -1 || q.label === '__form_settings__') {
         var rawMeta = Array.isArray(q.options) ? q.options[0] : q.options;
+        if (typeof rawMeta === 'string' && rawMeta.indexOf('__meta__:') === 0) {
+          try { rawMeta = JSON.parse(rawMeta.slice(9)); } catch (_) { rawMeta = null; }
+        }
         if (rawMeta && typeof rawMeta === 'object') {
           settings = {
             isActive: rawMeta.isActive !== false,
@@ -306,7 +309,20 @@
       var condition = null;
       var qType = q.type || 'Short Text';
       if (Array.isArray(rawOpts)) {
-        choices = rawOpts;
+        rawOpts.forEach(function (item) {
+          if (typeof item === 'string' && item.indexOf('__qmeta__:') === 0) {
+            try {
+              var qm = JSON.parse(item.slice(10));
+              if (qm && typeof qm === 'object') {
+                if (typeof qm.hint === 'string') hint = qm.hint;
+                if (qm.fieldType && QUESTION_TYPES.indexOf(qm.fieldType) !== -1) qType = qm.fieldType;
+                if (qm.condition && typeof qm.condition === 'object') condition = qm.condition;
+              }
+            } catch (_) {}
+          } else {
+            choices.push(item);
+          }
+        });
       } else if (rawOpts && typeof rawOpts === 'object') {
         if (Array.isArray(rawOpts.choices)) choices = rawOpts.choices;
         if (typeof rawOpts.hint === 'string') hint = rawOpts.hint;
@@ -1073,18 +1089,7 @@
       if (delQ.error) throw delQ.error;
 
       var settingsObj = form.settings && typeof form.settings === 'object' ? form.settings : {};
-      var qRows = [{
-        form_id: formId,
-        position: -1,
-        label: '__form_settings__',
-        type: 'Short Text',
-        options: {
-          isActive: settingsObj.isActive !== false,
-          allowMultiple: settingsObj.allowMultiple !== false,
-          deadline: String(settingsObj.deadline || '')
-        },
-        required: false
-      }];
+      var qRows = [];
 
       questions.forEach(function (q, idx) {
         var qType = QUESTION_TYPES.indexOf(q.type) >= 0 ? q.type : 'Short Text';
@@ -1103,20 +1108,40 @@
             }
           : null;
 
+        var optArr = cleanChoices.slice();
+        if (qType !== dbBaseType || cleanHint || cond) {
+          optArr.push('__qmeta__:' + JSON.stringify({
+            fieldType: qType,
+            hint: cleanHint,
+            condition: cond
+          }));
+        }
+
         qRows.push({
           form_id: formId,
           position: idx,
           label: String(q.label || '').trim().slice(0, 250),
           type: dbBaseType,
-          options: {
-            fieldType: qType,
-            choices: cleanChoices,
-            hint: cleanHint,
-            condition: cond
-          },
+          options: optArr,
           required: !!q.required
         });
       });
+
+      var hasCustomSettings = settingsObj.isActive === false || settingsObj.allowMultiple === false || !!settingsObj.deadline;
+      if (hasCustomSettings) {
+        qRows.push({
+          form_id: formId,
+          position: questions.length,
+          label: '__form_settings__',
+          type: 'Short Text',
+          options: ['__meta__:' + JSON.stringify({
+            isActive: settingsObj.isActive !== false,
+            allowMultiple: settingsObj.allowMultiple !== false,
+            deadline: String(settingsObj.deadline || '')
+          })],
+          required: false
+        });
+      }
 
       var insertedQuestions = [];
       if (qRows.length > 0) {

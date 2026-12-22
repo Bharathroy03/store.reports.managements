@@ -1,4 +1,4 @@
-const CACHE_NAME = "team-ops-flask-pwa-v6";
+const CACHE_NAME = "team-ops-flask-pwa-v7";
 const SHELL_ASSETS = ["/", "/manifest.json", "/icons/icon-192x192.png", "/icons/icon-512x512.png"];
 
 self.addEventListener("install", (event) => {
