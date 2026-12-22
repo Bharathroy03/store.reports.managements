@@ -1145,6 +1145,16 @@
     return               { label: '0-5%',      bg: '#FEE2E2', text: '#991B1B', border: '#FCA5A5' };
   }
 
+  function getActiveScorecardStoreName() {
+    var user = Store.getSessionUser();
+    var fallback = (user && user.name) ? user.name : 'Store';
+    if (Store.isAdmin() && $('sc-admin-store-select')) {
+      var selected = String($('sc-admin-store-select').value || '').trim();
+      if (selected) return selected;
+    }
+    return fallback;
+  }
+
   function renderCreateReportView() {
     configureHeader({
       title: 'Create Report',
@@ -1153,6 +1163,26 @@
       actionsHtml: '<button id="logout-header-btn" type="button" class="btn btn-secondary btn-sm"><span class="material-symbols-outlined text-body-md">logout</span><span>Sign Out</span></button>',
       onBindActions: function () { $('logout-header-btn').onclick = handleLogout; }
     });
+
+    var isAdmin = Store.isAdmin();
+    var storeWrap = $('sc-admin-store-wrap');
+    var storeSelect = $('sc-admin-store-select');
+    if (storeWrap && storeSelect) {
+      storeWrap.hidden = !isAdmin;
+      if (isAdmin) {
+        var prevVal = storeSelect.value;
+        var storeUsers = Store.getUsers().filter(function (u) { return u.role === 'store_manager'; });
+        var opts = storeUsers.length
+          ? storeUsers
+          : Store.getUsers();
+        storeSelect.innerHTML = opts.map(function (u) {
+          return '<option value="' + escapeHtml(u.name) + '">' + escapeHtml(u.name) + '</option>';
+        }).join('');
+        if (prevVal && opts.some(function (u) { return u.name === prevVal; })) {
+          storeSelect.value = prevVal;
+        }
+      }
+    }
 
     $('sc-timestamp-label').textContent = formatDateTimeNow();
     renderCustomReportInputs(Store.getReportFormat());
@@ -1211,8 +1241,7 @@
 
   function syncScorecard() {
     var theme = SCORECARD_THEMES[appState.scorecardTheme] || SCORECARD_THEMES['royal-blue'];
-    var user = Store.getSessionUser();
-    var storeName = (user && user.name) ? user.name : 'Store';
+    var storeName = getActiveScorecardStoreName();
     var nowLabel = formatDateTimeNow();
     $('sc-timestamp-label').textContent = nowLabel;
     var scoreLabel = nowLabel;
@@ -1873,6 +1902,12 @@
       $('sc-design-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
 
+    if ($('sc-admin-store-select')) {
+      $('sc-admin-store-select').addEventListener('change', function () {
+        syncScorecard();
+      });
+    }
+
     document.querySelectorAll('.sc-theme-swatch').forEach(function (swatch) {
       swatch.addEventListener('click', function () {
         applyThemeToScorecard(swatch.getAttribute('data-theme'));
@@ -1891,8 +1926,8 @@
       }
 
       syncScorecard();
-      var user = Store.getSessionUser();
-      var slug = ((user && user.name) || 'store').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      var storeName = getActiveScorecardStoreName();
+      var slug = storeName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
       exportElementAsPng(
         $('sc-preview-card'),
         slug + '-Store-Report.png',
