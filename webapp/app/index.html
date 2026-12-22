@@ -301,22 +301,62 @@
           <div class="p-lg sm:p-xl flex flex-col gap-md">
             <input id="builder-form-title" type="text" maxlength="120" placeholder="Enter form title" aria-label="Form title" class="w-full px-0 py-xs border-0 border-b border-transparent focus:border-light-primary focus:ring-0 bg-transparent font-headline text-headline-md text-light-on-surface placeholder:text-light-outline">
             <input id="builder-form-subtitle" type="text" maxlength="500" placeholder="Add a short description for your team..." aria-label="Form subtitle" class="w-full px-0 py-xs border-0 border-b border-transparent focus:border-light-primary focus:ring-0 bg-transparent font-body text-body-sm text-light-on-surface-variant placeholder:text-light-outline">
-            <div class="pt-md border-t border-light-outline-variant grid grid-cols-1 sm:grid-cols-2 gap-md items-center">
-              <label class="flex items-center justify-between gap-sm cursor-pointer">
-                <span class="text-label-md text-light-on-surface">Active (Accepting)</span>
-                <input id="builder-setting-active" type="checkbox" checked class="rounded border-light-outline-variant text-light-primary focus:ring-light-primary">
-              </label>
-              <label class="flex items-center justify-between gap-sm cursor-pointer">
-                <span class="text-label-md text-light-on-surface">Allow Multiple</span>
-                <input id="builder-setting-multiple" type="checkbox" checked class="rounded border-light-outline-variant text-light-primary focus:ring-light-primary">
-              </label>
-              <label class="flex items-center justify-between gap-sm cursor-pointer">
-                <span class="text-label-md text-light-on-surface">Shareable URL (Copy / Share Link)</span>
-                <input id="builder-setting-shareable" type="checkbox" checked class="rounded border-light-outline-variant text-light-primary focus:ring-light-primary">
-              </label>
-              <label class="flex flex-col gap-xs">
-                <span class="text-label-sm text-light-on-surface-variant">Deadline (Optional)</span>
-                <input id="builder-setting-deadline" type="datetime-local" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+            <div class="pt-md border-t border-light-outline-variant grid grid-cols-1 sm:grid-cols-2 gap-sm">
+              <div class="builder-setting-card animate-fade-slide">
+                <div class="flex items-center gap-sm min-w-0">
+                  <span class="builder-setting-icon bg-emerald-100 text-emerald-700" aria-hidden="true">
+                    <span class="material-symbols-outlined text-[18px]">check_circle</span>
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-label-md text-light-on-surface font-semibold truncate">Active (Accepting)</div>
+                    <div class="text-[11px] text-light-on-surface-variant truncate">Allow new responses</div>
+                  </div>
+                </div>
+                <button id="builder-setting-active" type="button" role="switch" aria-checked="true" aria-label="Active (Accepting)" class="builder-switch bg-light-primary">
+                  <span class="toggle-knob translate-x-5"></span>
+                </button>
+              </div>
+
+              <div class="builder-setting-card animate-fade-slide">
+                <div class="flex items-center gap-sm min-w-0">
+                  <span class="builder-setting-icon bg-indigo-100 text-indigo-700" aria-hidden="true">
+                    <span class="material-symbols-outlined text-[18px]">repeat</span>
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-label-md text-light-on-surface font-semibold truncate">Allow Multiple</div>
+                    <div class="text-[11px] text-light-on-surface-variant truncate">Repeat entries per store</div>
+                  </div>
+                </div>
+                <button id="builder-setting-multiple" type="button" role="switch" aria-checked="true" aria-label="Allow Multiple" class="builder-switch bg-light-primary">
+                  <span class="toggle-knob translate-x-5"></span>
+                </button>
+              </div>
+
+              <div class="builder-setting-card animate-fade-slide">
+                <div class="flex items-center gap-sm min-w-0">
+                  <span class="builder-setting-icon bg-sky-100 text-sky-700" aria-hidden="true">
+                    <span class="material-symbols-outlined text-[18px]">link</span>
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-label-md text-light-on-surface font-semibold truncate">Shareable URL</div>
+                    <div class="text-[11px] text-light-on-surface-variant truncate">Copy &amp; share /t/ link</div>
+                  </div>
+                </div>
+                <button id="builder-setting-shareable" type="button" role="switch" aria-checked="true" aria-label="Shareable URL" class="builder-switch bg-light-primary">
+                  <span class="toggle-knob translate-x-5"></span>
+                </button>
+              </div>
+
+              <label class="builder-setting-card animate-fade-slide cursor-pointer">
+                <div class="flex items-center gap-sm min-w-0">
+                  <span class="builder-setting-icon bg-amber-100 text-amber-700" aria-hidden="true">
+                    <span class="material-symbols-outlined text-[18px]">schedule</span>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <div class="text-label-md text-light-on-surface font-semibold truncate">Deadline (Optional)</div>
+                    <input id="builder-setting-deadline" type="datetime-local" class="w-full mt-0.5 px-xs py-0.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-[12px] text-light-on-surface">
+                  </div>
+                </div>
               </label>
             </div>
           </div>

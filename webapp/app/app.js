@@ -1233,9 +1233,9 @@
           form.title = $('builder-form-title').value.trim();
           form.subtitle = $('builder-form-subtitle').value.trim();
           form.settings = {
-            isActive: $('builder-setting-active').checked,
-            allowMultiple: $('builder-setting-multiple').checked,
-            isShareable: $('builder-setting-shareable').checked,
+            isActive: $('builder-setting-active').getAttribute('aria-checked') === 'true',
+            allowMultiple: $('builder-setting-multiple').getAttribute('aria-checked') === 'true',
+            isShareable: $('builder-setting-shareable').getAttribute('aria-checked') === 'true',
             deadline: $('builder-setting-deadline').value || ''
           };
 
@@ -1283,9 +1283,9 @@
 
     $('builder-form-title').value = form.title || '';
     $('builder-form-subtitle').value = form.subtitle || '';
-    $('builder-setting-active').checked = form.settings.isActive !== false;
-    $('builder-setting-multiple').checked = form.settings.allowMultiple !== false;
-    $('builder-setting-shareable').checked = form.settings.isShareable !== false;
+    setSwitchState($('builder-setting-active'), form.settings.isActive !== false);
+    setSwitchState($('builder-setting-multiple'), form.settings.allowMultiple !== false);
+    setSwitchState($('builder-setting-shareable'), form.settings.isShareable !== false);
     $('builder-setting-deadline').value = form.settings.deadline || '';
     renderBuilderQuestions();
   }
@@ -2661,6 +2661,14 @@
     });
 
     // Form Builder
+    ['builder-setting-active', 'builder-setting-multiple', 'builder-setting-shareable'].forEach(function (switchId) {
+      if ($(switchId)) {
+        $(switchId).addEventListener('click', function () {
+          var next = $(switchId).getAttribute('aria-checked') !== 'true';
+          setSwitchState($(switchId), next);
+        });
+      }
+    });
     $('builder-form-title').addEventListener('input', function () {
       if (!appState.editingForm) return;
       appState.editingForm.title = $('builder-form-title').value;
