@@ -1949,15 +1949,15 @@
 
   function renderSlotBadge(cell) {
     if (!cell || cell.status === 'upcoming') {
-      return '<span class="inline-block px-sm py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-medium whitespace-nowrap">Upcoming</span>';
+      return '<span class="inline-block px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-medium whitespace-nowrap">Upcoming</span>';
     }
     if (cell.status === 'completed') {
-      return '<span class="inline-block px-sm py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold whitespace-nowrap tabular-nums">&#10003; ' + escapeHtml(cell.time || 'Done') + '</span>';
+      return '<span class="inline-block px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold whitespace-nowrap tabular-nums">&#10003; ' + escapeHtml(cell.time || 'Done') + '</span>';
     }
     if (cell.status === 'due') {
-      return '<span class="inline-block px-sm py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold whitespace-nowrap">Due Now</span>';
+      return '<span class="inline-block px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-semibold whitespace-nowrap">Due Now</span>';
     }
-    return '<span class="inline-block px-sm py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-semibold whitespace-nowrap">Missed</span>';
+    return '<span class="inline-block px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-semibold whitespace-nowrap">Missed</span>';
   }
 
   function renderSlotTrackerMatrix(data) {
@@ -1976,24 +1976,24 @@
 
     var targetSlot = (data && data.target_slot) || slots[0];
     var enabledCount = stores.filter(function (s) { return !!s.push_enabled; }).length;
-    var summaryBar = '<div class="flex flex-wrap items-center justify-between gap-xs px-sm py-xs mb-xs bg-slate-50 border border-slate-200 rounded-lg text-[12px]">' +
-      '<span class="font-medium text-slate-700">Active Target: <strong class="text-blue-700">' + escapeHtml(targetSlot.label) + '</strong> &bull; Alerts Enabled: <strong class="text-slate-900 tabular-nums">' + enabledCount + ' / ' + stores.length + '</strong></span>' +
-      '<span class="text-slate-500">WhatsApp Nudge targets the active slot</span>' +
+    var summaryBar = '<div class="flex flex-wrap items-center justify-between gap-xs px-2.5 py-1.5 mb-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px]">' +
+      '<span class="font-medium text-slate-700">Target: <strong class="text-blue-700">' + escapeHtml(targetSlot.label) + '</strong> &bull; Alerts: <strong class="text-slate-900 tabular-nums">' + enabledCount + '/' + stores.length + '</strong></span>' +
+      '<span class="text-slate-500">Nudge targets active slot</span>' +
     '</div>';
 
-    var ths = '<th class="sticky left-0 z-10 bg-light-surface px-md py-sm text-left text-label-sm font-semibold text-light-on-surface border-b border-light-outline-variant whitespace-nowrap">Store Name</th>' +
-      '<th class="px-sm py-sm text-center text-[11px] font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">Alerts</th>' +
+    var ths = '<th class="sticky left-0 z-10 bg-light-surface px-2 py-1.5 text-left text-[11px] font-semibold text-light-on-surface border-b border-light-outline-variant whitespace-nowrap">Store Name</th>' +
+      '<th class="px-1.5 py-1.5 text-center text-[10.5px] font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">Alerts</th>' +
       slots.map(function (s) {
-        return '<th class="px-sm py-sm text-center text-[11px] font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">' + escapeHtml(s.label) + '</th>';
+        return '<th class="px-1.5 py-1.5 text-center text-[10.5px] font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">' + escapeHtml(s.label) + '</th>';
       }).join('') +
-      '<th class="px-sm py-sm text-center text-label-sm font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">WhatsApp Nudge</th>';
+      '<th class="px-1.5 py-1.5 text-center text-[10.5px] font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">Nudge</th>';
 
     var rowsHtml = stores.map(function (st) {
       var alertBadge = st.push_enabled
-        ? '<span class="inline-block px-sm py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold whitespace-nowrap">On' + (st.push_devices > 1 ? ' (' + st.push_devices + ')' : '') + '</span>'
-        : '<span class="inline-block px-sm py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-medium whitespace-nowrap">Off</span>';
+        ? '<span class="inline-block px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold whitespace-nowrap">On' + (st.push_devices > 1 ? ' (' + st.push_devices + ')' : '') + '</span>'
+        : '<span class="inline-block px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-medium whitespace-nowrap">Off</span>';
       var cellsHtml = slots.map(function (s) {
-        return '<td class="px-sm py-sm text-center border-b border-light-outline-variant">' + renderSlotBadge((st.slots || {})[s.id]) + '</td>';
+        return '<td class="px-1.5 py-1.5 text-center border-b border-light-outline-variant">' + renderSlotBadge((st.slots || {})[s.id]) + '</td>';
       }).join('');
 
       var slotLabel = targetSlot.label || targetSlot.start_display || '';
@@ -2002,18 +2002,18 @@
       var nudgeMsg = 'Hi *' + st.store_name + '*\n\nyour Store *' + slotLabel + '* is still pending.\nPlease Share the Report Fast...';
       var nudgeBtn = '';
       if (isTargetDone) {
-        nudgeBtn = '<span class="inline-block px-sm py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold whitespace-nowrap">Slot Done &#10003;</span>';
+        nudgeBtn = '<span class="inline-block px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold whitespace-nowrap">Done &#10003;</span>';
       } else if (cleanPhone) {
-        nudgeBtn = '<a href="https://wa.me/' + encodeURIComponent(cleanPhone) + '?text=' + encodeURIComponent(nudgeMsg) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold whitespace-nowrap transition-colors">WhatsApp Nudge</a>';
+        nudgeBtn = '<a href="https://wa.me/' + encodeURIComponent(cleanPhone) + '?text=' + encodeURIComponent(nudgeMsg) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold whitespace-nowrap transition-colors">WhatsApp</a>';
       } else {
-        nudgeBtn = '<button type="button" data-add-wa-store="' + escapeHtml(st.store_id) + '" data-add-wa-name="' + escapeHtml(st.store_name) + '" class="btn btn-secondary btn-sm text-[11px] whitespace-nowrap">+ Add WhatsApp</button>';
+        nudgeBtn = '<button type="button" data-add-wa-store="' + escapeHtml(st.store_id) + '" data-add-wa-name="' + escapeHtml(st.store_name) + '" class="px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[10px] font-semibold whitespace-nowrap">+ WA</button>';
       }
 
       return '<tr>' +
-        '<td class="sticky left-0 z-10 bg-light-surface-container-lowest px-md py-sm text-body-sm font-medium text-light-on-surface border-b border-light-outline-variant max-w-[200px] truncate">' + escapeHtml(st.store_name) + '</td>' +
-        '<td class="px-sm py-sm text-center border-b border-light-outline-variant">' + alertBadge + '</td>' +
+        '<td class="sticky left-0 z-10 bg-light-surface-container-lowest px-2 py-1.5 text-[12px] font-medium text-light-on-surface border-b border-light-outline-variant max-w-[140px] sm:max-w-[175px] truncate">' + escapeHtml(st.store_name) + '</td>' +
+        '<td class="px-1.5 py-1.5 text-center border-b border-light-outline-variant">' + alertBadge + '</td>' +
         cellsHtml +
-        '<td class="px-sm py-sm text-center border-b border-light-outline-variant">' + nudgeBtn + '</td>' +
+        '<td class="px-1.5 py-1.5 text-center border-b border-light-outline-variant">' + nudgeBtn + '</td>' +
       '</tr>';
     }).join('');
 
