@@ -1965,10 +1965,10 @@
         return '<td class="px-sm py-sm text-center border-b border-light-outline-variant">' + renderSlotBadge((st.slots || {})[s.id]) + '</td>';
       }).join('');
 
-      var slotStartTime = targetSlot.start_display || targetSlot.label;
+      var slotLabel = targetSlot.label || targetSlot.start_display || '';
       var isTargetDone = st.target_slot_status === 'completed';
       var cleanPhone = st.whatsapp_number || '';
-      var nudgeMsg = 'Hi *' + st.store_name + '*\n\nyour Store *' + slotStartTime + '* is still pending.\nPlease Share the Report Fast...';
+      var nudgeMsg = 'Hi *' + st.store_name + '*\n\nyour Store *' + slotLabel + '* is still pending.\nPlease Share the Report Fast...';
       var nudgeBtn = '';
       if (isTargetDone) {
         nudgeBtn = '<span class="inline-block px-sm py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold whitespace-nowrap">Slot Done &#10003;</span>';
