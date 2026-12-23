@@ -686,6 +686,13 @@
                 <select id="alert-user-select" name="targetUserId" class="w-full"></select>
               </label>
             </div>
+            <div class="flex flex-col gap-xs">
+              <span class="text-label-md text-light-on-surface">Alert Frequency</span>
+              <div id="alert-frequency-pills" class="flex flex-wrap gap-xs">
+                <button type="button" data-alert-repeat="false" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-blue-50 text-blue-700 border-blue-300 ring-2 ring-blue-500/20">One-Time Alert</button>
+                <button type="button" data-alert-repeat="true" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Repeatable Alert (Every Slot)</button>
+              </div>
+            </div>
             <label class="flex items-center justify-between gap-md p-sm rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
               <div>
                 <div class="text-label-md text-slate-800">Send Lock-Screen Push</div>

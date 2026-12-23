@@ -1674,6 +1674,24 @@ def _send_slot_push_notifications(
         except Exception:
             failed += 1
 
+    # Also re-dispatch any active Repeatable Admin Alerts on slot start
+    if is_slot_start:
+        try:
+            rep_res = requests.get(
+                f"{supabase_url}/rest/v1/notifications",
+                params={"is_active": "eq.true", "is_repeatable": "eq.true", "send_push": "eq.true", "select": "id,title,message,style,target_role,target_user_id"},
+                headers=db_headers,
+                timeout=8,
+            )
+            rep_list = rep_res.json() if rep_res.ok and rep_res.content else []
+            for rn in rep_list:
+                uids = _resolve_target_user_ids(supabase_url, db_headers, rn.get("target_role") or "all", rn.get("target_user_id"))
+                rid = rn.get("id")
+                rurl = f"/?open_notif={rid}" if rid else "/reports/create"
+                _dispatch_push_for_users(supabase_url, db_headers, uids, rn.get("title") or "Alert", rn.get("message") or "", rurl, rid)
+        except Exception:
+            pass
+
     return jsonify({
         "slot_id": target_slot["id"],
         "slot_label": target_slot["label"],
@@ -1768,6 +1786,7 @@ def _dispatch_push_for_users(
     title: str,
     body: str,
     url: str = "/tasks",
+    notification_id: Optional[str] = None,
 ) -> int:
     pub_key, priv_key, claims_email = _get_vapid_config()
     if not pub_key or not priv_key or not target_user_ids:
@@ -1787,7 +1806,7 @@ def _dispatch_push_for_users(
         timeout=10,
     )
     all_subs = sub_res.json() if sub_res.ok and sub_res.content else []
-    payload = json.dumps({"title": title, "body": body, "url": url})
+    payload = json.dumps({"title": title, "body": body, "url": url, "notification_id": notification_id})
     sent = 0
     for s in all_subs:
         if s.get("store_id") not in uid_set or not isinstance(s.get("subscription_json"), dict):
@@ -1899,6 +1918,7 @@ def admin_create_notification() -> Tuple[Response, int]:
     target_role = str(body.get("target_role") or "all").strip().lower()
     target_user_id = str(body.get("target_user_id") or "").strip() or None
     send_push = bool(body.get("send_push", True))
+    is_repeatable = bool(body.get("is_repeatable", False))
 
     if len(title) < 2 or len(title) > 120:
         return jsonify({"error": "Title must be between 2 and 120 characters."}), 400
@@ -1921,20 +1941,30 @@ def admin_create_notification() -> Tuple[Response, int]:
         else ctx["headers"]
     )
 
+    ins_payload = {
+        "title": title,
+        "message": message,
+        "style": style,
+        "target_role": target_role,
+        "target_user_id": target_user_id,
+        "is_active": True,
+        "send_push": send_push,
+        "is_repeatable": is_repeatable,
+    }
     ins_res = requests.post(
         f"{ctx['url']}/rest/v1/notifications",
         headers={**db_headers, "Prefer": "return=representation"},
-        json={
-            "title": title,
-            "message": message,
-            "style": style,
-            "target_role": target_role,
-            "target_user_id": target_user_id,
-            "is_active": True,
-            "send_push": send_push,
-        },
+        json=ins_payload,
         timeout=10,
     )
+    if not ins_res.ok and "is_repeatable" in (ins_res.text or ""):
+        ins_payload.pop("is_repeatable", None)
+        ins_res = requests.post(
+            f"{ctx['url']}/rest/v1/notifications",
+            headers={**db_headers, "Prefer": "return=representation"},
+            json=ins_payload,
+            timeout=10,
+        )
     if not ins_res.ok:
         return jsonify({"error": "Could not publish notification."}), 500
     rows = ins_res.json() if ins_res.content else []
@@ -1945,7 +1975,9 @@ def admin_create_notification() -> Tuple[Response, int]:
     push_sent = 0
     if send_push:
         uids = _resolve_target_user_ids(ctx["url"], db_headers, target_role, target_user_id)
-        push_sent = _dispatch_push_for_users(ctx["url"], db_headers, uids, title, message, "/tasks" if style == "task" else "/reports/create")
+        cid = created.get("id")
+        target_url = f"/tasks?open_notif={cid}" if style == "task" and cid else (f"/?open_notif={cid}" if cid else "/reports/create")
+        push_sent = _dispatch_push_for_users(ctx["url"], db_headers, uids, title, message, target_url, cid)
 
     return jsonify({"notification": created, "push_sent": push_sent}), 201
 
@@ -1991,6 +2023,8 @@ def admin_update_notification(notif_id: str) -> Tuple[Response, int]:
             patch_data["target_user_id"] = None
     if "send_push" in body:
         patch_data["send_push"] = bool(body.get("send_push"))
+    if "is_repeatable" in body:
+        patch_data["is_repeatable"] = bool(body.get("is_repeatable"))
 
     if not patch_data:
         return jsonify({"error": "No valid fields provided to update."}), 400

@@ -1,4 +1,4 @@
-const CACHE_NAME = "team-ops-flask-pwa-v39";
+const CACHE_NAME = "team-ops-flask-pwa-v40";
 const SHELL_ASSETS = ["/", "/manifest.json", "/icons/icon-192x192.png", "/icons/icon-512x512.png"];
 
 self.addEventListener("install", (event) => {
@@ -75,21 +75,29 @@ self.addEventListener("push", (event) => {
       badge: "/icons/icon-192x192.png",
       vibrate: [200, 100, 200],
       requireInteraction: true,
-      tag: "slot-reminder",
-      data: { url: payload.url || "/reports/create" }
+      tag: payload.notification_id ? ("notif-" + payload.notification_id) : "slot-reminder",
+      data: {
+        url: payload.url || "/reports/create",
+        notification_id: payload.notification_id || null
+      }
     })
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || "/reports/create";
+  const data = event.notification.data || {};
+  const targetUrl = data.url || "/reports/create";
+  const notifId = data.notification_id || null;
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if (client.url && client.url.indexOf(self.location.origin) === 0) {
-          if (typeof client.navigate === "function") {
+          if (typeof client.postMessage === "function") {
+            client.postMessage({ type: "OPEN_NOTIFICATION", notification_id: notifId, url: targetUrl });
+          }
+          if (!notifId && typeof client.navigate === "function") {
             client.navigate(targetUrl).catch(() => undefined);
           }
           return client.focus();
