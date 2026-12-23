@@ -640,7 +640,8 @@
 
     getDefaultRoute: function () {
       if (!cache.currentUser) return 'login';
-      if (cache.currentUser.role === 'admin' || cache.currentUser.role === 'asm') return 'tasks';
+      if (cache.currentUser.role === 'admin') return 'tasks';
+      if (cache.currentUser.role === 'asm') return 'reports';
       if (cache.currentUser.role === 'store_manager') {
         if (Store.getMyPendingTasks().length > 0) return 'tasks';
         if (Store.hasPageAccess('create-report')) return 'create-report';
