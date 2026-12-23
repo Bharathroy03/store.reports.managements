@@ -1182,7 +1182,7 @@
         var val = (r.answers || {})[q.id];
         if (Array.isArray(val)) return escapeHtml(val.join(', '));
         if (typeof val === 'string' && val.indexOf('data:image/') === 0) {
-          return '<img src="' + val + '" alt="Photo" class="h-10 w-10 object-cover rounded">';
+          return '<img src="' + val + '" alt="Photo" loading="lazy" decoding="async" class="h-10 w-10 object-cover rounded">';
         }
         return escapeHtml(val == null ? '' : String(val));
       }));
@@ -1660,7 +1660,7 @@
         control = '<input type="time" data-ans-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" value="' + escapeHtml(savedVal || '') + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant">';
       } else if (q.type === 'Photo Upload') {
         control = '<input type="file" accept="image/*" data-photo-q="' + escapeHtml(q.id) + '" class="w-full text-body-sm">' +
-          '<img data-photo-preview="' + escapeHtml(q.id) + '"' + (savedVal ? ' src="' + savedVal + '"' : ' hidden') + ' alt="Uploaded preview" class="mt-xs h-24 w-24 object-cover rounded-lg border border-light-outline-variant">';
+          '<img data-photo-preview="' + escapeHtml(q.id) + '"' + (savedVal ? ' src="' + savedVal + '"' : ' hidden') + ' alt="Uploaded preview" loading="lazy" decoding="async" class="mt-xs h-24 w-24 object-cover rounded-lg border border-light-outline-variant">';
       } else {
         control = '<input type="text" maxlength="1000" data-ans-q="' + escapeHtml(q.id) + '" name="' + escapeHtml(q.id) + '" value="' + escapeHtml(savedVal || '') + '" placeholder="Your answer..." class="w-full px-md py-sm rounded-lg border border-light-outline-variant">';
       }
@@ -1933,7 +1933,22 @@
     var matrixEl = $('slot-tracker-matrix');
     if (!matrixEl || !Store.canManageTasks()) return;
     var dateVal = ($('slot-tracker-date') && $('slot-tracker-date').value) || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-    matrixEl.innerHTML = '<div class="p-md text-center text-body-sm text-light-on-surface-variant">Loading 5-slot tracker...</div>';
+    var cacheKey = 'sc_tracker_cache_' + dateVal;
+    var hadCache = false;
+    try {
+      var rawCached = localStorage.getItem(cacheKey);
+      if (rawCached) {
+        var parsedCache = JSON.parse(rawCached);
+        if (parsedCache && Array.isArray(parsedCache.stores)) {
+          appState.slotTrackerData = parsedCache;
+          renderSlotTrackerMatrix(parsedCache);
+          hadCache = true;
+        }
+      }
+    } catch (_) {}
+    if (!hadCache) {
+      matrixEl.innerHTML = '<div class="p-md text-center text-body-sm text-light-on-surface-variant">Loading slot tracker...</div>';
+    }
     try {
       var token = await Store.getAuthToken();
       var res = await fetchWithTimeout('/api/scorecard/tracker?date=' + encodeURIComponent(dateVal), {
@@ -1942,9 +1957,12 @@
       var data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not load slot tracker.');
       appState.slotTrackerData = data;
+      try { localStorage.setItem(cacheKey, JSON.stringify(data)); } catch (_) {}
       renderSlotTrackerMatrix(data);
     } catch (err) {
-      matrixEl.innerHTML = '<div class="p-md text-center text-body-sm text-light-error">' + escapeHtml(err.message || 'Could not load slot tracker.') + '</div>';
+      if (!hadCache) {
+        matrixEl.innerHTML = '<div class="p-md text-center text-body-sm text-light-error">' + escapeHtml(err.message || 'Could not load slot tracker.') + '</div>';
+      }
     }
   }
 
@@ -3660,7 +3678,7 @@
           control = '<input type="time" name="' + escapeHtml(q.id) + '" class="w-full px-md py-sm rounded-lg border border-light-outline-variant">';
         } else if (q.type === 'Photo Upload') {
           control = '<input type="file" accept="image/*" data-pub-photo-q="' + escapeHtml(q.id) + '" class="w-full text-body-sm">' +
-            '<img data-pub-photo-preview="' + escapeHtml(q.id) + '" hidden alt="Uploaded preview" class="mt-xs h-24 w-24 object-cover rounded-lg border border-light-outline-variant">';
+            '<img data-pub-photo-preview="' + escapeHtml(q.id) + '" hidden alt="Uploaded preview" loading="lazy" decoding="async" class="mt-xs h-24 w-24 object-cover rounded-lg border border-light-outline-variant">';
         } else {
           control = '<input type="text" maxlength="1000" name="' + escapeHtml(q.id) + '" placeholder="Your answer..." class="w-full px-md py-sm rounded-lg border border-light-outline-variant">';
         }
@@ -4450,22 +4468,23 @@
         var id = btn.getAttribute('data-alert-toggle');
         var item = items.find(function (x) { return x.id === id; });
         if (!item) return;
-        btn.disabled = true;
+        var prevActive = !!item.is_active;
+        item.is_active = !prevActive;
+        renderAdminAlertsList();
         try {
           var token = await Store.getAuthToken();
           var res = await fetchWithTimeout('/api/admin/notifications/' + encodeURIComponent(id), {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-            body: JSON.stringify({ is_active: !item.is_active })
+            body: JSON.stringify({ is_active: item.is_active })
           }, 10000);
           var d = await res.json().catch(function () { return {}; });
           if (!res.ok) throw makeApiError(d.error || 'Could not update alert status.');
-          showToast(!item.is_active ? 'Alert resumed!' : 'Alert stopped!');
-          loadAdminAlerts();
+          showToast(item.is_active ? 'Alert resumed!' : 'Alert stopped!');
         } catch (err) {
+          item.is_active = prevActive;
+          renderAdminAlertsList();
           showError(err);
-        } finally {
-          btn.disabled = false;
         }
       };
     });
@@ -4503,7 +4522,10 @@
           danger: true
         });
         if (!ok) return;
-        btn.disabled = true;
+        var prevAlerts = alertEditorState.alerts.slice();
+        alertEditorState.alerts = alertEditorState.alerts.filter(function (x) { return x.id !== id; });
+        if (alertEditorState.editingId === id) resetAlertEditor();
+        renderAdminAlertsList();
         try {
           var token = await Store.getAuthToken();
           var res = await fetchWithTimeout('/api/admin/notifications/' + encodeURIComponent(id), {
@@ -4513,12 +4535,10 @@
           var d = await res.json().catch(function () { return {}; });
           if (!res.ok) throw makeApiError(d.error || 'Could not delete alert.');
           showToast('Alert deleted.');
-          if (alertEditorState.editingId === id) resetAlertEditor();
-          loadAdminAlerts();
         } catch (err) {
+          alertEditorState.alerts = prevAlerts;
+          renderAdminAlertsList();
           showError(err);
-        } finally {
-          btn.disabled = false;
         }
       };
     });
@@ -4770,6 +4790,20 @@
       updateBellBadgeUi();
       return;
     }
+    var nCacheKey = 'my_notifs_cache_' + user.id;
+    if (!myNotifState.items.length) {
+      try {
+        var rawN = localStorage.getItem(nCacheKey);
+        if (rawN) {
+          var pn = JSON.parse(rawN);
+          if (pn && Array.isArray(pn.notifications)) {
+            myNotifState.items = pn.notifications;
+            myNotifState.unreadCount = Number(pn.unread_count || 0);
+            updateBellBadgeUi();
+          }
+        }
+      } catch (_) {}
+    }
     try {
       var token = await Store.getAuthToken();
       if (!token) return;
@@ -4780,6 +4814,7 @@
       var data = await res.json().catch(function () { return {}; });
       myNotifState.items = data.notifications || [];
       myNotifState.unreadCount = Number(data.unread_count || 0);
+      try { localStorage.setItem(nCacheKey, JSON.stringify({ notifications: myNotifState.items, unread_count: myNotifState.unreadCount })); } catch (_) {}
       updateBellBadgeUi();
       if (!$('notifications-drawer-backdrop').hidden) {
         renderNotificationsDrawerList();

@@ -7,12 +7,48 @@ import secrets
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, time as dt_time, timedelta, timezone
 from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
 import requests
+from requests.adapters import HTTPAdapter
 from flask import Flask, Response, jsonify, make_response, request, send_file, send_from_directory
+
+_HTTP_SESSION = requests.Session()
+_HTTP_ADAPTER = HTTPAdapter(pool_connections=20, pool_maxsize=20)
+_HTTP_SESSION.mount("https://", _HTTP_ADAPTER)
+_HTTP_SESSION.mount("http://", _HTTP_ADAPTER)
+_EXECUTOR = ThreadPoolExecutor(max_workers=8)
+
+_CACHE_LOCK = threading.Lock()
+_TTL_CACHE: Dict[str, Tuple[float, Any]] = {}
+
+
+def _cache_get(key: str) -> Any:
+    now = time.monotonic()
+    with _CACHE_LOCK:
+        entry = _TTL_CACHE.get(key)
+        if not entry:
+            return None
+        exp, val = entry
+        if now > exp:
+            _TTL_CACHE.pop(key, None)
+            return None
+        return val
+
+
+def _cache_set(key: str, val: Any, ttl_sec: float) -> Any:
+    with _CACHE_LOCK:
+        _TTL_CACHE[key] = (time.monotonic() + ttl_sec, val)
+    return val
+
+
+def _cache_invalidate(prefix: str) -> None:
+    with _CACHE_LOCK:
+        for k in [k for k in _TTL_CACHE if k.startswith(prefix)]:
+            _TTL_CACHE.pop(k, None)
 
 BASE_DIR = Path(__file__).resolve().parent
 APP_DIR = BASE_DIR / "app"
@@ -792,23 +828,30 @@ def _verify_forms_caller(allowed_roles: Tuple[str, ...]) -> Tuple[Optional[Dict[
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
     }
-    user_res = requests.get(f"{supabase_url}/auth/v1/user", headers=user_headers, timeout=10)
-    if not user_res.ok:
-        return None, (jsonify({"error": "Unauthorized"}), 401)
+    cache_key = f"auth:{token[-24:]}"
+    cached_auth = _cache_get(cache_key)
+    if cached_auth:
+        caller_id, role = cached_auth
+    else:
+        user_res = _HTTP_SESSION.get(f"{supabase_url}/auth/v1/user", headers=user_headers, timeout=10)
+        if not user_res.ok:
+            return None, (jsonify({"error": "Unauthorized"}), 401)
 
-    caller = user_res.json() or {}
-    caller_id = caller.get("id", "")
-    if not caller_id:
-        return None, (jsonify({"error": "Unauthorized"}), 401)
+        caller = user_res.json() or {}
+        caller_id = caller.get("id", "")
+        if not caller_id:
+            return None, (jsonify({"error": "Unauthorized"}), 401)
 
-    prof_res = requests.get(
-        f"{supabase_url}/rest/v1/profiles",
-        params={"id": f"eq.{caller_id}", "select": "id,name,email,role"},
-        headers=user_headers,
-        timeout=10,
-    )
-    prof_rows = prof_res.json() if prof_res.ok else []
-    role = _normalize_role(prof_rows[0].get("role")) if prof_rows else "store_manager"
+        prof_res = _HTTP_SESSION.get(
+            f"{supabase_url}/rest/v1/profiles",
+            params={"id": f"eq.{caller_id}", "select": "id,name,email,role"},
+            headers=user_headers,
+            timeout=10,
+        )
+        prof_rows = prof_res.json() if prof_res.ok else []
+        role = _normalize_role(prof_rows[0].get("role")) if prof_rows else "store_manager"
+        _cache_set(cache_key, (caller_id, role), 12.0)
+
     if role not in allowed_roles:
         return None, (jsonify({"error": "Admin or Area Sales Manager access required."}), 403)
 
@@ -824,54 +867,76 @@ def _load_form_bundle(ctx: Dict[str, Any], form_id: str) -> Tuple[Optional[Dict[
     url = ctx["url"]
     headers = ctx["headers"]
 
-    form_res = requests.get(
-        f"{url}/rest/v1/forms",
-        params={"id": f"eq.{form_id}", "select": "id,title,subtitle,created_at,updated_at"},
-        headers=headers,
-        timeout=10,
-    )
+    def _fetch_form() -> Any:
+        return _HTTP_SESSION.get(
+            f"{url}/rest/v1/forms",
+            params={"id": f"eq.{form_id}", "select": "id,title,subtitle,created_at,updated_at"},
+            headers=headers,
+            timeout=10,
+        )
+
+    def _fetch_questions() -> Any:
+        return _HTTP_SESSION.get(
+            f"{url}/rest/v1/form_questions",
+            params={"form_id": f"eq.{form_id}", "select": "id,form_id,position,label,type,options,required", "order": "position.asc"},
+            headers=headers,
+            timeout=10,
+        )
+
+    def _fetch_tasks() -> Any:
+        r = _HTTP_SESSION.get(
+            f"{url}/rest/v1/tasks",
+            params={"form_id": f"eq.{form_id}", "select": "id,form_id,assignee_id,due_date,status,completed_at,created_at,public_token", "order": "created_at.desc"},
+            headers=headers,
+            timeout=10,
+        )
+        if not r.ok:
+            r = _HTTP_SESSION.get(
+                f"{url}/rest/v1/tasks",
+                params={"form_id": f"eq.{form_id}", "select": "id,form_id,assignee_id,due_date,status,completed_at,created_at", "order": "created_at.desc"},
+                headers=headers,
+                timeout=10,
+            )
+        return r
+
+    def _fetch_subs() -> Any:
+        return _HTTP_SESSION.get(
+            f"{url}/rest/v1/form_submissions",
+            params={"form_id": f"eq.{form_id}", "select": "id,form_id,task_id,submitted_by,answers,submitted_at", "order": "submitted_at.desc"},
+            headers=headers,
+            timeout=10,
+        )
+
+    def _fetch_profiles() -> Any:
+        return _HTTP_SESSION.get(
+            f"{url}/rest/v1/profiles",
+            params={"select": "id,name,email,role,initials", "order": "name.asc"},
+            headers=headers,
+            timeout=10,
+        )
+
+    f_fut = _EXECUTOR.submit(_fetch_form)
+    q_fut = _EXECUTOR.submit(_fetch_questions)
+    t_fut = _EXECUTOR.submit(_fetch_tasks)
+    s_fut = _EXECUTOR.submit(_fetch_subs)
+    p_fut = _EXECUTOR.submit(_fetch_profiles)
+
+    form_res = f_fut.result()
     form_rows = form_res.json() if form_res.ok else []
     if not form_rows:
         return None, [], [], [], {}
 
-    q_res = requests.get(
-        f"{url}/rest/v1/form_questions",
-        params={"form_id": f"eq.{form_id}", "select": "id,form_id,position,label,type,options,required", "order": "position.asc"},
-        headers=headers,
-        timeout=10,
-    )
+    q_res = q_fut.result()
     raw_questions = q_res.json() if q_res.ok else []
     questions = [q for q in raw_questions if q.get("position", 0) >= 0 and q.get("label") != "__form_settings__"]
 
-    t_res = requests.get(
-        f"{url}/rest/v1/tasks",
-        params={"form_id": f"eq.{form_id}", "select": "id,form_id,assignee_id,due_date,status,completed_at,created_at,public_token", "order": "created_at.desc"},
-        headers=headers,
-        timeout=10,
-    )
-    if not t_res.ok:
-        t_res = requests.get(
-            f"{url}/rest/v1/tasks",
-            params={"form_id": f"eq.{form_id}", "select": "id,form_id,assignee_id,due_date,status,completed_at,created_at", "order": "created_at.desc"},
-            headers=headers,
-            timeout=10,
-        )
+    t_res = t_fut.result()
     tasks = t_res.json() if t_res.ok else []
 
-    s_res = requests.get(
-        f"{url}/rest/v1/form_submissions",
-        params={"form_id": f"eq.{form_id}", "select": "id,form_id,task_id,submitted_by,answers,submitted_at", "order": "submitted_at.desc"},
-        headers=headers,
-        timeout=10,
-    )
+    s_res = s_fut.result()
     submissions = s_res.json() if s_res.ok else []
 
-    p_res = requests.get(
-        f"{url}/rest/v1/profiles",
-        params={"select": "id,name,email,role,initials", "order": "name.asc"},
-        headers=headers,
-        timeout=10,
-    )
+    p_res = p_fut.result()
     profiles = p_res.json() if p_res.ok else []
     by_id = {p["id"]: p for p in profiles if p.get("id")}
     return form_rows[0], questions, tasks, submissions, by_id
@@ -1469,11 +1534,16 @@ def _format_12h(t_obj: dt_time) -> str:
 
 
 def _load_dynamic_slots(supabase_url: str, db_headers: Dict[str, str], active_only: bool = True) -> List[Dict[str, Any]]:
+    cache_k = f"slots:{'active' if active_only else 'all'}"
+    cached = _cache_get(cache_k)
+    if cached is not None:
+        return cached
+
     params: Dict[str, str] = {"select": "id,label,start_time,end_time,is_active,sort_order", "order": "sort_order.asc,start_time.asc"}
     if active_only:
         params["is_active"] = "eq.true"
     try:
-        res = requests.get(f"{supabase_url}/rest/v1/scorecard_slots", params=params, headers=db_headers, timeout=10)
+        res = _HTTP_SESSION.get(f"{supabase_url}/rest/v1/scorecard_slots", params=params, headers=db_headers, timeout=10)
         rows = res.json() if res.ok and res.content else []
     except Exception:
         rows = []
@@ -1498,7 +1568,7 @@ def _load_dynamic_slots(supabase_url: str, db_headers: Dict[str, str], active_on
             "is_active": bool(r.get("is_active", True)),
             "sort_order": int(r.get("sort_order") or 0),
         })
-    return slots
+    return _cache_set(cache_k, slots, 30.0)
 
 
 def _get_active_ist_slot(now_ist: datetime, slots: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -1591,6 +1661,7 @@ def admin_create_slot() -> Tuple[Response, int]:
     )
     if not ins_res.ok:
         return jsonify({"error": "Could not create slot. Ensure scorecard_slots table exists."}), 500
+    _cache_invalidate("slots:")
     rows = ins_res.json() if ins_res.content else []
     return jsonify({"slot": rows[0] if rows else {}}), 201
 
@@ -1641,6 +1712,7 @@ def admin_update_slot(slot_id: str) -> Tuple[Response, int]:
     rows = upd_res.json() if upd_res.ok and upd_res.content else []
     if not upd_res.ok or not rows:
         return jsonify({"error": "Could not update slot."}), 500
+    _cache_invalidate("slots:")
     return jsonify({"slot": rows[0]}), 200
 
 
@@ -1664,6 +1736,7 @@ def admin_delete_slot(slot_id: str) -> Tuple[Response, int]:
     )
     if not del_res.ok:
         return jsonify({"error": "Could not delete slot."}), 500
+    _cache_invalidate("slots:")
     return jsonify({"deleted": True}), 200
 
 
@@ -1771,28 +1844,59 @@ def scorecard_tracker() -> Tuple[Response, int]:
         else ctx["headers"]
     )
 
-    p_res = requests.get(
-        f"{ctx['url']}/rest/v1/profiles",
-        params={"role": "in.(store_manager,member)", "select": "id,name,email,whatsapp_number", "order": "name.asc"},
-        headers=db_headers,
-        timeout=10,
-    )
-    if not p_res.ok:
-        p_res = requests.get(
+    def _fetch_stores() -> List[Dict[str, Any]]:
+        r = _HTTP_SESSION.get(
             f"{ctx['url']}/rest/v1/profiles",
-            params={"role": "in.(store_manager,member)", "select": "id,name,email", "order": "name.asc"},
+            params={"role": "in.(store_manager,member)", "select": "id,name,email,whatsapp_number", "order": "name.asc"},
             headers=db_headers,
             timeout=10,
         )
-    stores = p_res.json() if p_res.ok and p_res.content else []
+        if not r.ok:
+            r = _HTTP_SESSION.get(
+                f"{ctx['url']}/rest/v1/profiles",
+                params={"role": "in.(store_manager,member)", "select": "id,name,email", "order": "name.asc"},
+                headers=db_headers,
+                timeout=10,
+            )
+        return r.json() if r.ok and r.content else []
 
-    ping_res = requests.get(
-        f"{ctx['url']}/rest/v1/scorecard_pings",
-        params={"log_date": f"eq.{selected_date}", "select": "store_id,slot_id,exported_at"},
-        headers=db_headers,
-        timeout=10,
-    )
-    pings = ping_res.json() if ping_res.ok and ping_res.content else []
+    def _fetch_pings() -> List[Dict[str, Any]]:
+        r = _HTTP_SESSION.get(
+            f"{ctx['url']}/rest/v1/scorecard_pings",
+            params={"log_date": f"eq.{selected_date}", "select": "store_id,slot_id,exported_at"},
+            headers=db_headers,
+            timeout=10,
+        )
+        return r.json() if r.ok and r.content else []
+
+    def _fetch_subs() -> Dict[str, int]:
+        counts: Dict[str, int] = {}
+        try:
+            sr = _HTTP_SESSION.get(
+                f"{ctx['url']}/rest/v1/push_subscriptions",
+                params={"select": "store_id"},
+                headers=db_headers,
+                timeout=10,
+            )
+            if sr.ok and sr.content:
+                for row in sr.json():
+                    ssid = row.get("store_id") or ""
+                    if ssid:
+                        counts[ssid] = counts.get(ssid, 0) + 1
+        except Exception:
+            pass
+        return counts
+
+    stores_fut = _EXECUTOR.submit(_fetch_stores)
+    pings_fut = _EXECUTOR.submit(_fetch_pings)
+    subs_fut = _EXECUTOR.submit(_fetch_subs)
+    slots_fut = _EXECUTOR.submit(_load_dynamic_slots, ctx["url"], db_headers, True)
+
+    stores = stores_fut.result()
+    pings = pings_fut.result()
+    push_counts = subs_fut.result()
+    slots = slots_fut.result()
+
     ping_map: Dict[Tuple[str, str], str] = {}
     for p in pings:
         sid = p.get("store_id") or ""
@@ -1805,7 +1909,6 @@ def scorecard_tracker() -> Tuple[Response, int]:
             except Exception:
                 ping_map[(sid, sl)] = "Done"
 
-    slots = _load_dynamic_slots(ctx["url"], db_headers, active_only=True)
     now_time = now_ist.time().replace(tzinfo=None)
     active_slot = _get_active_ist_slot(now_ist, slots) if selected_date == today_ist else None
     if not slots:
@@ -1818,22 +1921,6 @@ def scorecard_tracker() -> Tuple[Response, int]:
             target_slot = started_slots[-1] if started_slots else slots[0]
     else:
         target_slot = slots[-1]
-
-    push_counts: Dict[str, int] = {}
-    try:
-        sub_res = requests.get(
-            f"{ctx['url']}/rest/v1/push_subscriptions",
-            params={"select": "store_id"},
-            headers=db_headers,
-            timeout=10,
-        )
-        if sub_res.ok and sub_res.content:
-            for sr in sub_res.json():
-                ssid = sr.get("store_id") or ""
-                if ssid:
-                    push_counts[ssid] = push_counts.get(ssid, 0) + 1
-    except Exception:
-        pass
 
     store_rows = []
     for st in stores:
@@ -2298,22 +2385,34 @@ def admin_list_notifications() -> Tuple[Response, int]:
         if service_key
         else ctx["headers"]
     )
-    n_res = requests.get(
+    n_fut = _EXECUTOR.submit(
+        _HTTP_SESSION.get,
         f"{ctx['url']}/rest/v1/notifications",
         params={"select": "*", "order": "created_at.desc"},
         headers=db_headers,
         timeout=10,
     )
-    if not n_res.ok:
-        return jsonify({"error": "Could not load notifications. Ensure notifications table exists."}), 500
-    notifs = n_res.json() if n_res.content else []
-
-    r_res = requests.get(
+    r_fut = _EXECUTOR.submit(
+        _HTTP_SESSION.get,
         f"{ctx['url']}/rest/v1/notification_reads",
         params={"select": "notification_id"},
         headers=db_headers,
         timeout=10,
     )
+    p_fut = _EXECUTOR.submit(
+        _HTTP_SESSION.get,
+        f"{ctx['url']}/rest/v1/profiles",
+        params={"select": "id,name"},
+        headers=db_headers,
+        timeout=10,
+    )
+
+    n_res = n_fut.result()
+    if not n_res.ok:
+        return jsonify({"error": "Could not load notifications. Ensure notifications table exists."}), 500
+    notifs = n_res.json() if n_res.content else []
+
+    r_res = r_fut.result()
     reads = r_res.json() if r_res.ok and r_res.content else []
     read_counts: Dict[str, int] = {}
     for r in reads:
@@ -2321,12 +2420,7 @@ def admin_list_notifications() -> Tuple[Response, int]:
         if nid:
             read_counts[nid] = read_counts.get(nid, 0) + 1
 
-    p_res = requests.get(
-        f"{ctx['url']}/rest/v1/profiles",
-        params={"select": "id,name"},
-        headers=db_headers,
-        timeout=10,
-    )
+    p_res = p_fut.result()
     profs = {p["id"]: p.get("name") for p in (p_res.json() if p_res.ok and p_res.content else []) if p.get("id")}
 
     for n in notifs:
@@ -2517,18 +2611,28 @@ def get_my_notifications() -> Tuple[Response, int]:
         else ctx["headers"]
     )
 
-    n_res = requests.get(
+    uid = ctx["caller_id"]
+    role = ctx["role"]
+    n_fut = _EXECUTOR.submit(
+        _HTTP_SESSION.get,
         f"{ctx['url']}/rest/v1/notifications",
         params={"is_active": "eq.true", "select": "*", "order": "created_at.desc", "limit": "60"},
         headers=db_headers,
         timeout=10,
     )
+    r_fut = _EXECUTOR.submit(
+        _HTTP_SESSION.get,
+        f"{ctx['url']}/rest/v1/notification_reads",
+        params={"user_id": f"eq.{uid}", "select": "notification_id"},
+        headers=db_headers,
+        timeout=10,
+    )
+
+    n_res = n_fut.result()
     if not n_res.ok:
         return jsonify({"notifications": [], "unread_count": 0}), 200
     all_active = n_res.json() if n_res.content else []
 
-    uid = ctx["caller_id"]
-    role = ctx["role"]
     visible = [
         n for n in all_active
         if n.get("target_role") == "all"
@@ -2536,12 +2640,7 @@ def get_my_notifications() -> Tuple[Response, int]:
         or n.get("target_user_id") == uid
     ]
 
-    r_res = requests.get(
-        f"{ctx['url']}/rest/v1/notification_reads",
-        params={"user_id": f"eq.{uid}", "select": "notification_id"},
-        headers=db_headers,
-        timeout=10,
-    )
+    r_res = r_fut.result()
     read_ids = {r.get("notification_id") for r in (r_res.json() if r_res.ok and r_res.content else []) if r.get("notification_id")}
 
     unread_count = 0
