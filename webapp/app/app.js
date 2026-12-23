@@ -4457,14 +4457,70 @@
     slots: []
   };
 
+  function init12HrTimeSelects(prefix, default24) {
+    var hrEl = $(prefix + '-hr');
+    var minEl = $(prefix + '-min');
+    var ampmEl = $(prefix + '-ampm');
+    if (!hrEl || !minEl || !ampmEl) return;
+    if (!hrEl.options.length) {
+      hrEl.innerHTML = ['12', '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'].map(function (h) {
+        return '<option value="' + h + '">' + h + '</option>';
+      }).join('');
+    }
+    if (!minEl.options.length) {
+      var mins = [];
+      for (var m = 0; m < 60; m++) {
+        var mm = String(m).padStart(2, '0');
+        mins.push('<option value="' + mm + '">' + mm + '</option>');
+      }
+      minEl.innerHTML = mins.join('');
+    }
+    set12HrTimeValue(prefix, default24 || '12:00');
+  }
+
+  function set12HrTimeValue(prefix, hhmm24) {
+    var hrEl = $(prefix + '-hr');
+    var minEl = $(prefix + '-min');
+    var ampmEl = $(prefix + '-ampm');
+    var hiddenEl = $(prefix + '-input');
+    if (!hrEl || !minEl || !ampmEl || !hiddenEl) return;
+    var parts = String(hhmm24 || '12:00').split(':');
+    var h24 = parseInt(parts[0], 10);
+    var m24 = parseInt(parts[1], 10);
+    if (isNaN(h24) || h24 < 0 || h24 > 23) h24 = 12;
+    if (isNaN(m24) || m24 < 0 || m24 > 59) m24 = 0;
+    var ampm = h24 >= 12 ? 'PM' : 'AM';
+    var h12 = h24 % 12;
+    if (h12 === 0) h12 = 12;
+    hrEl.value = String(h12).padStart(2, '0');
+    minEl.value = String(m24).padStart(2, '0');
+    ampmEl.value = ampm;
+    hiddenEl.value = String(h24).padStart(2, '0') + ':' + String(m24).padStart(2, '0');
+  }
+
+  function get12HrTimeAs24(prefix) {
+    var hrEl = $(prefix + '-hr');
+    var minEl = $(prefix + '-min');
+    var ampmEl = $(prefix + '-ampm');
+    if (!hrEl || !minEl || !ampmEl) return '';
+    var h12 = parseInt(hrEl.value, 10) || 12;
+    var m = parseInt(minEl.value, 10) || 0;
+    var ampm = ampmEl.value === 'PM' ? 'PM' : 'AM';
+    var h24 = h12 % 12;
+    if (ampm === 'PM') h24 += 12;
+    var res = String(h24).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+    if ($(prefix + '-input')) $(prefix + '-input').value = res;
+    return res;
+  }
+
   function resetSlotEditor() {
     slotEditorState.editingId = null;
     if ($('slot-editor-heading')) $('slot-editor-heading').textContent = 'Scorecard Slots (CRUD)';
     if ($('slot-submit-btn')) $('slot-submit-btn').textContent = 'Add Slot';
     if ($('slot-cancel-edit-btn')) $('slot-cancel-edit-btn').hidden = true;
     if ($('slot-label-input')) $('slot-label-input').value = '';
-    if ($('slot-start-input')) $('slot-start-input').value = '';
-    if ($('slot-end-input')) $('slot-end-input').value = '';
+    set12HrTimeValue('slot-start', '12:00');
+    set12HrTimeValue('slot-end', '13:59');
     if ($('slot-active-toggle')) $('slot-active-toggle').checked = true;
   }
 
@@ -4546,8 +4602,8 @@
         $('slot-submit-btn').textContent = 'Update Slot';
         $('slot-cancel-edit-btn').hidden = false;
         $('slot-label-input').value = item.label || '';
-        $('slot-start-input').value = item.start_time || '';
-        $('slot-end-input').value = item.end_time || '';
+        set12HrTimeValue('slot-start', item.start_time || '12:00');
+        set12HrTimeValue('slot-end', item.end_time || '13:59');
         $('slot-active-toggle').checked = item.is_active !== false;
         window.scrollTo({ top: 0, behavior: 'smooth' });
       };
@@ -4591,6 +4647,8 @@
       onBindActions: function () { $('logout-header-btn').onclick = handleLogout; }
     });
     populateAlertStoreDropdown();
+    init12HrTimeSelects('slot-start', '12:00');
+    init12HrTimeSelects('slot-end', '13:59');
     loadAdminSlots();
     loadAdminAlerts();
   }
@@ -4761,8 +4819,8 @@
           var token = await Store.getAuthToken();
           var payload = {
             label: $('slot-label-input').value.trim(),
-            start_time: $('slot-start-input').value,
-            end_time: $('slot-end-input').value,
+            start_time: get12HrTimeAs24('slot-start'),
+            end_time: get12HrTimeAs24('slot-end'),
             is_active: $('slot-active-toggle').checked
           };
           var url = isEdit
