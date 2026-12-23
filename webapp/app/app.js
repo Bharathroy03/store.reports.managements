@@ -424,7 +424,7 @@
       return;
     }
     var outName = filename || 'Store-Report.png';
-    labelEl.textContent = 'Generating PNG...';
+    labelEl.textContent = 'Preparing Report...';
     btnEl.disabled = true;
 
     var target = element;
@@ -3443,7 +3443,7 @@
         slug + '-Store-Report.png',
         $('sc-export-png-btn'),
         $('sc-export-png-label'),
-        'Save Report as PNG',
+        'Share Report',
         600,
         function () {
           fireScorecardPingNonBlocking(storeName);
