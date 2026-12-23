@@ -2,8 +2,8 @@ name: 5-Slot Scorecard Start Alerts
 
 on:
   schedule:
-    # IST = UTC+5:30 -> 12:00 PM, 2:00 PM, 4:00 PM, 6:00 PM, 9:00 PM IST
-    - cron: '30 6,8,10,12,15 * * *'
+    # Runs every 30 min to trigger any Admin-configured IST slot within 25 min of its start_time
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 jobs:

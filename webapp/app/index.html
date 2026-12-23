@@ -402,7 +402,7 @@
           <div class="flex flex-wrap items-center justify-between gap-sm">
             <div>
               <h2 class="font-headline text-title-md text-light-on-surface">Slot Export Tracker</h2>
-              <p class="text-[12px] text-light-on-surface-variant">5 daily IST scorecard windows (no report metrics stored).</p>
+              <p class="text-[12px] text-light-on-surface-variant">Live Admin-configured IST scorecard windows (no report metrics stored).</p>
             </div>
             <div class="flex flex-wrap items-center gap-xs">
               <input id="slot-tracker-date" type="date" aria-label="Tracker date" class="px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm tabular-nums">
@@ -644,8 +644,40 @@
         </div>
       </section>
 
-      <!-- VIEW 6B: ADMIN ALERTS MANAGEMENT -->
+      <!-- VIEW 6B: ADMIN ALERTS & SLOTS MANAGEMENT -->
       <section id="view-alerts" hidden class="app-view flex flex-col gap-lg">
+        <div class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-lg shadow-sm flex flex-col gap-md">
+          <div class="flex items-center justify-between gap-sm">
+            <div>
+              <h2 id="slot-editor-heading" class="font-headline text-title-md text-light-on-surface">Scorecard Slots (CRUD)</h2>
+              <p class="text-[12px] text-light-on-surface-variant">Create, edit, pause, or delete the daily IST scorecard windows tracked in Reports.</p>
+            </div>
+            <button id="slot-cancel-edit-btn" type="button" hidden class="btn btn-secondary btn-sm">Cancel Edit</button>
+          </div>
+          <form id="slot-editor-form" class="grid grid-cols-1 sm:grid-cols-4 gap-sm items-end">
+            <label class="flex flex-col gap-xs sm:col-span-2">
+              <span class="text-label-md text-light-on-surface">Slot Label</span>
+              <input id="slot-label-input" type="text" required maxlength="80" placeholder="e.g., Afternoon Slot (2:00–3:59 PM)" class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md">
+            </label>
+            <label class="flex flex-col gap-xs">
+              <span class="text-label-md text-light-on-surface">Start Time (IST)</span>
+              <input id="slot-start-input" type="time" required class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md tabular-nums">
+            </label>
+            <label class="flex flex-col gap-xs">
+              <span class="text-label-md text-light-on-surface">End Time (IST)</span>
+              <input id="slot-end-input" type="time" required class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md tabular-nums">
+            </label>
+            <div class="sm:col-span-4 flex flex-wrap items-center justify-between gap-sm pt-xs">
+              <label class="inline-flex items-center gap-xs text-body-sm text-slate-700 cursor-pointer">
+                <input id="slot-active-toggle" type="checkbox" checked class="w-4 h-4 rounded border-slate-300 text-blue-600">
+                <span>Active Slot</span>
+              </label>
+              <button id="slot-submit-btn" type="submit" class="btn btn-primary btn-md">Add Slot</button>
+            </div>
+          </form>
+          <div id="admin-slots-list" class="flex flex-col gap-xs pt-xs border-t border-slate-100"></div>
+        </div>
+
         <div class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-lg shadow-sm flex flex-col gap-md">
           <div class="flex items-center justify-between gap-sm">
             <div>

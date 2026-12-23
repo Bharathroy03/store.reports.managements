@@ -1237,21 +1237,201 @@ def hard_delete_task(task_id: str) -> Tuple[Response, int]:
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
-SCORECARD_SLOTS = [
-    {"id": "slot_1", "label": "Slot 1 (12:00–1:59 PM) • First", "start": dt_time(12, 0, 0), "end": dt_time(13, 59, 59)},
-    {"id": "slot_2", "label": "Slot 2 (2:00–3:59 PM)",         "start": dt_time(14, 0, 0), "end": dt_time(15, 59, 59)},
-    {"id": "slot_3", "label": "Slot 3 (4:00–5:59 PM)",         "start": dt_time(16, 0, 0), "end": dt_time(17, 59, 59)},
-    {"id": "slot_4", "label": "Slot 4 (6:00–7:59 PM)",         "start": dt_time(18, 0, 0), "end": dt_time(19, 59, 59)},
-    {"id": "slot_5", "label": "Slot 5 (9:00–11:30 PM) • Final", "start": dt_time(21, 0, 0), "end": dt_time(23, 30, 59)},
-]
+
+def _parse_hhmm(val: Any, default_sec: int = 0) -> Optional[dt_time]:
+    s = str(val or "").strip()
+    m = re.match(r"^(\d{1,2}):(\d{2})(?::(\d{2}))?$", s)
+    if not m:
+        return None
+    hh, mm = int(m.group(1)), int(m.group(2))
+    ss = int(m.group(3)) if m.group(3) is not None else default_sec
+    if hh < 0 or hh > 23 or mm < 0 or mm > 59 or ss < 0 or ss > 59:
+        return None
+    return dt_time(hh, mm, ss)
 
 
-def _get_active_ist_slot(now_ist: datetime) -> Optional[Dict[str, Any]]:
+def _format_12h(t_obj: dt_time) -> str:
+    return datetime.combine(datetime.today().date(), t_obj).strftime("%I:%M %p")
+
+
+def _load_dynamic_slots(supabase_url: str, db_headers: Dict[str, str], active_only: bool = True) -> List[Dict[str, Any]]:
+    params: Dict[str, str] = {"select": "id,label,start_time,end_time,is_active,sort_order", "order": "sort_order.asc,start_time.asc"}
+    if active_only:
+        params["is_active"] = "eq.true"
+    try:
+        res = requests.get(f"{supabase_url}/rest/v1/scorecard_slots", params=params, headers=db_headers, timeout=10)
+        rows = res.json() if res.ok and res.content else []
+    except Exception:
+        rows = []
+
+    slots: List[Dict[str, Any]] = []
+    for r in rows:
+        st_t = _parse_hhmm(r.get("start_time"), 0)
+        en_t = _parse_hhmm(r.get("end_time"), 59)
+        if not st_t or not en_t:
+            continue
+        start_disp = _format_12h(st_t)
+        end_disp = _format_12h(en_t)
+        slots.append({
+            "id": str(r.get("id")),
+            "label": str(r.get("label") or f"{start_disp} – {end_disp}"),
+            "start": st_t,
+            "end": en_t,
+            "start_time": st_t.strftime("%H:%M"),
+            "end_time": en_t.strftime("%H:%M"),
+            "start_display": start_disp,
+            "end_display": end_disp,
+            "is_active": bool(r.get("is_active", True)),
+            "sort_order": int(r.get("sort_order") or 0),
+        })
+    return slots
+
+
+def _get_active_ist_slot(now_ist: datetime, slots: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     t = now_ist.time().replace(tzinfo=None)
-    for slot in SCORECARD_SLOTS:
+    for slot in slots:
         if slot["start"] <= t <= slot["end"]:
             return slot
     return None
+
+
+@app.get("/api/admin/slots")
+def admin_list_slots() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin",))
+    if err:
+        return err
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {"apikey": service_key, "Authorization": f"Bearer {service_key}", "Content-Type": "application/json"}
+        if service_key else ctx["headers"]
+    )
+    slots = _load_dynamic_slots(ctx["url"], db_headers, active_only=False)
+    out = [
+        {
+            "id": s["id"],
+            "label": s["label"],
+            "start_time": s["start_time"],
+            "end_time": s["end_time"],
+            "start_display": s["start_display"],
+            "end_display": s["end_display"],
+            "is_active": s["is_active"],
+            "sort_order": s["sort_order"],
+        }
+        for s in slots
+    ]
+    return jsonify({"slots": out}), 200
+
+
+@app.post("/api/admin/slots")
+def admin_create_slot() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin",))
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    label = str(body.get("label") or "").strip()
+    st_t = _parse_hhmm(body.get("start_time"), 0)
+    en_t = _parse_hhmm(body.get("end_time"), 59)
+    is_active = bool(body.get("is_active", True))
+    if len(label) < 2 or len(label) > 80:
+        return jsonify({"error": "Slot label must be 2–80 characters."}), 400
+    if not st_t or not en_t:
+        return jsonify({"error": "Valid start_time and end_time (HH:MM) are required."}), 400
+    if st_t >= en_t:
+        return jsonify({"error": "End time must be after start time."}), 400
+
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {"apikey": service_key, "Authorization": f"Bearer {service_key}", "Content-Type": "application/json"}
+        if service_key else ctx["headers"]
+    )
+    ins_res = requests.post(
+        f"{ctx['url']}/rest/v1/scorecard_slots",
+        headers={**db_headers, "Prefer": "return=representation"},
+        json={
+            "label": label,
+            "start_time": st_t.strftime("%H:%M:%S"),
+            "end_time": en_t.strftime("%H:%M:%S"),
+            "is_active": is_active,
+            "sort_order": int(body.get("sort_order") or 0),
+        },
+        timeout=10,
+    )
+    if not ins_res.ok:
+        return jsonify({"error": "Could not create slot. Ensure scorecard_slots table exists."}), 500
+    rows = ins_res.json() if ins_res.content else []
+    return jsonify({"slot": rows[0] if rows else {}}), 201
+
+
+@app.put("/api/admin/slots/<slot_id>")
+def admin_update_slot(slot_id: str) -> Tuple[Response, int]:
+    if not _is_valid_uuid(slot_id):
+        return jsonify({"error": "Invalid slot ID."}), 400
+    ctx, err = _verify_forms_caller(("admin",))
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    patch: Dict[str, Any] = {}
+    if "label" in body:
+        lbl = str(body.get("label") or "").strip()
+        if len(lbl) < 2 or len(lbl) > 80:
+            return jsonify({"error": "Slot label must be 2–80 characters."}), 400
+        patch["label"] = lbl
+    if "start_time" in body:
+        st_t = _parse_hhmm(body.get("start_time"), 0)
+        if not st_t:
+            return jsonify({"error": "Invalid start_time."}), 400
+        patch["start_time"] = st_t.strftime("%H:%M:%S")
+    if "end_time" in body:
+        en_t = _parse_hhmm(body.get("end_time"), 59)
+        if not en_t:
+            return jsonify({"error": "Invalid end_time."}), 400
+        patch["end_time"] = en_t.strftime("%H:%M:%S")
+    if "is_active" in body:
+        patch["is_active"] = bool(body.get("is_active"))
+    if "sort_order" in body:
+        patch["sort_order"] = int(body.get("sort_order") or 0)
+    if not patch:
+        return jsonify({"error": "No fields provided to update."}), 400
+
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {"apikey": service_key, "Authorization": f"Bearer {service_key}", "Content-Type": "application/json"}
+        if service_key else ctx["headers"]
+    )
+    upd_res = requests.patch(
+        f"{ctx['url']}/rest/v1/scorecard_slots",
+        params={"id": f"eq.{slot_id}"},
+        headers={**db_headers, "Prefer": "return=representation"},
+        json=patch,
+        timeout=10,
+    )
+    rows = upd_res.json() if upd_res.ok and upd_res.content else []
+    if not upd_res.ok or not rows:
+        return jsonify({"error": "Could not update slot."}), 500
+    return jsonify({"slot": rows[0]}), 200
+
+
+@app.delete("/api/admin/slots/<slot_id>")
+def admin_delete_slot(slot_id: str) -> Tuple[Response, int]:
+    if not _is_valid_uuid(slot_id):
+        return jsonify({"error": "Invalid slot ID."}), 400
+    ctx, err = _verify_forms_caller(("admin",))
+    if err:
+        return err
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {"apikey": service_key, "Authorization": f"Bearer {service_key}", "Content-Type": "application/json"}
+        if service_key else ctx["headers"]
+    )
+    del_res = requests.delete(
+        f"{ctx['url']}/rest/v1/scorecard_slots",
+        params={"id": f"eq.{slot_id}"},
+        headers=db_headers,
+        timeout=10,
+    )
+    if not del_res.ok:
+        return jsonify({"error": "Could not delete slot."}), 500
+    return jsonify({"deleted": True}), 200
 
 
 @app.post("/api/scorecard/ping")
@@ -1270,18 +1450,6 @@ def scorecard_ping() -> Tuple[Response, int]:
         store_id = ctx["caller_id"]
     store_name = str(body.get("store_name") or "").strip() or "Store"
 
-    now_ist = datetime.now(IST)
-    today_ist = now_ist.date().isoformat()
-    active_slot = _get_active_ist_slot(now_ist)
-
-    if not active_slot:
-        return jsonify({
-            "logged": False,
-            "slot_id": None,
-            "log_date": today_ist,
-            "message": "Exported outside official slot windows.",
-        }), 200
-
     _, service_key = _get_supabase_config()
     db_headers = (
         {
@@ -1292,6 +1460,19 @@ def scorecard_ping() -> Tuple[Response, int]:
         if service_key
         else ctx["headers"]
     )
+
+    now_ist = datetime.now(IST)
+    today_ist = now_ist.date().isoformat()
+    slots = _load_dynamic_slots(ctx["url"], db_headers, active_only=True)
+    active_slot = _get_active_ist_slot(now_ist, slots)
+
+    if not active_slot:
+        return jsonify({
+            "logged": False,
+            "slot_id": None,
+            "log_date": today_ist,
+            "message": "Exported outside official slot windows.",
+        }), 200
 
     upsert_res = requests.post(
         f"{ctx['url']}/rest/v1/scorecard_pings",
@@ -1391,16 +1572,19 @@ def scorecard_tracker() -> Tuple[Response, int]:
             except Exception:
                 ping_map[(sid, sl)] = "Done"
 
+    slots = _load_dynamic_slots(ctx["url"], db_headers, active_only=True)
     now_time = now_ist.time().replace(tzinfo=None)
-    active_slot = _get_active_ist_slot(now_ist) if selected_date == today_ist else None
-    if selected_date == today_ist:
+    active_slot = _get_active_ist_slot(now_ist, slots) if selected_date == today_ist else None
+    if not slots:
+        target_slot = None
+    elif selected_date == today_ist:
         if active_slot:
             target_slot = active_slot
         else:
-            started_slots = [s for s in SCORECARD_SLOTS if s["start"] <= now_time]
-            target_slot = started_slots[-1] if started_slots else SCORECARD_SLOTS[0]
+            started_slots = [s for s in slots if s["start"] <= now_time]
+            target_slot = started_slots[-1] if started_slots else slots[0]
     else:
-        target_slot = SCORECARD_SLOTS[-1]
+        target_slot = slots[-1]
 
     push_counts: Dict[str, int] = {}
     try:
@@ -1423,7 +1607,7 @@ def scorecard_tracker() -> Tuple[Response, int]:
         sid = st.get("id") or ""
         slot_states = {}
         missing_labels = []
-        for sl in SCORECARD_SLOTS:
+        for sl in slots:
             sl_id = sl["id"]
             if (sid, sl_id) in ping_map:
                 slot_states[sl_id] = {"status": "completed", "time": ping_map[(sid, sl_id)]}
@@ -1443,7 +1627,7 @@ def scorecard_tracker() -> Tuple[Response, int]:
                     slot_states[sl_id] = {"status": "upcoming", "time": None}
 
         dev_cnt = push_counts.get(sid, 0)
-        target_status = (slot_states.get(target_slot["id"]) or {}).get("status", "upcoming")
+        target_status = (slot_states.get(target_slot["id"]) or {}).get("status", "upcoming") if target_slot else "upcoming"
         store_rows.append({
             "store_id": sid,
             "store_name": st.get("name") or "Store",
@@ -1459,9 +1643,9 @@ def scorecard_tracker() -> Tuple[Response, int]:
         "date": selected_date,
         "today_ist": today_ist,
         "current_slot": active_slot["id"] if active_slot else None,
-        "target_slot": {"id": target_slot["id"], "label": target_slot["label"]},
+        "target_slot": {"id": target_slot["id"], "label": target_slot["label"], "start_display": target_slot["start_display"], "end_display": target_slot["end_display"]} if target_slot else None,
         "push_enabled_count": sum(1 for r in store_rows if r["push_enabled"]),
-        "slots": [{"id": s["id"], "label": s["label"]} for s in SCORECARD_SLOTS],
+        "slots": [{"id": s["id"], "label": s["label"], "start_display": s["start_display"], "end_display": s["end_display"]} for s in slots],
         "stores": store_rows,
     }), 200
 
@@ -1708,21 +1892,6 @@ def push_notify_pending_slot() -> Tuple[Response, int]:
     if err:
         return err
 
-    now_ist = datetime.now(IST)
-    now_time = now_ist.time().replace(tzinfo=None)
-    target_slot = _get_active_ist_slot(now_ist)
-    if not target_slot:
-        started_slots = [s for s in SCORECARD_SLOTS if s["start"] <= now_time]
-        if started_slots:
-            target_slot = started_slots[-1]
-    if not target_slot:
-        return jsonify({
-            "slot_id": None,
-            "pending_stores": 0,
-            "sent": 0,
-            "message": "Slot 1 has not started yet today (starts at 12:00 PM IST).",
-        }), 200
-
     _, service_key = _get_supabase_config()
     db_headers = (
         {
@@ -1733,6 +1902,25 @@ def push_notify_pending_slot() -> Tuple[Response, int]:
         if service_key
         else ctx["headers"]
     )
+
+    now_ist = datetime.now(IST)
+    now_time = now_ist.time().replace(tzinfo=None)
+    slots = _load_dynamic_slots(ctx["url"], db_headers, active_only=True)
+    if not slots:
+        return jsonify({"slot_id": None, "pending_stores": 0, "sent": 0, "message": "No active scorecard slots configured."}), 200
+    target_slot = _get_active_ist_slot(now_ist, slots)
+    if not target_slot:
+        started_slots = [s for s in slots if s["start"] <= now_time]
+        if started_slots:
+            target_slot = started_slots[-1]
+    if not target_slot:
+        return jsonify({
+            "slot_id": None,
+            "pending_stores": 0,
+            "sent": 0,
+            "message": f"{slots[0]['label']} has not started yet today (starts at {slots[0]['start_display']} IST).",
+        }), 200
+
     return _send_slot_push_notifications(ctx["url"], db_headers, target_slot, is_slot_start=False)
 
 
@@ -1749,16 +1937,26 @@ def cron_slot_start() -> Tuple[Response, int]:
     if not supabase_url or not service_key:
         return jsonify({"error": "Server configuration missing."}), 500
 
-    now_ist = datetime.now(IST)
-    target_slot = _get_active_ist_slot(now_ist)
-    if not target_slot:
-        return jsonify({"slot_id": None, "sent": 0, "message": "Not inside an official IST slot start window."}), 200
-
     db_headers = {
         "apikey": service_key,
         "Authorization": f"Bearer {service_key}",
         "Content-Type": "application/json",
     }
+
+    now_ist = datetime.now(IST)
+    slots = _load_dynamic_slots(supabase_url, db_headers, active_only=True)
+    target_slot = _get_active_ist_slot(now_ist, slots)
+    if not target_slot:
+        return jsonify({"slot_id": None, "sent": 0, "message": "Not inside an active scorecard slot window."}), 200
+
+    force = str(request.args.get("force") or "").lower() == "true"
+    if not force:
+        now_dt = now_ist.replace(tzinfo=None)
+        slot_start_dt = datetime.combine(now_dt.date(), target_slot["start"])
+        elapsed_min = (now_dt - slot_start_dt).total_seconds() / 60.0
+        if elapsed_min < 0 or elapsed_min > 25:
+            return jsonify({"slot_id": target_slot["id"], "sent": 0, "message": "Outside 25-min slot start window."}), 200
+
     return _send_slot_push_notifications(supabase_url, db_headers, target_slot, is_slot_start=True)
 
 

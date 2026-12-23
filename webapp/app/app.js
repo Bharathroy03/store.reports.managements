@@ -1938,7 +1938,12 @@
       return;
     }
 
-    var targetSlot = (data && data.target_slot) || slots[0] || { id: 'slot_1', label: 'Slot 1 (12:00–1:59 PM)' };
+    if (!slots.length) {
+      matrixEl.innerHTML = '<div class="p-lg text-center text-body-sm text-light-on-surface-variant">No scorecard slots configured yet. Admin can add slots in the <strong>Alerts</strong> tab.</div>';
+      return;
+    }
+
+    var targetSlot = (data && data.target_slot) || slots[0];
     var enabledCount = stores.filter(function (s) { return !!s.push_enabled; }).length;
     var summaryBar = '<div class="flex flex-wrap items-center justify-between gap-xs px-sm py-xs mb-xs bg-slate-50 border border-slate-200 rounded-lg text-[12px]">' +
       '<span class="font-medium text-slate-700">Active Target: <strong class="text-blue-700">' + escapeHtml(targetSlot.label) + '</strong> &bull; Alerts Enabled: <strong class="text-slate-900 tabular-nums">' + enabledCount + ' / ' + stores.length + '</strong></span>' +
@@ -1960,14 +1965,7 @@
         return '<td class="px-sm py-sm text-center border-b border-light-outline-variant">' + renderSlotBadge((st.slots || {})[s.id]) + '</td>';
       }).join('');
 
-      var slotStartMap = {
-        slot_1: '12:00 PM',
-        slot_2: '02:00 PM',
-        slot_3: '04:00 PM',
-        slot_4: '06:00 PM',
-        slot_5: '09:00 PM'
-      };
-      var slotStartTime = slotStartMap[targetSlot.id] || targetSlot.label;
+      var slotStartTime = targetSlot.start_display || targetSlot.label;
       var isTargetDone = st.target_slot_status === 'completed';
       var cleanPhone = st.whatsapp_number || '';
       var nudgeMsg = 'Hi *' + st.store_name + '*\n\nyour Store *' + slotStartTime + '* is still pending.\nPlease Share the Report Fast...';
@@ -2064,6 +2062,11 @@
     try {
       var stores = data.stores || [];
       var slots = data.slots || [];
+      if (!slots.length) {
+        if (btnEl) btnEl.disabled = false;
+        if (labelEl) labelEl.textContent = 'Save Tracker as PNG';
+        return showToast('No scorecard slots configured to export.', 'error');
+      }
       var totalStores = stores.length;
       var dateLabel = data.date || ($('slot-tracker-date') && $('slot-tracker-date').value) || '';
       var nowStr = new Date().toLocaleString('en-IN', {
@@ -2076,33 +2079,26 @@
         hour12: true
       });
 
-      var slotHeaderTitles = {
-        slot_1: { title: 'Slot 1', time: '12:00–1:59 PM' },
-        slot_2: { title: 'Slot 2', time: '2:00–3:59 PM' },
-        slot_3: { title: 'Slot 3', time: '4:00–5:59 PM' },
-        slot_4: { title: 'Slot 4', time: '6:00–7:59 PM' },
-        slot_5: { title: 'Slot 5', time: '9:00–11:30 PM' }
-      };
-
-      var summaryHtml = slots.map(function (s, idx) {
+      var summaryHtml = slots.map(function (s) {
         var doneCnt = stores.filter(function (st) {
           var c = (st.slots || {})[s.id];
           return c && c.status === 'completed';
         }).length;
-        var meta = slotHeaderTitles[s.id] || { title: 'Slot ' + (idx + 1), time: '' };
+        var timeRange = (s.start_display && s.end_display) ? (s.start_display + ' – ' + s.end_display) : '';
         return '<div style="flex:1;min-width:0;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;text-align:center;">' +
-          '<div style="font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.04em;">' + escapeHtml(meta.title) + '</div>' +
-          '<div style="font-size:10px;color:#64748B;margin-top:2px;">' + escapeHtml(meta.time) + '</div>' +
+          '<div style="font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.04em;">' + escapeHtml(s.label) + '</div>' +
+          (timeRange ? '<div style="font-size:10px;color:#64748B;margin-top:2px;">' + escapeHtml(timeRange) + '</div>' : '') +
           '<div style="font-size:18px;font-weight:800;color:#0F172A;margin-top:4px;font-variant-numeric:tabular-nums;">' + doneCnt + ' / ' + totalStores + '</div>' +
         '</div>';
       }).join('');
 
+      var colW = Math.max(10, Math.floor(75 / slots.length)) + '%';
       var theadCells = '<th style="width:25%;padding:12px 14px;text-align:left;font-size:12px;font-weight:700;color:#FFFFFF;background:#1E3A8A;border-bottom:1px solid #1E3A8A;">Store Name</th>' +
-        slots.map(function (s, idx) {
-          var meta = slotHeaderTitles[s.id] || { title: 'Slot ' + (idx + 1), time: s.label };
-          return '<th style="width:15%;padding:10px 8px;text-align:center;font-size:11px;font-weight:700;color:#FFFFFF;background:#1E3A8A;border-bottom:1px solid #1E3A8A;">' +
-            '<div>' + escapeHtml(meta.title) + '</div>' +
-            '<div style="font-size:10px;font-weight:500;color:#CBD5E1;margin-top:2px;">' + escapeHtml(meta.time) + '</div>' +
+        slots.map(function (s) {
+          var timeRange = (s.start_display && s.end_display) ? (s.start_display + ' – ' + s.end_display) : '';
+          return '<th style="width:' + colW + ';padding:10px 8px;text-align:center;font-size:11px;font-weight:700;color:#FFFFFF;background:#1E3A8A;border-bottom:1px solid #1E3A8A;">' +
+            '<div>' + escapeHtml(s.label) + '</div>' +
+            (timeRange ? '<div style="font-size:10px;font-weight:500;color:#CBD5E1;margin-top:2px;">' + escapeHtml(timeRange) + '</div>' : '') +
           '</th>';
         }).join('');
 
@@ -4456,18 +4452,146 @@
     });
   }
 
+  var slotEditorState = {
+    editingId: null,
+    slots: []
+  };
+
+  function resetSlotEditor() {
+    slotEditorState.editingId = null;
+    if ($('slot-editor-heading')) $('slot-editor-heading').textContent = 'Scorecard Slots (CRUD)';
+    if ($('slot-submit-btn')) $('slot-submit-btn').textContent = 'Add Slot';
+    if ($('slot-cancel-edit-btn')) $('slot-cancel-edit-btn').hidden = true;
+    if ($('slot-label-input')) $('slot-label-input').value = '';
+    if ($('slot-start-input')) $('slot-start-input').value = '';
+    if ($('slot-end-input')) $('slot-end-input').value = '';
+    if ($('slot-active-toggle')) $('slot-active-toggle').checked = true;
+  }
+
+  async function loadAdminSlots() {
+    var listEl = $('admin-slots-list');
+    if (!listEl || !Store.isAdmin()) return;
+    listEl.innerHTML = '<div class="py-sm text-center text-body-sm text-light-on-surface-variant">Loading slots...</div>';
+    try {
+      var token = await Store.getAuthToken();
+      var res = await fetchWithTimeout('/api/admin/slots', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      }, 10000);
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) throw makeApiError(data.error || 'Could not load slots.');
+      slotEditorState.slots = data.slots || [];
+      renderAdminSlotsList();
+    } catch (err) {
+      listEl.innerHTML = '<div class="py-sm text-center text-body-sm text-light-error">' + escapeHtml(err.message || 'Could not load slots.') + '</div>';
+    }
+  }
+
+  function renderAdminSlotsList() {
+    var listEl = $('admin-slots-list');
+    if (!listEl) return;
+    var items = slotEditorState.slots || [];
+    if (!items.length) {
+      listEl.innerHTML = '<div class="py-md text-center text-body-sm text-slate-500">No scorecard slots configured. Add a slot above to start tracking.</div>';
+      return;
+    }
+    listEl.innerHTML = items.map(function (s) {
+      var statusBadge = s.is_active
+        ? '<span class="px-sm py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold">Active</span>'
+        : '<span class="px-sm py-0.5 rounded-full bg-slate-200 text-slate-600 text-[11px] font-semibold">Paused</span>';
+      return (
+        '<div class="p-sm rounded-xl border border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-sm">' +
+          '<div class="min-w-0 flex-1">' +
+            '<div class="flex flex-wrap items-center gap-xs">' +
+              '<span class="font-semibold text-[13.5px] text-slate-900">' + escapeHtml(s.label) + '</span>' +
+              statusBadge +
+            '</div>' +
+            '<div class="text-[12px] text-slate-600 tabular-nums mt-0.5">' + escapeHtml(s.start_display + ' – ' + s.end_display) + ' IST</div>' +
+          '</div>' +
+          '<div class="flex items-center gap-xs shrink-0">' +
+            '<button type="button" data-slot-toggle="' + escapeHtml(s.id) + '" class="btn btn-secondary btn-sm">' + (s.is_active ? 'Pause' : 'Resume') + '</button>' +
+            '<button type="button" data-slot-edit="' + escapeHtml(s.id) + '" class="btn btn-outline-primary btn-sm">Edit</button>' +
+            '<button type="button" data-slot-delete="' + escapeHtml(s.id) + '" class="btn btn-sm bg-red-50 text-red-700 border border-red-200 hover:bg-red-100">Delete</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    listEl.querySelectorAll('[data-slot-toggle]').forEach(function (btn) {
+      btn.onclick = async function () {
+        var id = btn.getAttribute('data-slot-toggle');
+        var item = items.find(function (x) { return x.id === id; });
+        if (!item) return;
+        btn.disabled = true;
+        try {
+          var token = await Store.getAuthToken();
+          var res = await fetchWithTimeout('/api/admin/slots/' + encodeURIComponent(id), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+            body: JSON.stringify({ is_active: !item.is_active })
+          }, 10000);
+          if (!res.ok) throw makeApiError('Could not update slot.');
+          showToast(!item.is_active ? 'Slot resumed!' : 'Slot paused!');
+          loadAdminSlots();
+        } catch (err) { showError(err); }
+      };
+    });
+
+    listEl.querySelectorAll('[data-slot-edit]').forEach(function (btn) {
+      btn.onclick = function () {
+        var id = btn.getAttribute('data-slot-edit');
+        var item = items.find(function (x) { return x.id === id; });
+        if (!item) return;
+        slotEditorState.editingId = id;
+        $('slot-editor-heading').textContent = 'Edit Scorecard Slot';
+        $('slot-submit-btn').textContent = 'Update Slot';
+        $('slot-cancel-edit-btn').hidden = false;
+        $('slot-label-input').value = item.label || '';
+        $('slot-start-input').value = item.start_time || '';
+        $('slot-end-input').value = item.end_time || '';
+        $('slot-active-toggle').checked = item.is_active !== false;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+    });
+
+    listEl.querySelectorAll('[data-slot-delete]').forEach(function (btn) {
+      btn.onclick = async function () {
+        var id = btn.getAttribute('data-slot-delete');
+        var ok = await confirmActionDialog({
+          title: 'Delete Scorecard Slot?',
+          message: 'This will remove the slot from the live Reports tracker.',
+          confirmText: 'Delete Slot',
+          danger: true
+        });
+        if (!ok) return;
+        btn.disabled = true;
+        try {
+          var token = await Store.getAuthToken();
+          var res = await fetchWithTimeout('/api/admin/slots/' + encodeURIComponent(id), {
+            method: 'DELETE',
+            headers: { 'Authorization': 'Bearer ' + token }
+          }, 10000);
+          if (!res.ok) throw makeApiError('Could not delete slot.');
+          showToast('Slot deleted.');
+          if (slotEditorState.editingId === id) resetSlotEditor();
+          loadAdminSlots();
+        } catch (err) { showError(err); }
+      };
+    });
+  }
+
   function renderAlertsView() {
     if (!Store.isAdmin()) {
       navigate('no-access', { replace: true });
       return;
     }
     configureHeader({
-      title: 'Alerts',
-      subtitle: 'Admin Alert Governance',
+      title: 'Alerts & Slots',
+      subtitle: 'Admin Governance',
       actionsHtml: '<button id="logout-header-btn" type="button" class="btn btn-secondary btn-sm">Sign Out</button>',
       onBindActions: function () { $('logout-header-btn').onclick = handleLogout; }
     });
     populateAlertStoreDropdown();
+    loadAdminSlots();
     loadAdminAlerts();
   }
 
@@ -4623,6 +4747,45 @@
   }
 
   function initNotificationsSystem() {
+    if ($('slot-cancel-edit-btn')) {
+      $('slot-cancel-edit-btn').onclick = resetSlotEditor;
+    }
+    if ($('slot-editor-form')) {
+      $('slot-editor-form').onsubmit = async function (e) {
+        e.preventDefault();
+        var btn = $('slot-submit-btn');
+        var isEdit = !!slotEditorState.editingId;
+        btn.disabled = true;
+        btn.textContent = isEdit ? 'Updating...' : 'Saving...';
+        try {
+          var token = await Store.getAuthToken();
+          var payload = {
+            label: $('slot-label-input').value.trim(),
+            start_time: $('slot-start-input').value,
+            end_time: $('slot-end-input').value,
+            is_active: $('slot-active-toggle').checked
+          };
+          var url = isEdit
+            ? ('/api/admin/slots/' + encodeURIComponent(slotEditorState.editingId))
+            : '/api/admin/slots';
+          var res = await fetchWithTimeout(url, {
+            method: isEdit ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+            body: JSON.stringify(payload)
+          }, 10000);
+          var data = await res.json().catch(function () { return {}; });
+          if (!res.ok) throw makeApiError(data.error || 'Could not save slot.');
+          resetSlotEditor();
+          showToast(isEdit ? 'Slot updated!' : 'Slot added!');
+          loadAdminSlots();
+        } catch (err) {
+          showError(err);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = slotEditorState.editingId ? 'Update Slot' : 'Add Slot';
+        }
+      };
+    }
     if ($('alert-style-pills')) {
       $('alert-style-pills').querySelectorAll('[data-alert-style]').forEach(function (btn) {
         btn.onclick = function () { setAlertStyleSelection(btn.getAttribute('data-alert-style')); };
