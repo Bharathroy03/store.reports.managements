@@ -77,6 +77,7 @@
     'reports':       { path: '/reports',        title: 'Analytics & Reports — Team Operations Portal' },
     'report-format': { path: '/reports/format', title: 'Report Format Setup — Team Operations Portal' },
     'create-report': { path: '/reports/create', title: 'Create & Export Report — Team Operations Portal' },
+    'alerts':        { path: '/alerts',         title: 'Alerts Management — Team Operations Portal' },
     'users':         { path: '/users',          title: 'Team Members — Team Operations Portal' },
     'no-access':     { path: '/no-access',      title: 'Access Restricted — Team Operations Portal' },
     'not-found':     { path: '/404',            title: 'Page Not Found (404) — Team Operations Portal' }
@@ -552,6 +553,10 @@
       var key = tab.getAttribute('data-page-key');
       var allowed = Store.hasPageAccess(key);
 
+      if (key === 'alerts') {
+        allowed = !!(user && user.role === 'admin');
+      }
+
       if (isStoreMgr && key === 'tasks') {
         allowed = true;
         if (tasksLabel) {
@@ -577,8 +582,8 @@
       return;
     }
     nav.hidden = false;
-    nav.classList.remove('grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4');
-    nav.classList.add('grid-cols-' + Math.min(4, visibleCount));
+    nav.classList.remove('grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5');
+    nav.classList.add('grid-cols-' + Math.min(5, visibleCount));
 
     var activeTab = route;
     if (route === 'form-builder') activeTab = 'forms';
@@ -664,6 +669,7 @@
     else if (route === 'reports') renderReportsView();
     else if (route === 'report-format') renderReportFormatView();
     else if (route === 'create-report') renderCreateReportView();
+    else if (route === 'alerts') renderAlertsView();
     else if (route === 'users') renderUsersView();
     else if (route === 'no-access') {
       configureHeader({
@@ -753,6 +759,7 @@
         showToast('Welcome back, ' + user.name + '!');
         navigate(Store.getDefaultRoute(), { replace: true });
         maybePromptPushNotifications(user);
+        pollMyNotifications();
       } catch (err) {
         feedback.textContent = Store.safeErrorMessage(err);
         feedback.hidden = false;
@@ -4208,12 +4215,430 @@
     }
   }
 
+  // --- ROLE-BASED NOTIFICATIONS & ADMIN ALERTS MANAGEMENT ---
+  var alertEditorState = {
+    editingId: null,
+    style: 'info',
+    alerts: []
+  };
+
+  var myNotifState = {
+    items: [],
+    unreadCount: 0,
+    pollTimer: null
+  };
+
+  var NOTIF_STYLE_META = {
+    info:    { label: 'Info',    badge: 'bg-blue-100 text-blue-800 border-blue-200',     card: 'bg-blue-50/70 border-blue-200',    icon: 'info',           iconColor: 'text-blue-600' },
+    warning: { label: 'Warning', badge: 'bg-amber-100 text-amber-800 border-amber-200',  card: 'bg-amber-50/70 border-amber-200',  icon: 'warning',        iconColor: 'text-amber-600' },
+    urgent:  { label: 'Urgent',  badge: 'bg-red-100 text-red-800 border-red-200',        card: 'bg-red-50/70 border-red-200',      icon: 'error',          iconColor: 'text-red-600' },
+    task:    { label: 'Task',    badge: 'bg-indigo-100 text-indigo-800 border-indigo-200', card: 'bg-indigo-50/70 border-indigo-200', icon: 'assignment',   iconColor: 'text-indigo-600' }
+  };
+
+  function formatRelativeTime(iso) {
+    if (!iso) return '';
+    var ts = new Date(iso).getTime();
+    if (isNaN(ts)) return '';
+    var diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return 'Just now';
+    var mins = Math.floor(diffSec / 60);
+    if (mins < 60) return mins + 'm ago';
+    var hrs = Math.floor(mins / 60);
+    if (hrs < 24) return hrs + 'h ago';
+    var days = Math.floor(hrs / 24);
+    return days + 'd ago';
+  }
+
+  function setAlertStyleSelection(styleKey) {
+    alertEditorState.style = NOTIF_STYLE_META[styleKey] ? styleKey : 'info';
+    var pillsWrap = $('alert-style-pills');
+    if (!pillsWrap) return;
+    pillsWrap.querySelectorAll('[data-alert-style]').forEach(function (btn) {
+      var k = btn.getAttribute('data-alert-style');
+      var active = k === alertEditorState.style;
+      btn.className = 'px-md py-xs rounded-full border text-[12px] font-semibold transition-all cursor-pointer';
+      if (active) {
+        if (k === 'info') btn.className += ' bg-blue-50 text-blue-700 border-blue-300 ring-2 ring-blue-500/20';
+        else if (k === 'warning') btn.className += ' bg-amber-50 text-amber-800 border-amber-300 ring-2 ring-amber-500/20';
+        else btn.className += ' bg-red-50 text-red-700 border-red-300 ring-2 ring-red-500/20';
+      } else {
+        btn.className += ' bg-white text-slate-600 border-slate-200 hover:bg-slate-50';
+      }
+    });
+  }
+
+  function resetAlertEditor() {
+    alertEditorState.editingId = null;
+    if ($('alert-editor-heading')) $('alert-editor-heading').textContent = 'Create Alert';
+    if ($('alert-submit-btn')) $('alert-submit-btn').textContent = 'Publish Alert';
+    if ($('alert-cancel-edit-btn')) $('alert-cancel-edit-btn').hidden = true;
+    if ($('alert-title-input')) $('alert-title-input').value = '';
+    if ($('alert-message-input')) $('alert-message-input').value = '';
+    if ($('alert-target-select')) $('alert-target-select').value = 'all';
+    if ($('alert-user-wrap')) $('alert-user-wrap').hidden = true;
+    if ($('alert-send-push-toggle')) $('alert-send-push-toggle').checked = true;
+    setAlertStyleSelection('info');
+  }
+
+  function populateAlertStoreDropdown() {
+    var sel = $('alert-user-select');
+    if (!sel) return;
+    var stores = Store.getUsers().filter(function (u) { return u.role === 'store_manager' || u.role === 'asm'; });
+    sel.innerHTML = stores.length
+      ? stores.map(function (u) {
+          return '<option value="' + escapeHtml(u.id) + '">' + escapeHtml(u.name) + ' (' + escapeHtml(getRoleMeta(u.role).label) + ')</option>';
+        }).join('')
+      : '<option value="">No users found</option>';
+  }
+
+  async function loadAdminAlerts() {
+    var listEl = $('admin-alerts-list');
+    if (!listEl || !Store.isAdmin()) return;
+    listEl.innerHTML = '<div class="p-md text-center text-body-sm text-light-on-surface-variant">Loading alerts...</div>';
+    try {
+      var token = await Store.getAuthToken();
+      var res = await fetchWithTimeout('/api/admin/notifications', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      }, 15000);
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) throw makeApiError(data.error || 'Could not load alerts.');
+      alertEditorState.alerts = data.notifications || [];
+      renderAdminAlertsList();
+    } catch (err) {
+      listEl.innerHTML = '<div class="p-md text-center text-body-sm text-light-error">' + escapeHtml(err.message || 'Could not load alerts.') + '</div>';
+    }
+  }
+
+  function renderAdminAlertsList() {
+    var listEl = $('admin-alerts-list');
+    if (!listEl) return;
+    var items = alertEditorState.alerts || [];
+    if (!items.length) {
+      listEl.innerHTML = '<div class="p-lg text-center text-body-sm text-light-on-surface-variant">No alerts created yet.</div>';
+      return;
+    }
+
+    var targetLabels = {
+      all: 'All Users',
+      store_manager: 'All Store Managers',
+      asm: 'All ASMs',
+      specific_user: 'Specific Store'
+    };
+
+    listEl.innerHTML = items.map(function (n) {
+      var meta = NOTIF_STYLE_META[n.style] || NOTIF_STYLE_META.info;
+      var targetTxt = n.target_role === 'specific_user'
+        ? (n.target_user_name || 'Specific Store')
+        : (targetLabels[n.target_role] || 'All Users');
+      var activeBadge = n.is_active
+        ? '<span class="px-sm py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold">Active</span>'
+        : '<span class="px-sm py-0.5 rounded-full bg-slate-200 text-slate-600 text-[11px] font-semibold">Stopped</span>';
+
+      return (
+        '<div class="p-md rounded-xl border border-slate-200 bg-white flex flex-col gap-sm">' +
+          '<div class="flex flex-wrap items-start justify-between gap-sm">' +
+            '<div class="min-w-0 flex-1">' +
+              '<div class="flex flex-wrap items-center gap-xs">' +
+                '<span class="px-sm py-0.5 rounded-full border text-[11px] font-semibold ' + meta.badge + '">' + escapeHtml(meta.label) + '</span>' +
+                '<span class="px-sm py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-medium">' + escapeHtml(targetTxt) + '</span>' +
+                activeBadge +
+                '<span class="text-[11px] text-slate-400 tabular-nums">' + escapeHtml(formatRelativeTime(n.created_at)) + ' &bull; ' + (n.read_count || 0) + ' read</span>' +
+              '</div>' +
+              '<h4 class="font-semibold text-[14px] text-slate-900 mt-1.5 break-anywhere">' + escapeHtml(n.title) + '</h4>' +
+              '<p class="text-[13px] text-slate-600 mt-0.5 break-anywhere">' + escapeHtml(n.message) + '</p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="pt-xs border-t border-slate-100 flex flex-wrap items-center justify-end gap-xs">' +
+            '<button type="button" data-alert-toggle="' + escapeHtml(n.id) + '" class="btn btn-secondary btn-sm">' + (n.is_active ? 'Stop Alert' : 'Resume Alert') + '</button>' +
+            '<button type="button" data-alert-edit="' + escapeHtml(n.id) + '" class="btn btn-outline-primary btn-sm">Edit</button>' +
+            '<button type="button" data-alert-delete="' + escapeHtml(n.id) + '" class="btn btn-sm bg-red-50 text-red-700 border border-red-200 hover:bg-red-100">Delete</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    listEl.querySelectorAll('[data-alert-toggle]').forEach(function (btn) {
+      btn.onclick = async function () {
+        var id = btn.getAttribute('data-alert-toggle');
+        var item = items.find(function (x) { return x.id === id; });
+        if (!item) return;
+        btn.disabled = true;
+        try {
+          var token = await Store.getAuthToken();
+          var res = await fetchWithTimeout('/api/admin/notifications/' + encodeURIComponent(id), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+            body: JSON.stringify({ is_active: !item.is_active })
+          }, 10000);
+          var d = await res.json().catch(function () { return {}; });
+          if (!res.ok) throw makeApiError(d.error || 'Could not update alert status.');
+          showToast(!item.is_active ? 'Alert resumed!' : 'Alert stopped!');
+          loadAdminAlerts();
+        } catch (err) {
+          showError(err);
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    });
+
+    listEl.querySelectorAll('[data-alert-edit]').forEach(function (btn) {
+      btn.onclick = function () {
+        var id = btn.getAttribute('data-alert-edit');
+        var item = items.find(function (x) { return x.id === id; });
+        if (!item) return;
+        alertEditorState.editingId = id;
+        $('alert-editor-heading').textContent = 'Edit Alert';
+        $('alert-submit-btn').textContent = 'Update Alert';
+        $('alert-cancel-edit-btn').hidden = false;
+        $('alert-title-input').value = item.title || '';
+        $('alert-message-input').value = item.message || '';
+        $('alert-target-select').value = item.target_role || 'all';
+        $('alert-user-wrap').hidden = item.target_role !== 'specific_user';
+        if (item.target_user_id && $('alert-user-select')) {
+          $('alert-user-select').value = item.target_user_id;
+        }
+        $('alert-send-push-toggle').checked = item.send_push !== false;
+        setAlertStyleSelection(item.style || 'info');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+    });
+
+    listEl.querySelectorAll('[data-alert-delete]').forEach(function (btn) {
+      btn.onclick = async function () {
+        var id = btn.getAttribute('data-alert-delete');
+        var ok = await confirmActionDialog({
+          title: 'Delete Alert?',
+          message: 'This will permanently remove the alert and its read receipts.',
+          confirmText: 'Delete Alert',
+          danger: true
+        });
+        if (!ok) return;
+        btn.disabled = true;
+        try {
+          var token = await Store.getAuthToken();
+          var res = await fetchWithTimeout('/api/admin/notifications/' + encodeURIComponent(id), {
+            method: 'DELETE',
+            headers: { 'Authorization': 'Bearer ' + token }
+          }, 10000);
+          var d = await res.json().catch(function () { return {}; });
+          if (!res.ok) throw makeApiError(d.error || 'Could not delete alert.');
+          showToast('Alert deleted.');
+          if (alertEditorState.editingId === id) resetAlertEditor();
+          loadAdminAlerts();
+        } catch (err) {
+          showError(err);
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    });
+  }
+
+  function renderAlertsView() {
+    if (!Store.isAdmin()) {
+      navigate('no-access', { replace: true });
+      return;
+    }
+    configureHeader({
+      title: 'Alerts',
+      subtitle: 'Admin Alert Governance',
+      actionsHtml: '<button id="logout-header-btn" type="button" class="btn btn-secondary btn-sm">Sign Out</button>',
+      onBindActions: function () { $('logout-header-btn').onclick = handleLogout; }
+    });
+    populateAlertStoreDropdown();
+    loadAdminAlerts();
+  }
+
+  function updateBellBadgeUi() {
+    var bellBtn = $('user-bell-btn');
+    var badge = $('user-bell-badge');
+    var user = Store.getSessionUser();
+    var showBell = !!(user && (user.role === 'asm' || user.role === 'store_manager'));
+    if (bellBtn) bellBtn.hidden = !showBell;
+    if (badge) {
+      var cnt = myNotifState.unreadCount || 0;
+      badge.hidden = !showBell || cnt <= 0;
+      badge.textContent = cnt > 99 ? '99+' : String(cnt);
+    }
+  }
+
+  async function pollMyNotifications() {
+    var user = Store.getSessionUser();
+    if (!user || (user.role !== 'asm' && user.role !== 'store_manager')) {
+      updateBellBadgeUi();
+      return;
+    }
+    try {
+      var token = await Store.getAuthToken();
+      if (!token) return;
+      var res = await fetchWithTimeout('/api/notifications/my', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      }, 10000);
+      if (!res.ok) return;
+      var data = await res.json().catch(function () { return {}; });
+      myNotifState.items = data.notifications || [];
+      myNotifState.unreadCount = Number(data.unread_count || 0);
+      updateBellBadgeUi();
+      if (!$('notifications-drawer-backdrop').hidden) {
+        renderNotificationsDrawerList();
+      }
+    } catch (_) {}
+  }
+
+  async function markNotificationRead(notifId) {
+    try {
+      var token = await Store.getAuthToken();
+      if (!token) return;
+      await fetchWithTimeout('/api/notifications/mark-read', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        body: JSON.stringify({ notification_id: notifId })
+      }, 10000);
+      if (notifId === 'all') {
+        myNotifState.items.forEach(function (n) { n.is_read = true; });
+        myNotifState.unreadCount = 0;
+      } else {
+        var found = myNotifState.items.find(function (n) { return n.id === notifId; });
+        if (found && !found.is_read) {
+          found.is_read = true;
+          myNotifState.unreadCount = Math.max(0, myNotifState.unreadCount - 1);
+        }
+      }
+      updateBellBadgeUi();
+      renderNotificationsDrawerList();
+    } catch (_) {}
+  }
+
+  function renderNotificationsDrawerList() {
+    var listEl = $('notifications-drawer-list');
+    if (!listEl) return;
+    var items = myNotifState.items || [];
+    if (!items.length) {
+      listEl.innerHTML = '<div class="py-12 text-center text-body-sm text-slate-500">No active notifications right now.</div>';
+      return;
+    }
+
+    listEl.innerHTML = items.map(function (n) {
+      var meta = NOTIF_STYLE_META[n.style] || NOTIF_STYLE_META.info;
+      var isTask = n.style === 'task';
+      return (
+        '<div data-drawer-notif="' + escapeHtml(n.id) + '" data-drawer-style="' + escapeHtml(n.style) + '" class="p-md rounded-xl border transition-all cursor-pointer ' + meta.card + (n.is_read ? ' opacity-75' : ' shadow-sm') + '">' +
+          '<div class="flex items-start gap-sm">' +
+            '<span class="material-symbols-outlined text-[20px] mt-0.5 shrink-0 ' + meta.iconColor + '">' + meta.icon + '</span>' +
+            '<div class="min-w-0 flex-1">' +
+              '<div class="flex items-center justify-between gap-xs">' +
+                '<span class="font-semibold text-[13.5px] text-slate-900 break-anywhere">' + escapeHtml(n.title) + '</span>' +
+                (!n.is_read ? '<span class="w-2 h-2 rounded-full bg-blue-600 shrink-0" title="Unread"></span>' : '') +
+              '</div>' +
+              '<p class="text-[12.5px] text-slate-700 mt-1 break-anywhere">' + escapeHtml(n.message) + '</p>' +
+              '<div class="flex items-center justify-between gap-xs mt-2">' +
+                '<span class="text-[11px] text-slate-500">' + escapeHtml(formatRelativeTime(n.created_at)) + '</span>' +
+                (isTask ? '<span class="text-[11px] font-semibold text-indigo-700">Open Tasks &rarr;</span>' : '') +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    listEl.querySelectorAll('[data-drawer-notif]').forEach(function (card) {
+      card.onclick = async function () {
+        var nid = card.getAttribute('data-drawer-notif');
+        var st = card.getAttribute('data-drawer-style');
+        await markNotificationRead(nid);
+        if (st === 'task') {
+          $('notifications-drawer-backdrop').hidden = true;
+          navigate('tasks');
+        }
+      };
+    });
+  }
+
+  function initNotificationsSystem() {
+    if ($('alert-style-pills')) {
+      $('alert-style-pills').querySelectorAll('[data-alert-style]').forEach(function (btn) {
+        btn.onclick = function () { setAlertStyleSelection(btn.getAttribute('data-alert-style')); };
+      });
+    }
+    if ($('alert-target-select')) {
+      $('alert-target-select').addEventListener('change', function () {
+        $('alert-user-wrap').hidden = $('alert-target-select').value !== 'specific_user';
+      });
+    }
+    if ($('alert-cancel-edit-btn')) {
+      $('alert-cancel-edit-btn').onclick = resetAlertEditor;
+    }
+    if ($('alert-editor-form')) {
+      $('alert-editor-form').onsubmit = async function (e) {
+        e.preventDefault();
+        var btn = $('alert-submit-btn');
+        var isEdit = !!alertEditorState.editingId;
+        btn.disabled = true;
+        btn.textContent = isEdit ? 'Updating...' : 'Publishing...';
+        try {
+          var token = await Store.getAuthToken();
+          var payload = {
+            title: $('alert-title-input').value.trim(),
+            message: $('alert-message-input').value.trim(),
+            style: alertEditorState.style,
+            target_role: $('alert-target-select').value,
+            target_user_id: $('alert-target-select').value === 'specific_user' ? $('alert-user-select').value : null,
+            send_push: $('alert-send-push-toggle').checked
+          };
+          var url = isEdit
+            ? ('/api/admin/notifications/' + encodeURIComponent(alertEditorState.editingId))
+            : '/api/admin/notifications';
+          var res = await fetchWithTimeout(url, {
+            method: isEdit ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+            body: JSON.stringify(payload)
+          }, 15000);
+          var data = await res.json().catch(function () { return {}; });
+          if (!res.ok) throw makeApiError(data.error || 'Could not save alert.');
+          resetAlertEditor();
+          showToast(isEdit ? 'Alert updated!' : ('Alert published!' + (data.push_sent ? ' (' + data.push_sent + ' push sent)' : '')));
+          loadAdminAlerts();
+        } catch (err) {
+          showError(err);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = alertEditorState.editingId ? 'Update Alert' : 'Publish Alert';
+        }
+      };
+    }
+
+    if ($('user-bell-btn')) {
+      $('user-bell-btn').onclick = function () {
+        $('notifications-drawer-backdrop').hidden = false;
+        renderNotificationsDrawerList();
+        pollMyNotifications();
+      };
+    }
+    if ($('notif-drawer-close-btn')) {
+      $('notif-drawer-close-btn').onclick = function () { $('notifications-drawer-backdrop').hidden = true; };
+    }
+    if ($('notifications-drawer-backdrop')) {
+      $('notifications-drawer-backdrop').onclick = function (e) {
+        if (e.target === $('notifications-drawer-backdrop')) $('notifications-drawer-backdrop').hidden = true;
+      };
+    }
+    if ($('notif-mark-all-btn')) {
+      $('notif-mark-all-btn').onclick = function () { markNotificationRead('all'); };
+    }
+
+    if (myNotifState.pollTimer) clearInterval(myNotifState.pollTimer);
+    myNotifState.pollTimer = setInterval(pollMyNotifications, 30000);
+    window.addEventListener('focus', pollMyNotifications);
+  }
+
   // --- Bootstrap ---
   async function bootstrap() {
     initCustomInputs();
     initLogin();
     initEvents();
     initPwaInstall();
+    initNotificationsSystem();
 
     var path = window.location.pathname || '';
     if (path.indexOf('/t/') === 0 && path.length > 3) {
@@ -4231,6 +4656,7 @@
         }
         navigate(requested && requested !== 'login' ? requested : Store.getDefaultRoute(), { replace: true });
         maybePromptPushNotifications(user);
+        pollMyNotifications();
       } else {
         navigate('login', { replace: true });
       }

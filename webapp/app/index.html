@@ -177,6 +177,10 @@
       </div>
 
       <div class="flex items-center gap-xs shrink-0">
+        <button id="user-bell-btn" type="button" hidden aria-label="Notifications" class="relative btn-icon">
+          <span class="material-symbols-outlined text-[22px] text-slate-700">notifications</span>
+          <span id="user-bell-badge" hidden class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-sm">0</span>
+        </button>
         <div id="install-app-header-wrap" hidden class="relative inline-flex items-center">
           <button type="button" data-install-app-btn class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1E3A8A] text-white text-[12px] font-semibold hover:bg-[#1E40AF] transition-all cursor-pointer shrink-0">
             <span class="material-symbols-outlined text-[15px]" aria-hidden="true">download</span>
@@ -640,6 +644,68 @@
         </div>
       </section>
 
+      <!-- VIEW 6B: ADMIN ALERTS MANAGEMENT -->
+      <section id="view-alerts" hidden class="app-view flex flex-col gap-lg">
+        <div class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-lg shadow-sm flex flex-col gap-md">
+          <div class="flex items-center justify-between gap-sm">
+            <div>
+              <h2 id="alert-editor-heading" class="font-headline text-title-md text-light-on-surface">Create Alert</h2>
+              <p class="text-[12px] text-light-on-surface-variant">Publish role-targeted alerts &amp; optional lock-screen push notifications.</p>
+            </div>
+            <button id="alert-cancel-edit-btn" type="button" hidden class="btn btn-secondary btn-sm">Cancel Edit</button>
+          </div>
+          <form id="alert-editor-form" class="flex flex-col gap-md">
+            <label class="flex flex-col gap-xs">
+              <span class="text-label-md text-light-on-surface">Alert Title</span>
+              <input id="alert-title-input" name="title" type="text" required maxlength="120" placeholder="e.g., Evening Scorecard Cutoff" class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md">
+            </label>
+            <label class="flex flex-col gap-xs">
+              <span class="text-label-md text-light-on-surface">Message</span>
+              <textarea id="alert-message-input" name="message" rows="3" required maxlength="1000" placeholder="Write clear instructions for your team..." class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md"></textarea>
+            </label>
+            <div class="flex flex-col gap-xs">
+              <span class="text-label-md text-light-on-surface">Notification Style</span>
+              <div id="alert-style-pills" class="flex flex-wrap gap-xs">
+                <button type="button" data-alert-style="info" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-blue-50 text-blue-700 border-blue-300 ring-2 ring-blue-500/20">Info (Blue)</button>
+                <button type="button" data-alert-style="warning" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Warning (Amber)</button>
+                <button type="button" data-alert-style="urgent" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Urgent (Red)</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-md">
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-md text-light-on-surface">Target Audience</span>
+                <select id="alert-target-select" name="targetRole" class="w-full">
+                  <option value="all">All Users</option>
+                  <option value="store_manager">All Store Managers</option>
+                  <option value="asm">All Area Sales Managers</option>
+                  <option value="specific_user">Specific Store</option>
+                </select>
+              </label>
+              <label id="alert-user-wrap" hidden class="flex flex-col gap-xs">
+                <span class="text-label-md text-light-on-surface">Select Store</span>
+                <select id="alert-user-select" name="targetUserId" class="w-full"></select>
+              </label>
+            </div>
+            <label class="flex items-center justify-between gap-md p-sm rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+              <div>
+                <div class="text-label-md text-slate-800">Send Lock-Screen Push</div>
+                <div class="text-[11px] text-slate-500">Also dispatch native Web Push alerts to subscribed devices.</div>
+              </div>
+              <input id="alert-send-push-toggle" name="sendPush" type="checkbox" checked class="w-5 h-5 rounded border-slate-300 text-blue-600">
+            </label>
+            <button id="alert-submit-btn" type="submit" class="btn btn-primary btn-lg btn-block">Publish Alert</button>
+          </form>
+        </div>
+
+        <div class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-lg shadow-sm flex flex-col gap-md">
+          <div class="flex items-center justify-between gap-sm">
+            <h3 class="font-headline text-title-md text-light-on-surface">Manage Existing Alerts</h3>
+            <span class="text-[11px] text-light-on-surface-variant">Auto-cleans after 30 days</span>
+          </div>
+          <div id="admin-alerts-list" class="flex flex-col gap-sm"></div>
+        </div>
+      </section>
+
       <!-- VIEW 7: USERS MANAGEMENT (Admin CRUD + Realtime Page Permissions) -->
       <section id="view-users" hidden class="app-view flex flex-col gap-lg">
         <div class="flex flex-wrap items-center justify-between gap-sm">
@@ -729,11 +795,36 @@
         <span id="nav-reports-icon" class="material-symbols-outlined text-title-md" aria-hidden="true">bar_chart</span>
         <span id="nav-reports-label" class="text-label-sm">Reports</span>
       </a>
+      <a href="/alerts" data-link data-nav="alerts" data-page-key="alerts" hidden class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">notifications_active</span>
+        <span class="text-label-sm">Alerts</span>
+      </a>
       <a href="/users" data-link data-nav="users" data-page-key="users" class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
         <span class="material-symbols-outlined text-title-md" aria-hidden="true">group</span>
         <span class="text-label-sm">Users</span>
       </a>
     </nav>
+  </div>
+
+  <!-- =================================================================
+       NOTIFICATIONS SLIDE-OVER DRAWER (ASM & Store Manager)
+       ================================================================= -->
+  <div id="notifications-drawer-backdrop" hidden class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[2px] flex justify-end">
+    <aside id="notifications-drawer" role="dialog" aria-modal="true" aria-label="Notifications" class="w-full sm:max-w-md h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col animate-fade-slide">
+      <div class="px-lg py-md border-b border-slate-200 flex items-center justify-between gap-sm bg-slate-50">
+        <div class="flex items-center gap-xs">
+          <span class="material-symbols-outlined text-blue-700 text-[22px]">notifications</span>
+          <h3 class="font-headline text-title-md text-slate-900">Notifications</h3>
+        </div>
+        <div class="flex items-center gap-xs">
+          <button id="notif-mark-all-btn" type="button" class="text-[12px] font-semibold text-blue-700 hover:underline px-xs py-1 cursor-pointer">Mark all as read</button>
+          <button id="notif-drawer-close-btn" type="button" aria-label="Close notifications" class="btn-icon">
+            <span class="material-symbols-outlined text-title-md">close</span>
+          </button>
+        </div>
+      </div>
+      <div id="notifications-drawer-list" class="flex-1 overflow-y-auto p-md flex flex-col gap-sm"></div>
+    </aside>
   </div>
 
   <!-- =================================================================

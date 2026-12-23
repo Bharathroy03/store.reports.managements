@@ -27,6 +27,7 @@ SPA_ROUTES = {
     "/reports",
     "/reports/format",
     "/reports/create",
+    "/alerts",
     "/users",
     "/no-access",
 }
@@ -38,6 +39,7 @@ ALL_PAGES = [
     "reports",
     "report-format",
     "create-report",
+    "alerts",
     "users",
 ]
 
@@ -802,6 +804,58 @@ def assign_form_tasks(form_id: str) -> Tuple[Response, int]:
     if not ins_res.ok:
         return jsonify({"error": "Could not assign tasks."}), 500
     inserted = ins_res.json() if ins_res.content else []
+
+    # Auto-create 'task' notifications & dispatch Web Push for each assigned Store Manager
+    try:
+        _, svc_key = _get_supabase_config()
+        if svc_key and inserted:
+            svc_headers = {
+                "apikey": svc_key,
+                "Authorization": f"Bearer {svc_key}",
+                "Content-Type": "application/json",
+            }
+            f_res = requests.get(
+                f"{ctx['url']}/rest/v1/forms",
+                params={"id": f"eq.{form_id}", "select": "title", "limit": "1"},
+                headers=svc_headers,
+                timeout=8,
+            )
+            f_rows = f_res.json() if f_res.ok and f_res.content else []
+            form_title = (f_rows[0].get("title") if f_rows else None) or "Assigned Form"
+            notif_msg = f"New task assigned: {form_title} (Due: {due_date_only})"
+            notif_rows = [
+                {
+                    "title": "New Task Assigned",
+                    "message": notif_msg,
+                    "style": "task",
+                    "target_role": "specific_user",
+                    "target_user_id": t.get("assignee_id"),
+                    "linked_task_id": t.get("id"),
+                    "is_active": True,
+                    "send_push": True,
+                }
+                for t in inserted
+                if t.get("assignee_id")
+            ]
+            if notif_rows:
+                requests.post(
+                    f"{ctx['url']}/rest/v1/notifications",
+                    headers=svc_headers,
+                    json=notif_rows,
+                    timeout=8,
+                )
+                _cleanup_old_notifications(ctx["url"], svc_headers)
+                _dispatch_push_for_users(
+                    ctx["url"],
+                    svc_headers,
+                    [t.get("assignee_id") for t in inserted if t.get("assignee_id")],
+                    "New Task Assigned",
+                    notif_msg,
+                    "/tasks",
+                )
+    except Exception:
+        pass
+
     return jsonify({"assigned_count": len(inserted), "tasks": inserted}), 201
 
 
@@ -1688,6 +1742,402 @@ def cron_slot_start() -> Tuple[Response, int]:
         "Content-Type": "application/json",
     }
     return _send_slot_push_notifications(supabase_url, db_headers, target_slot, is_slot_start=True)
+
+
+VALID_NOTIF_STYLES = {"info", "warning", "urgent", "task"}
+VALID_NOTIF_TARGETS = {"all", "asm", "store_manager", "specific_user"}
+
+
+def _cleanup_old_notifications(supabase_url: str, db_headers: Dict[str, str]) -> None:
+    cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    try:
+        requests.delete(
+            f"{supabase_url}/rest/v1/notifications",
+            params={"created_at": f"lt.{cutoff_iso}"},
+            headers=db_headers,
+            timeout=5,
+        )
+    except Exception:
+        pass
+
+
+def _dispatch_push_for_users(
+    supabase_url: str,
+    db_headers: Dict[str, str],
+    target_user_ids: List[str],
+    title: str,
+    body: str,
+    url: str = "/tasks",
+) -> int:
+    pub_key, priv_key, claims_email = _get_vapid_config()
+    if not pub_key or not priv_key or not target_user_ids:
+        return 0
+    try:
+        from pywebpush import webpush, WebPushException
+    except ImportError:
+        return 0
+
+    uid_set = set(u for u in target_user_ids if u)
+    if not uid_set:
+        return 0
+    sub_res = requests.get(
+        f"{supabase_url}/rest/v1/push_subscriptions",
+        params={"select": "id,store_id,subscription_json"},
+        headers=db_headers,
+        timeout=10,
+    )
+    all_subs = sub_res.json() if sub_res.ok and sub_res.content else []
+    payload = json.dumps({"title": title, "body": body, "url": url})
+    sent = 0
+    for s in all_subs:
+        if s.get("store_id") not in uid_set or not isinstance(s.get("subscription_json"), dict):
+            continue
+        try:
+            webpush(
+                subscription_info=s["subscription_json"],
+                data=payload,
+                vapid_private_key=priv_key,
+                vapid_claims={"sub": claims_email},
+                ttl=3600,
+            )
+            sent += 1
+        except WebPushException as exc:
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            if status_code in (404, 410) and s.get("id"):
+                try:
+                    requests.delete(
+                        f"{supabase_url}/rest/v1/push_subscriptions",
+                        params={"id": f"eq.{s['id']}"},
+                        headers=db_headers,
+                        timeout=5,
+                    )
+                except Exception:
+                    pass
+        except Exception:
+            pass
+    return sent
+
+
+def _resolve_target_user_ids(
+    supabase_url: str,
+    db_headers: Dict[str, str],
+    target_role: str,
+    target_user_id: Optional[str],
+) -> List[str]:
+    if target_role == "specific_user":
+        return [target_user_id] if target_user_id else []
+    params: Dict[str, str] = {"select": "id,role"}
+    if target_role == "asm":
+        params["role"] = "eq.asm"
+    elif target_role == "store_manager":
+        params["role"] = "in.(store_manager,member)"
+    p_res = requests.get(f"{supabase_url}/rest/v1/profiles", params=params, headers=db_headers, timeout=10)
+    rows = p_res.json() if p_res.ok and p_res.content else []
+    return [r["id"] for r in rows if r.get("id")]
+
+
+@app.get("/api/admin/notifications")
+def admin_list_notifications() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin",))
+    if err:
+        return err
+
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {"apikey": service_key, "Authorization": f"Bearer {service_key}", "Content-Type": "application/json"}
+        if service_key
+        else ctx["headers"]
+    )
+    n_res = requests.get(
+        f"{ctx['url']}/rest/v1/notifications",
+        params={"select": "*", "order": "created_at.desc"},
+        headers=db_headers,
+        timeout=10,
+    )
+    if not n_res.ok:
+        return jsonify({"error": "Could not load notifications. Ensure notifications table exists."}), 500
+    notifs = n_res.json() if n_res.content else []
+
+    r_res = requests.get(
+        f"{ctx['url']}/rest/v1/notification_reads",
+        params={"select": "notification_id"},
+        headers=db_headers,
+        timeout=10,
+    )
+    reads = r_res.json() if r_res.ok and r_res.content else []
+    read_counts: Dict[str, int] = {}
+    for r in reads:
+        nid = r.get("notification_id")
+        if nid:
+            read_counts[nid] = read_counts.get(nid, 0) + 1
+
+    p_res = requests.get(
+        f"{ctx['url']}/rest/v1/profiles",
+        params={"select": "id,name"},
+        headers=db_headers,
+        timeout=10,
+    )
+    profs = {p["id"]: p.get("name") for p in (p_res.json() if p_res.ok and p_res.content else []) if p.get("id")}
+
+    for n in notifs:
+        n["read_count"] = read_counts.get(n.get("id"), 0)
+        n["target_user_name"] = profs.get(n.get("target_user_id")) if n.get("target_user_id") else None
+
+    return jsonify({"notifications": notifs}), 200
+
+
+@app.post("/api/admin/notifications")
+def admin_create_notification() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin",))
+    if err:
+        return err
+
+    body = request.get_json(silent=True) or {}
+    title = str(body.get("title") or "").strip()
+    message = str(body.get("message") or "").strip()
+    style = str(body.get("style") or "info").strip().lower()
+    target_role = str(body.get("target_role") or "all").strip().lower()
+    target_user_id = str(body.get("target_user_id") or "").strip() or None
+    send_push = bool(body.get("send_push", True))
+
+    if len(title) < 2 or len(title) > 120:
+        return jsonify({"error": "Title must be between 2 and 120 characters."}), 400
+    if len(message) < 2 or len(message) > 1000:
+        return jsonify({"error": "Message must be between 2 and 1000 characters."}), 400
+    if style not in VALID_NOTIF_STYLES:
+        return jsonify({"error": "Invalid notification style."}), 400
+    if target_role not in VALID_NOTIF_TARGETS:
+        return jsonify({"error": "Invalid target audience."}), 400
+    if target_role == "specific_user":
+        if not target_user_id or not _is_valid_uuid(target_user_id):
+            return jsonify({"error": "Valid Store / User selection is required for specific user alerts."}), 400
+    else:
+        target_user_id = None
+
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {"apikey": service_key, "Authorization": f"Bearer {service_key}", "Content-Type": "application/json"}
+        if service_key
+        else ctx["headers"]
+    )
+
+    ins_res = requests.post(
+        f"{ctx['url']}/rest/v1/notifications",
+        headers={**db_headers, "Prefer": "return=representation"},
+        json={
+            "title": title,
+            "message": message,
+            "style": style,
+            "target_role": target_role,
+            "target_user_id": target_user_id,
+            "is_active": True,
+            "send_push": send_push,
+        },
+        timeout=10,
+    )
+    if not ins_res.ok:
+        return jsonify({"error": "Could not publish notification."}), 500
+    rows = ins_res.json() if ins_res.content else []
+    created = rows[0] if rows else {}
+
+    _cleanup_old_notifications(ctx["url"], db_headers)
+
+    push_sent = 0
+    if send_push:
+        uids = _resolve_target_user_ids(ctx["url"], db_headers, target_role, target_user_id)
+        push_sent = _dispatch_push_for_users(ctx["url"], db_headers, uids, title, message, "/tasks" if style == "task" else "/reports/create")
+
+    return jsonify({"notification": created, "push_sent": push_sent}), 201
+
+
+@app.put("/api/admin/notifications/<notif_id>")
+def admin_update_notification(notif_id: str) -> Tuple[Response, int]:
+    if not _is_valid_uuid(notif_id):
+        return jsonify({"error": "Invalid notification ID."}), 400
+    ctx, err = _verify_forms_caller(("admin",))
+    if err:
+        return err
+
+    body = request.get_json(silent=True) or {}
+    patch_data: Dict[str, Any] = {}
+    if "is_active" in body:
+        patch_data["is_active"] = bool(body.get("is_active"))
+    if "title" in body:
+        title = str(body.get("title") or "").strip()
+        if len(title) < 2 or len(title) > 120:
+            return jsonify({"error": "Title must be between 2 and 120 characters."}), 400
+        patch_data["title"] = title
+    if "message" in body:
+        msg = str(body.get("message") or "").strip()
+        if len(msg) < 2 or len(msg) > 1000:
+            return jsonify({"error": "Message must be between 2 and 1000 characters."}), 400
+        patch_data["message"] = msg
+    if "style" in body:
+        style = str(body.get("style") or "").strip().lower()
+        if style not in VALID_NOTIF_STYLES:
+            return jsonify({"error": "Invalid notification style."}), 400
+        patch_data["style"] = style
+    if "target_role" in body:
+        target_role = str(body.get("target_role") or "").strip().lower()
+        if target_role not in VALID_NOTIF_TARGETS:
+            return jsonify({"error": "Invalid target audience."}), 400
+        patch_data["target_role"] = target_role
+        if target_role == "specific_user":
+            tuid = str(body.get("target_user_id") or "").strip()
+            if not _is_valid_uuid(tuid):
+                return jsonify({"error": "Valid Store / User selection is required."}), 400
+            patch_data["target_user_id"] = tuid
+        else:
+            patch_data["target_user_id"] = None
+    if "send_push" in body:
+        patch_data["send_push"] = bool(body.get("send_push"))
+
+    if not patch_data:
+        return jsonify({"error": "No valid fields provided to update."}), 400
+
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {"apikey": service_key, "Authorization": f"Bearer {service_key}", "Content-Type": "application/json"}
+        if service_key
+        else ctx["headers"]
+    )
+    upd_res = requests.patch(
+        f"{ctx['url']}/rest/v1/notifications",
+        params={"id": f"eq.{notif_id}"},
+        headers={**db_headers, "Prefer": "return=representation"},
+        json=patch_data,
+        timeout=10,
+    )
+    rows = upd_res.json() if upd_res.ok and upd_res.content else []
+    if not upd_res.ok or not rows:
+        return jsonify({"error": "Could not update notification."}), 500
+    return jsonify({"notification": rows[0]}), 200
+
+
+@app.delete("/api/admin/notifications/<notif_id>")
+def admin_delete_notification(notif_id: str) -> Tuple[Response, int]:
+    if not _is_valid_uuid(notif_id):
+        return jsonify({"error": "Invalid notification ID."}), 400
+    ctx, err = _verify_forms_caller(("admin",))
+    if err:
+        return err
+
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {"apikey": service_key, "Authorization": f"Bearer {service_key}", "Content-Type": "application/json"}
+        if service_key
+        else ctx["headers"]
+    )
+    del_res = requests.delete(
+        f"{ctx['url']}/rest/v1/notifications",
+        params={"id": f"eq.{notif_id}"},
+        headers=db_headers,
+        timeout=10,
+    )
+    if not del_res.ok:
+        return jsonify({"error": "Could not delete notification."}), 500
+    return jsonify({"deleted": True}), 200
+
+
+@app.get("/api/notifications/my")
+def get_my_notifications() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm", "store_manager"))
+    if err:
+        return err
+
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {"apikey": service_key, "Authorization": f"Bearer {service_key}", "Content-Type": "application/json"}
+        if service_key
+        else ctx["headers"]
+    )
+
+    n_res = requests.get(
+        f"{ctx['url']}/rest/v1/notifications",
+        params={"is_active": "eq.true", "select": "*", "order": "created_at.desc", "limit": "60"},
+        headers=db_headers,
+        timeout=10,
+    )
+    if not n_res.ok:
+        return jsonify({"notifications": [], "unread_count": 0}), 200
+    all_active = n_res.json() if n_res.content else []
+
+    uid = ctx["caller_id"]
+    role = ctx["role"]
+    visible = [
+        n for n in all_active
+        if n.get("target_role") == "all"
+        or n.get("target_role") == role
+        or n.get("target_user_id") == uid
+    ]
+
+    r_res = requests.get(
+        f"{ctx['url']}/rest/v1/notification_reads",
+        params={"user_id": f"eq.{uid}", "select": "notification_id"},
+        headers=db_headers,
+        timeout=10,
+    )
+    read_ids = {r.get("notification_id") for r in (r_res.json() if r_res.ok and r_res.content else []) if r.get("notification_id")}
+
+    unread_count = 0
+    for n in visible:
+        is_read = n.get("id") in read_ids
+        n["is_read"] = is_read
+        if not is_read:
+            unread_count += 1
+
+    return jsonify({"notifications": visible, "unread_count": unread_count}), 200
+
+
+@app.post("/api/notifications/mark-read")
+def mark_notifications_read() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm", "store_manager"))
+    if err:
+        return err
+
+    body = request.get_json(silent=True) or {}
+    notif_id = str(body.get("notification_id") or "").strip()
+    if not notif_id:
+        return jsonify({"error": "notification_id is required."}), 400
+    if notif_id != "all" and not _is_valid_uuid(notif_id):
+        return jsonify({"error": "Invalid notification_id."}), 400
+
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {"apikey": service_key, "Authorization": f"Bearer {service_key}", "Content-Type": "application/json"}
+        if service_key
+        else ctx["headers"]
+    )
+    uid = ctx["caller_id"]
+
+    if notif_id == "all":
+        n_res = requests.get(
+            f"{ctx['url']}/rest/v1/notifications",
+            params={"is_active": "eq.true", "select": "id,target_role,target_user_id"},
+            headers=db_headers,
+            timeout=10,
+        )
+        all_active = n_res.json() if n_res.ok and n_res.content else []
+        role = ctx["role"]
+        target_ids = [
+            n["id"] for n in all_active
+            if n.get("id") and (n.get("target_role") == "all" or n.get("target_role") == role or n.get("target_user_id") == uid)
+        ]
+    else:
+        target_ids = [notif_id]
+
+    if target_ids:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        rows = [{"notification_id": nid, "user_id": uid, "read_at": now_iso} for nid in target_ids]
+        requests.post(
+            f"{ctx['url']}/rest/v1/notification_reads",
+            params={"on_conflict": "notification_id,user_id"},
+            headers={**db_headers, "Prefer": "resolution=merge-duplicates"},
+            json=rows,
+            timeout=10,
+        )
+
+    return jsonify({"marked": len(target_ids)}), 200
 
 
 @app.get("/api/public/task/<public_token>")

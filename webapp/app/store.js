@@ -20,6 +20,7 @@
     'reports',
     'report-format',
     'create-report',
+    'alerts',
     'users'
   ];
 
