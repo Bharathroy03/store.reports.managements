@@ -409,7 +409,7 @@
     if (typeof navigator.canShare === 'function' && !navigator.canShare({ files: [file] })) {
       return false;
     }
-    var caption = (storeName ? String(storeName).trim() : 'Store') + ' Report';
+    var caption = appState.currentSlotLabel || ((storeName ? String(storeName).trim() : 'Store') + ' Report');
     await navigator.share({
       files: [file],
       title: caption,
@@ -2366,7 +2366,23 @@
     return fallback;
   }
 
+  function refreshCurrentSlotLabel() {
+    Store.getAuthToken().then(function (token) {
+      if (!token) return;
+      fetchWithTimeout('/api/scorecard/current-slot', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      }, 8000).then(function (res) {
+        return res.ok ? res.json() : null;
+      }).then(function (data) {
+        if (data && typeof data.slot_label === 'string') {
+          appState.currentSlotLabel = data.slot_label;
+        }
+      }).catch(function () {});
+    }).catch(function () {});
+  }
+
   function renderCreateReportView() {
+    refreshCurrentSlotLabel();
     configureHeader({
       title: 'Create Report',
       subtitle: 'Local Scorecard & PNG Export',

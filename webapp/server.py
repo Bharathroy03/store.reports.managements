@@ -1461,6 +1461,25 @@ def _get_active_ist_slot(now_ist: datetime, slots: List[Dict[str, Any]]) -> Opti
     return None
 
 
+@app.get("/api/scorecard/current-slot")
+def scorecard_current_slot() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm", "store_manager"))
+    if err:
+        return err
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {"apikey": service_key, "Authorization": f"Bearer {service_key}", "Content-Type": "application/json"}
+        if service_key else ctx["headers"]
+    )
+    now_ist = datetime.now(IST)
+    slots = _load_dynamic_slots(ctx["url"], db_headers, active_only=True)
+    active = _get_active_ist_slot(now_ist, slots)
+    return jsonify({
+        "slot_id": active["id"] if active else None,
+        "slot_label": active["label"] if active else "",
+    }), 200
+
+
 @app.get("/api/admin/slots")
 def admin_list_slots() -> Tuple[Response, int]:
     ctx, err = _verify_forms_caller(("admin",))
