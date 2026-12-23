@@ -756,11 +756,17 @@ def assign_form_tasks(form_id: str) -> Tuple[Response, int]:
     assign_all = bool(body.get("assign_all"))
     assignee_ids = body.get("assignee_ids") if isinstance(body.get("assignee_ids"), list) else []
 
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {"apikey": service_key, "Authorization": f"Bearer {service_key}", "Content-Type": "application/json"}
+        if service_key else ctx["headers"]
+    )
+
     if assign_all:
         p_res = requests.get(
             f"{ctx['url']}/rest/v1/profiles",
             params={"role": "in.(store_manager,member)", "select": "id", "order": "name.asc"},
-            headers=ctx["headers"],
+            headers=db_headers,
             timeout=10,
         )
         rows = p_res.json() if p_res.ok else []
@@ -789,7 +795,7 @@ def assign_form_tasks(form_id: str) -> Tuple[Response, int]:
 
     ins_res = requests.post(
         f"{ctx['url']}/rest/v1/tasks",
-        headers={**ctx["headers"], "Prefer": "return=representation"},
+        headers={**db_headers, "Prefer": "return=representation"},
         json=payload,
         timeout=10,
     )
@@ -797,7 +803,7 @@ def assign_form_tasks(form_id: str) -> Tuple[Response, int]:
         fallback_payload = [{k: v for k, v in row.items() if k != "public_token"} for row in payload]
         ins_res = requests.post(
             f"{ctx['url']}/rest/v1/tasks",
-            headers={**ctx["headers"], "Prefer": "return=representation"},
+            headers={**db_headers, "Prefer": "return=representation"},
             json=fallback_payload,
             timeout=10,
         )

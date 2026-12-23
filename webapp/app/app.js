@@ -1520,7 +1520,8 @@
     if (storeManagers.length === 0) return showToast('No Store Manager accounts available to assign.', 'error');
 
     var formOpts = forms.map(function (f) { return '<option value="' + escapeHtml(f.id) + '">' + escapeHtml(f.title) + '</option>'; }).join('');
-    var userOpts = storeManagers.map(function (u) { return '<option value="' + escapeHtml(u.id) + '">' + escapeHtml(u.name) + '</option>'; }).join('');
+    var userOpts = '<option value="__ALL__">All Store Managers (' + storeManagers.length + ' stores)</option>' +
+      storeManagers.map(function (u) { return '<option value="' + escapeHtml(u.id) + '">' + escapeHtml(u.name) + '</option>'; }).join('');
     var defaultDue = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 
     openModal('Assign New Task',
@@ -1536,19 +1537,28 @@
       e.preventDefault();
       var fd = new FormData(e.target);
       var dueDate = String(fd.get('dueDate') || '');
+      var assigneeId = String(fd.get('assigneeId') || '');
+      var isAll = assigneeId === '__ALL__';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return showToast('Please select a valid due date.', 'error');
       var ok = await confirmActionDialog({
-        title: 'Assign New Task?',
-        message: 'Assign this form task (Due ' + dueDate + ')?',
-        confirmText: 'Assign Task'
+        title: isAll ? 'Assign to All Stores?' : 'Assign New Task?',
+        message: isAll
+          ? ('Assign this form task to all ' + storeManagers.length + ' Store Managers (Due ' + dueDate + ')?')
+          : ('Assign this form task (Due ' + dueDate + ')?'),
+        confirmText: isAll ? 'Assign to All' : 'Assign Task'
       });
       if (!ok) return;
       var btn = $('assign-task-submit');
       btn.disabled = true;
       try {
-        await Store.addTask({ formId: fd.get('formId'), assigneeId: fd.get('assigneeId'), dueDate: dueDate });
+        var res = await Store.assignFormTasks({
+          formId: fd.get('formId'),
+          assignAll: isAll,
+          assigneeIds: isAll ? [] : [assigneeId],
+          dueDate: dueDate
+        });
         closeModal();
-        showToast('Task assigned!');
+        showToast(isAll ? ('Assigned to ' + (res.assigned_count || storeManagers.length) + ' store(s)!') : 'Task assigned!');
         renderTasksView();
       } catch (err) {
         showError(err);

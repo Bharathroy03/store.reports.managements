@@ -1351,7 +1351,12 @@
             }
             return json;
           }
-        } catch (_) {}
+          if (json && json.error) {
+            throw makeSafeError(json.error, String(res.status));
+          }
+        } catch (apiErr) {
+          if (apiErr && apiErr.isSafe) throw apiErr;
+        }
       }
       var ids = data.assignAll
         ? cache.users.filter(function (u) { return u.role === 'store_manager'; }).map(function (u) { return u.id; })
