@@ -633,7 +633,7 @@ def record_user_login_log() -> Tuple[Response, int]:
             },
             timeout=8,
         )
-        cutoff_iso = (now_utc - timedelta(days=30)).isoformat()
+        cutoff_iso = (now_utc - timedelta(hours=48)).isoformat()
         requests.delete(
             f"{ctx['url']}/rest/v1/user_login_logs",
             params={"logged_in_at": f"lt.{cutoff_iso}"},
@@ -681,10 +681,18 @@ def admin_get_user_login_logs(user_id: str) -> Tuple[Response, int]:
 
     logs_out: List[Dict[str, Any]] = []
     try:
+        cutoff_iso = (datetime.now(timezone.utc) - timedelta(hours=48)).isoformat()
+        requests.delete(
+            f"{ctx['url']}/rest/v1/user_login_logs",
+            params={"logged_in_at": f"lt.{cutoff_iso}"},
+            headers=db_headers,
+            timeout=5,
+        )
         l_res = requests.get(
             f"{ctx['url']}/rest/v1/user_login_logs",
             params={
                 "user_id": f"eq.{user_id}",
+                "logged_in_at": f"gte.{cutoff_iso}",
                 "select": "id,ip_address,user_agent,logged_in_at",
                 "order": "logged_in_at.desc",
                 "limit": "30",

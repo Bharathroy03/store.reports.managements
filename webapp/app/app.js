@@ -5070,7 +5070,7 @@
               '<span class="text-[11px] text-slate-500 shrink-0">' + escapeHtml(formatRelativeTime(l.logged_in_at)) + '</span>' +
             '</div>';
           }).join('')
-        : '<div class="p-md text-center text-[12.5px] text-slate-500 bg-slate-50 rounded-xl border border-slate-200">No detailed session logs recorded yet.</div>';
+        : '<div class="p-md text-center text-[12.5px] text-slate-500 bg-slate-50 rounded-xl border border-slate-200">No login sessions in the last 48 hours.</div>';
 
       $('user-logs-body').outerHTML =
         '<div class="flex flex-col gap-sm">' +
@@ -5078,6 +5078,7 @@
             '<span class="text-[12px] font-semibold text-blue-900">Last Sign-In</span>' +
             '<span class="text-[12px] font-bold text-blue-800 tabular-nums">' + escapeHtml(lastStr) + '</span>' +
           '</div>' +
+          '<div class="text-[11px] text-slate-500 text-right">Session logs auto-delete after 48 hours</div>' +
           '<div class="max-h-72 overflow-y-auto flex flex-col gap-xs">' + logsHtml + '</div>' +
         '</div>';
     } catch (err) {
