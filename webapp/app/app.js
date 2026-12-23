@@ -753,6 +753,7 @@
 
       try {
         var user = await Store.login(email, pass);
+        recordLoginLogNonBlocking(user, true);
         if (user && user.role === 'store_manager') {
           await Store.refreshMyPendingTasks();
         }
@@ -2641,7 +2642,8 @@
             : '<span class="px-sm py-0.5 rounded-full text-[11px] bg-light-warning-container text-light-on-warning-container">No Pages</span>');
 
       var adminActions = isAdmin
-        ? '<button type="button" data-edit-user="' + escapeHtml(u.id) + '" class="btn btn-outline-primary btn-sm">Edit &amp; Access</button>' +
+        ? '<button type="button" data-user-logs="' + escapeHtml(u.id) + '" data-user-name="' + escapeHtml(u.name) + '" class="btn btn-secondary btn-sm">Login Logs</button>' +
+          '<button type="button" data-edit-user="' + escapeHtml(u.id) + '" class="btn btn-outline-primary btn-sm">Edit &amp; Access</button>' +
           (!isSelf ? '<button type="button" data-delete-user="' + escapeHtml(u.id) + '" aria-label="Delete user" class="btn-icon btn-icon-danger"><span class="material-symbols-outlined text-title-md">delete</span></button>' : '')
         : '';
 
@@ -3474,6 +3476,11 @@
       });
     }
     $('users-list-container').addEventListener('click', function (e) {
+      var logsBtn = e.target.closest('button[data-user-logs]');
+      if (logsBtn && Store.isAdmin()) {
+        openUserLoginLogsModal(logsBtn.getAttribute('data-user-logs'), logsBtn.getAttribute('data-user-name'));
+        return;
+      }
       var editBtn = e.target.closest('button[data-edit-user]');
       if (editBtn && Store.isAdmin()) {
         openEditUserModal(editBtn.getAttribute('data-edit-user'));
@@ -5020,6 +5027,66 @@
     }
   }
 
+  function recordLoginLogNonBlocking(user, forceLog) {
+    if (!user) return;
+    try {
+      if (!forceLog && sessionStorage.getItem('login_logged_uid') === user.id) return;
+      sessionStorage.setItem('login_logged_uid', user.id);
+    } catch (_) {}
+    Store.getAuthToken().then(function (token) {
+      if (!token) return;
+      fetch('/api/auth/login-log', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        body: JSON.stringify({})
+      }).catch(function () {});
+    }).catch(function () {});
+  }
+
+  async function openUserLoginLogsModal(userId, userName) {
+    if (!Store.isAdmin()) return;
+    openModal('Login Activity',
+      '<div class="flex flex-col gap-md">' +
+        '<div class="text-body-sm text-light-on-surface-variant">Account: <strong class="text-slate-900">' + escapeHtml(userName || 'User') + '</strong></div>' +
+        '<div id="user-logs-body" class="text-body-sm text-slate-500 text-center py-lg">Loading login history...</div>' +
+      '</div>'
+    );
+    try {
+      var token = await Store.getAuthToken();
+      var res = await fetchWithTimeout('/api/admin/users/' + encodeURIComponent(userId) + '/login-logs', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      }, 12000);
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) throw makeApiError(data.error || 'Could not load login logs.');
+      var lastStr = data.last_sign_in_ist || 'Never signed in';
+      var logs = data.logs || [];
+      var logsHtml = logs.length
+        ? logs.map(function (l) {
+            return '<div class="p-sm rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-sm">' +
+              '<div class="min-w-0">' +
+                '<div class="text-[12.5px] font-semibold text-slate-900 tabular-nums">' + escapeHtml(l.logged_in_ist) + ' IST</div>' +
+                '<div class="text-[11px] text-slate-500">' + escapeHtml(l.device) + ' &bull; IP: ' + escapeHtml(l.ip_address) + '</div>' +
+              '</div>' +
+              '<span class="text-[11px] text-slate-500 shrink-0">' + escapeHtml(formatRelativeTime(l.logged_in_at)) + '</span>' +
+            '</div>';
+          }).join('')
+        : '<div class="p-md text-center text-[12.5px] text-slate-500 bg-slate-50 rounded-xl border border-slate-200">No detailed session logs recorded yet.</div>';
+
+      $('user-logs-body').outerHTML =
+        '<div class="flex flex-col gap-sm">' +
+          '<div class="p-sm rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-sm">' +
+            '<span class="text-[12px] font-semibold text-blue-900">Last Sign-In</span>' +
+            '<span class="text-[12px] font-bold text-blue-800 tabular-nums">' + escapeHtml(lastStr) + '</span>' +
+          '</div>' +
+          '<div class="max-h-72 overflow-y-auto flex flex-col gap-xs">' + logsHtml + '</div>' +
+        '</div>';
+    } catch (err) {
+      if ($('user-logs-body')) {
+        $('user-logs-body').innerHTML = '<span class="text-light-error">' + escapeHtml(err.message || 'Could not load login logs.') + '</span>';
+      }
+    }
+  }
+
   // --- Bootstrap ---
   async function bootstrap() {
     initCustomInputs();
@@ -5039,6 +5106,7 @@
     try {
       var user = await Store.initSession();
       if (user) {
+        recordLoginLogNonBlocking(user, false);
         if (user.role === 'store_manager') {
           await Store.refreshMyPendingTasks();
         }

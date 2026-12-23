@@ -567,6 +567,158 @@ def admin_users() -> Tuple[Response, int]:
     return jsonify({"error": "Unsupported action."}), 400
 
 
+def _summarize_user_agent(ua: str) -> str:
+    s = (ua or "").lower()
+    os_name = "Unknown OS"
+    if "android" in s:
+        os_name = "Android"
+    elif "iphone" in s or "ipad" in s or "ios" in s:
+        os_name = "iOS"
+    elif "windows" in s:
+        os_name = "Windows"
+    elif "mac os" in s or "macintosh" in s:
+        os_name = "macOS"
+    elif "linux" in s:
+        os_name = "Linux"
+
+    browser = "Browser"
+    if "edg/" in s or "edga/" in s:
+        browser = "Edge"
+    elif "chrome/" in s or "crios/" in s:
+        browser = "Chrome"
+    elif "safari/" in s and "chrome/" not in s:
+        browser = "Safari"
+    elif "firefox/" in s:
+        browser = "Firefox"
+    return f"{os_name} • {browser}"
+
+
+@app.post("/api/auth/login-log")
+def record_user_login_log() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin", "asm", "store_manager"))
+    if err:
+        return err
+
+    _, service_key = _get_supabase_config()
+    if not service_key:
+        return jsonify({"logged": False}), 200
+    db_headers = {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Content-Type": "application/json",
+    }
+
+    p_res = requests.get(
+        f"{ctx['url']}/rest/v1/profiles",
+        params={"id": f"eq.{ctx['caller_id']}", "select": "name,email", "limit": "1"},
+        headers=db_headers,
+        timeout=8,
+    )
+    profs = p_res.json() if p_res.ok and p_res.content else []
+    user_name = (profs[0].get("name") if profs else None) or "User"
+    user_email = (profs[0].get("email") if profs else None) or ""
+
+    now_utc = datetime.now(timezone.utc)
+    try:
+        requests.post(
+            f"{ctx['url']}/rest/v1/user_login_logs",
+            headers=db_headers,
+            json={
+                "user_id": ctx["caller_id"],
+                "user_name": str(user_name)[:120],
+                "user_email": str(user_email)[:254],
+                "ip_address": _get_client_ip(),
+                "user_agent": str(request.headers.get("User-Agent") or "")[:220],
+                "logged_in_at": now_utc.isoformat(),
+            },
+            timeout=8,
+        )
+        cutoff_iso = (now_utc - timedelta(days=30)).isoformat()
+        requests.delete(
+            f"{ctx['url']}/rest/v1/user_login_logs",
+            params={"logged_in_at": f"lt.{cutoff_iso}"},
+            headers=db_headers,
+            timeout=5,
+        )
+    except Exception:
+        pass
+    return jsonify({"logged": True}), 200
+
+
+@app.get("/api/admin/users/<user_id>/login-logs")
+def admin_get_user_login_logs(user_id: str) -> Tuple[Response, int]:
+    if not _is_valid_uuid(user_id):
+        return jsonify({"error": "Invalid user ID."}), 400
+    ctx, err = _verify_forms_caller(("admin",))
+    if err:
+        return err
+
+    _, service_key = _get_supabase_config()
+    if not service_key:
+        return jsonify({"error": "Server admin credentials are not configured."}), 500
+    db_headers = {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Content-Type": "application/json",
+    }
+
+    last_sign_in_raw = None
+    last_sign_in_ist = None
+    try:
+        auth_res = requests.get(
+            f"{ctx['url']}/auth/v1/admin/users/{user_id}",
+            headers=db_headers,
+            timeout=8,
+        )
+        if auth_res.ok and auth_res.content:
+            u_obj = auth_res.json() or {}
+            last_sign_in_raw = u_obj.get("last_sign_in_at")
+            if last_sign_in_raw:
+                dt_obj = datetime.fromisoformat(str(last_sign_in_raw).replace("Z", "+00:00")).astimezone(IST)
+                last_sign_in_ist = dt_obj.strftime("%d %b %Y, %I:%M %p IST")
+    except Exception:
+        pass
+
+    logs_out: List[Dict[str, Any]] = []
+    try:
+        l_res = requests.get(
+            f"{ctx['url']}/rest/v1/user_login_logs",
+            params={
+                "user_id": f"eq.{user_id}",
+                "select": "id,ip_address,user_agent,logged_in_at",
+                "order": "logged_in_at.desc",
+                "limit": "30",
+            },
+            headers=db_headers,
+            timeout=10,
+        )
+        if l_res.ok and l_res.content:
+            for row in l_res.json():
+                ts = str(row.get("logged_in_at") or "")
+                ts_ist = ts
+                try:
+                    dt_l = datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(IST)
+                    ts_ist = dt_l.strftime("%d %b %Y, %I:%M %p")
+                except Exception:
+                    pass
+                logs_out.append({
+                    "id": row.get("id"),
+                    "logged_in_at": ts,
+                    "logged_in_ist": ts_ist,
+                    "ip_address": row.get("ip_address") or "Unknown",
+                    "device": _summarize_user_agent(row.get("user_agent") or ""),
+                })
+    except Exception:
+        pass
+
+    return jsonify({
+        "user_id": user_id,
+        "last_sign_in_at": last_sign_in_raw,
+        "last_sign_in_ist": last_sign_in_ist,
+        "logs": logs_out,
+    }), 200
+
+
 def _verify_forms_caller(allowed_roles: Tuple[str, ...]) -> Tuple[Optional[Dict[str, Any]], Optional[Tuple[Response, int]]]:
     supabase_url, pub_key = _get_public_supabase_config()
     _, service_key = _get_supabase_config()
