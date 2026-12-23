@@ -618,6 +618,11 @@ def record_user_login_log() -> Tuple[Response, int]:
     user_name = (profs[0].get("name") if profs else None) or "User"
     user_email = (profs[0].get("email") if profs else None) or ""
 
+    body = request.get_json(silent=True) or {}
+    is_pwa = bool(body.get("is_pwa"))
+    raw_ua = str(request.headers.get("User-Agent") or "")[:200]
+    stored_ua = ("[PWA App] " + raw_ua)[:220] if is_pwa else raw_ua[:220]
+
     now_utc = datetime.now(timezone.utc)
     try:
         requests.post(
@@ -628,7 +633,7 @@ def record_user_login_log() -> Tuple[Response, int]:
                 "user_name": str(user_name)[:120],
                 "user_email": str(user_email)[:254],
                 "ip_address": _get_client_ip(),
-                "user_agent": str(request.headers.get("User-Agent") or "")[:220],
+                "user_agent": stored_ua,
                 "logged_in_at": now_utc.isoformat(),
             },
             timeout=8,
@@ -709,12 +714,16 @@ def admin_get_user_login_logs(user_id: str) -> Tuple[Response, int]:
                     ts_ist = dt_l.strftime("%d %b %Y, %I:%M %p")
                 except Exception:
                     pass
+                ua_val = row.get("user_agent") or ""
+                is_pwa = ua_val.startswith("[PWA App] ")
+                clean_ua = ua_val[10:] if is_pwa else ua_val
                 logs_out.append({
                     "id": row.get("id"),
                     "logged_in_at": ts,
                     "logged_in_ist": ts_ist,
                     "ip_address": row.get("ip_address") or "Unknown",
-                    "device": _summarize_user_agent(row.get("user_agent") or ""),
+                    "is_pwa": is_pwa,
+                    "device": _summarize_user_agent(clean_ua),
                 })
     except Exception:
         pass
@@ -725,6 +734,45 @@ def admin_get_user_login_logs(user_id: str) -> Tuple[Response, int]:
         "last_sign_in_ist": last_sign_in_ist,
         "logs": logs_out,
     }), 200
+
+
+@app.get("/api/admin/app-installs")
+def admin_get_app_installs() -> Tuple[Response, int]:
+    ctx, err = _verify_forms_caller(("admin",))
+    if err:
+        return err
+
+    _, service_key = _get_supabase_config()
+    if not service_key:
+        return jsonify({"app_user_ids": []}), 200
+    db_headers = {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Content-Type": "application/json",
+    }
+    cutoff_iso = (datetime.now(timezone.utc) - timedelta(hours=48)).isoformat()
+    app_ids: List[str] = []
+    try:
+        res = requests.get(
+            f"{ctx['url']}/rest/v1/user_login_logs",
+            params={
+                "logged_in_at": f"gte.{cutoff_iso}",
+                "user_agent": "like.[PWA App]*",
+                "select": "user_id",
+            },
+            headers=db_headers,
+            timeout=10,
+        )
+        if res.ok and res.content:
+            seen = set()
+            for r in res.json():
+                uid = r.get("user_id")
+                if uid and uid not in seen:
+                    seen.add(uid)
+                    app_ids.append(uid)
+    except Exception:
+        pass
+    return jsonify({"app_user_ids": app_ids}), 200
 
 
 def _verify_forms_caller(allowed_roles: Tuple[str, ...]) -> Tuple[Optional[Dict[str, Any]], Optional[Tuple[Response, int]]]:

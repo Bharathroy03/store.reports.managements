@@ -2673,7 +2673,10 @@
                 '<div class="text-body-sm text-light-on-surface-variant truncate">' + escapeHtml(u.email) + (u.whatsappNumber ? ' &bull; <span class="text-emerald-700 font-medium tabular-nums">WA: +' + escapeHtml(u.whatsappNumber) + '</span>' : '') + '</div>' +
               '</div>' +
             '</div>' +
-            '<span class="px-sm py-xs rounded-full text-label-sm font-medium shrink-0 ' + roleBadge + '">' + escapeHtml(roleInfo.label) + '</span>' +
+            '<div class="flex items-center gap-xs shrink-0">' +
+              '<span data-app-badge="' + escapeHtml(u.id) + '" hidden class="px-sm py-xs rounded-full text-[11px] font-semibold bg-sky-100 text-sky-800 border border-sky-200">App Installed</span>' +
+              '<span class="px-sm py-xs rounded-full text-label-sm font-medium ' + roleBadge + '">' + escapeHtml(roleInfo.label) + '</span>' +
+            '</div>' +
           '</div>' +
           '<div class="pt-sm border-t border-light-outline-variant flex flex-wrap items-center justify-between gap-sm">' +
             '<div class="flex flex-wrap items-center gap-xs min-w-0">' + accessBadges + '</div>' +
@@ -2682,6 +2685,21 @@
         '</article>'
       );
     }).join('');
+
+    if (isAdmin) {
+      Store.getAuthToken().then(function (token) {
+        if (!token) return;
+        fetchWithTimeout('/api/admin/app-installs', { headers: { 'Authorization': 'Bearer ' + token } }, 8000)
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) {
+            var set = {};
+            ((d && d.app_user_ids) || []).forEach(function (id) { set[id] = true; });
+            document.querySelectorAll('[data-app-badge]').forEach(function (el) {
+              el.hidden = !set[el.getAttribute('data-app-badge')];
+            });
+          }).catch(function () {});
+      }).catch(function () {});
+    }
   }
 
   function openCreateUserModal() {
@@ -5043,18 +5061,25 @@
     }
   }
 
+  function isInstalledAppMode() {
+    return (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      Boolean(typeof window !== 'undefined' && window.navigator && window.navigator.standalone);
+  }
+
   function recordLoginLogNonBlocking(user, forceLog) {
     if (!user) return;
+    var isPwa = isInstalledAppMode();
     try {
-      if (!forceLog && sessionStorage.getItem('login_logged_uid') === user.id) return;
-      sessionStorage.setItem('login_logged_uid', user.id);
+      var key = user.id + ':' + (isPwa ? 'pwa' : 'web');
+      if (!forceLog && sessionStorage.getItem('login_logged_uid') === key) return;
+      sessionStorage.setItem('login_logged_uid', key);
     } catch (_) {}
     Store.getAuthToken().then(function (token) {
       if (!token) return;
       fetch('/api/auth/login-log', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-        body: JSON.stringify({})
+        body: JSON.stringify({ is_pwa: isPwa })
       }).catch(function () {});
     }).catch(function () {});
   }
@@ -5078,10 +5103,16 @@
       var logs = data.logs || [];
       var logsHtml = logs.length
         ? logs.map(function (l) {
+            var modeBadge = l.is_pwa
+              ? '<span class="px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-semibold">App (PWA)</span>'
+              : '<span class="px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px] font-medium">Browser</span>';
             return '<div class="p-sm rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-sm">' +
               '<div class="min-w-0">' +
-                '<div class="text-[12.5px] font-semibold text-slate-900 tabular-nums">' + escapeHtml(l.logged_in_ist) + ' IST</div>' +
-                '<div class="text-[11px] text-slate-500">' + escapeHtml(l.device) + ' &bull; IP: ' + escapeHtml(l.ip_address) + '</div>' +
+                '<div class="flex items-center gap-xs flex-wrap">' +
+                  '<span class="text-[12.5px] font-semibold text-slate-900 tabular-nums">' + escapeHtml(l.logged_in_ist) + ' IST</span>' +
+                  modeBadge +
+                '</div>' +
+                '<div class="text-[11px] text-slate-500 mt-0.5">' + escapeHtml(l.device) + ' &bull; IP: ' + escapeHtml(l.ip_address) + '</div>' +
               '</div>' +
               '<span class="text-[11px] text-slate-500 shrink-0">' + escapeHtml(formatRelativeTime(l.logged_in_at)) + '</span>' +
             '</div>';
