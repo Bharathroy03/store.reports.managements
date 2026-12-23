@@ -1783,6 +1783,29 @@
     };
   }
 
+  var reportsSubTab = 'tracker';
+
+  function setReportsSubTab(tabKey) {
+    reportsSubTab = tabKey === 'analytics' ? 'analytics' : 'tracker';
+    var canManage = Store.canManageTasks();
+    if ($('reports-subtabs')) {
+      $('reports-subtabs').hidden = !canManage;
+      $('reports-subtabs').querySelectorAll('[data-rep-tab]').forEach(function (btn) {
+        var active = btn.getAttribute('data-rep-tab') === reportsSubTab;
+        btn.className = active
+          ? 'py-2 px-3 rounded-lg text-[13px] font-semibold bg-white text-slate-900 shadow-sm transition-all cursor-pointer'
+          : 'py-2 px-3 rounded-lg text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer';
+      });
+    }
+    if (!canManage) {
+      if ($('slot-export-tracker-section')) $('slot-export-tracker-section').hidden = true;
+      if ($('reports-analytics-pane')) $('reports-analytics-pane').hidden = false;
+      return;
+    }
+    if ($('slot-export-tracker-section')) $('slot-export-tracker-section').hidden = reportsSubTab !== 'tracker';
+    if ($('reports-analytics-pane')) $('reports-analytics-pane').hidden = reportsSubTab !== 'analytics';
+  }
+
   // --- VIEW: REPORTS (Visible to Members by default; edit/create buttons hidden unless permitted!) ---
   function renderReportsView() {
     var forms = Store.getForms();
@@ -1800,14 +1823,12 @@
     }
 
     var canManage = Store.canManageTasks();
-    if ($('slot-export-tracker-section')) {
-      $('slot-export-tracker-section').hidden = !canManage;
-      if (canManage) {
-        if ($('slot-tracker-date') && !$('slot-tracker-date').value) {
-          $('slot-tracker-date').value = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-        }
-        loadSlotExportTracker();
+    setReportsSubTab(reportsSubTab);
+    if (canManage) {
+      if ($('slot-tracker-date') && !$('slot-tracker-date').value) {
+        $('slot-tracker-date').value = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
       }
+      loadSlotExportTracker();
     }
 
     var isAdmin = Store.isAdmin();
@@ -4280,9 +4301,8 @@
 
   function resetAlertEditor() {
     alertEditorState.editingId = null;
-    if ($('alert-editor-heading')) $('alert-editor-heading').textContent = 'Create Alert';
+    if ($('alert-editor-heading')) $('alert-editor-heading').textContent = 'Alerts';
     if ($('alert-submit-btn')) $('alert-submit-btn').textContent = 'Publish Alert';
-    if ($('alert-cancel-edit-btn')) $('alert-cancel-edit-btn').hidden = true;
     if ($('alert-title-input')) $('alert-title-input').value = '';
     if ($('alert-message-input')) $('alert-message-input').value = '';
     if ($('alert-target-select')) $('alert-target-select').value = 'all';
@@ -4290,6 +4310,7 @@
     if ($('alert-send-push-toggle')) $('alert-send-push-toggle').checked = true;
     setAlertStyleSelection('info');
     setAlertFrequencySelection(false);
+    setAlertEditorOpen(false);
   }
 
   function populateAlertStoreDropdown() {
@@ -4406,7 +4427,6 @@
         alertEditorState.editingId = id;
         $('alert-editor-heading').textContent = 'Edit Alert';
         $('alert-submit-btn').textContent = 'Update Alert';
-        $('alert-cancel-edit-btn').hidden = false;
         $('alert-title-input').value = item.title || '';
         $('alert-message-input').value = item.message || '';
         $('alert-target-select').value = item.target_role || 'all';
@@ -4417,6 +4437,7 @@
         $('alert-send-push-toggle').checked = item.send_push !== false;
         setAlertStyleSelection(item.style || 'info');
         setAlertFrequencySelection(!!item.is_repeatable);
+        setAlertEditorOpen(true);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       };
     });
@@ -4513,15 +4534,41 @@
     return res;
   }
 
+  function setAlertsSubTab(tabKey) {
+    var tab = tabKey === 'slots' ? 'slots' : 'alerts';
+    if ($('alerts-subtabs')) {
+      $('alerts-subtabs').querySelectorAll('[data-alert-tab]').forEach(function (btn) {
+        var active = btn.getAttribute('data-alert-tab') === tab;
+        btn.className = active
+          ? 'py-2 px-3 rounded-lg text-[13px] font-semibold bg-white text-slate-900 shadow-sm transition-all cursor-pointer'
+          : 'py-2 px-3 rounded-lg text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer';
+      });
+    }
+    if ($('alerts-pane-alerts')) $('alerts-pane-alerts').hidden = tab !== 'alerts';
+    if ($('alerts-pane-slots')) $('alerts-pane-slots').hidden = tab !== 'slots';
+  }
+
+  function setSlotEditorOpen(open) {
+    if ($('slot-editor-form-wrap')) $('slot-editor-form-wrap').hidden = !open;
+    if ($('toggle-slot-editor-btn')) $('toggle-slot-editor-btn').hidden = !!open;
+    if ($('slot-cancel-edit-btn')) $('slot-cancel-edit-btn').hidden = !open;
+  }
+
+  function setAlertEditorOpen(open) {
+    if ($('alert-editor-form-wrap')) $('alert-editor-form-wrap').hidden = !open;
+    if ($('toggle-alert-editor-btn')) $('toggle-alert-editor-btn').hidden = !!open;
+    if ($('alert-cancel-edit-btn')) $('alert-cancel-edit-btn').hidden = !open;
+  }
+
   function resetSlotEditor() {
     slotEditorState.editingId = null;
-    if ($('slot-editor-heading')) $('slot-editor-heading').textContent = 'Scorecard Slots (CRUD)';
+    if ($('slot-editor-heading')) $('slot-editor-heading').textContent = 'Scorecard Slots';
     if ($('slot-submit-btn')) $('slot-submit-btn').textContent = 'Add Slot';
-    if ($('slot-cancel-edit-btn')) $('slot-cancel-edit-btn').hidden = true;
     if ($('slot-label-input')) $('slot-label-input').value = '';
     set12HrTimeValue('slot-start', '12:00');
     set12HrTimeValue('slot-end', '13:59');
     if ($('slot-active-toggle')) $('slot-active-toggle').checked = true;
+    setSlotEditorOpen(false);
   }
 
   async function loadAdminSlots() {
@@ -4600,11 +4647,11 @@
         slotEditorState.editingId = id;
         $('slot-editor-heading').textContent = 'Edit Scorecard Slot';
         $('slot-submit-btn').textContent = 'Update Slot';
-        $('slot-cancel-edit-btn').hidden = false;
         $('slot-label-input').value = item.label || '';
         set12HrTimeValue('slot-start', item.start_time || '12:00');
         set12HrTimeValue('slot-end', item.end_time || '13:59');
         $('slot-active-toggle').checked = item.is_active !== false;
+        setSlotEditorOpen(true);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       };
     });
@@ -4805,6 +4852,28 @@
   }
 
   function initNotificationsSystem() {
+    if ($('reports-subtabs')) {
+      $('reports-subtabs').querySelectorAll('[data-rep-tab]').forEach(function (btn) {
+        btn.onclick = function () { setReportsSubTab(btn.getAttribute('data-rep-tab')); };
+      });
+    }
+    if ($('alerts-subtabs')) {
+      $('alerts-subtabs').querySelectorAll('[data-alert-tab]').forEach(function (btn) {
+        btn.onclick = function () { setAlertsSubTab(btn.getAttribute('data-alert-tab')); };
+      });
+    }
+    if ($('toggle-slot-editor-btn')) {
+      $('toggle-slot-editor-btn').onclick = function () {
+        resetSlotEditor();
+        setSlotEditorOpen(true);
+      };
+    }
+    if ($('toggle-alert-editor-btn')) {
+      $('toggle-alert-editor-btn').onclick = function () {
+        resetAlertEditor();
+        setAlertEditorOpen(true);
+      };
+    }
     if ($('slot-cancel-edit-btn')) {
       $('slot-cancel-edit-btn').onclick = resetSlotEditor;
     }

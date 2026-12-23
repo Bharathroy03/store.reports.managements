@@ -397,6 +397,11 @@
           </a>
         </div>
 
+        <div id="reports-subtabs" hidden class="grid grid-cols-2 gap-xs p-1 rounded-xl bg-slate-200/70 no-print">
+          <button type="button" data-rep-tab="tracker" class="py-2 px-3 rounded-lg text-[13px] font-semibold bg-white text-slate-900 shadow-sm transition-all cursor-pointer">Slot Tracker</button>
+          <button type="button" data-rep-tab="analytics" class="py-2 px-3 rounded-lg text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer">Form Analytics</button>
+        </div>
+
         <!-- 5-Slot Scorecard Export Tracker (Admin & ASM Only) -->
         <section id="slot-export-tracker-section" hidden aria-label="Slot Export Tracker" class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md sm:p-lg shadow-sm flex flex-col gap-md no-print">
           <div class="flex flex-wrap items-center justify-between gap-sm">
@@ -429,6 +434,7 @@
           </div>
         </section>
 
+        <div id="reports-analytics-pane" class="flex flex-col gap-lg">
         <section aria-label="Report filters" class="w-full flex flex-col sm:flex-row gap-sm">
           <select id="report-form-selector" aria-label="Select Form" class="flex-1 min-w-0 px-md py-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant font-body text-label-lg text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"></select>
           <select id="report-date-selector" aria-label="Date range" class="sm:w-48 shrink-0 px-md py-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant font-body text-label-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 tabular-nums">
@@ -502,6 +508,7 @@
         </article>
 
         <!-- Local-Only Report Generator (never saved to Supabase) -->
+        </div>
       </section>
 
       <!-- VIEW 5: REPORT FORMAT SETUP (Admin Only) -->
@@ -646,112 +653,134 @@
 
       <!-- VIEW 6B: ADMIN ALERTS & SLOTS MANAGEMENT -->
       <section id="view-alerts" hidden class="app-view flex flex-col gap-lg">
-        <div class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-lg shadow-sm flex flex-col gap-md">
-          <div class="flex items-center justify-between gap-sm">
-            <div>
-              <h2 id="slot-editor-heading" class="font-headline text-title-md text-light-on-surface">Scorecard Slots (CRUD)</h2>
-              <p class="text-[12px] text-light-on-surface-variant">Create, edit, pause, or delete the daily IST scorecard windows tracked in Reports.</p>
-            </div>
-            <button id="slot-cancel-edit-btn" type="button" hidden class="btn btn-secondary btn-sm">Cancel Edit</button>
-          </div>
-          <form id="slot-editor-form" class="grid grid-cols-1 sm:grid-cols-2 gap-md items-end">
-            <label class="flex flex-col gap-xs sm:col-span-2">
-              <span class="text-label-md text-light-on-surface">Slot Label</span>
-              <input id="slot-label-input" type="text" required maxlength="80" placeholder="e.g., Afternoon Slot (2:00–3:59 PM)" class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md">
-            </label>
-            <div class="flex flex-col gap-xs">
-              <span class="text-label-md text-light-on-surface">Start Time (12-Hr IST)</span>
-              <input id="slot-start-input" type="hidden" value="12:00">
-              <div class="grid grid-cols-3 gap-xs">
-                <select id="slot-start-hr" aria-label="Start Hour"></select>
-                <select id="slot-start-min" aria-label="Start Minute"></select>
-                <select id="slot-start-ampm" aria-label="Start AM/PM"><option value="AM">AM</option><option value="PM" selected>PM</option></select>
-              </div>
-            </div>
-            <div class="flex flex-col gap-xs">
-              <span class="text-label-md text-light-on-surface">End Time (12-Hr IST)</span>
-              <input id="slot-end-input" type="hidden" value="13:59">
-              <div class="grid grid-cols-3 gap-xs">
-                <select id="slot-end-hr" aria-label="End Hour"></select>
-                <select id="slot-end-min" aria-label="End Minute"></select>
-                <select id="slot-end-ampm" aria-label="End AM/PM"><option value="AM">AM</option><option value="PM" selected>PM</option></select>
-              </div>
-            </div>
-            <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-sm pt-xs">
-              <label class="inline-flex items-center gap-xs text-body-sm text-slate-700 cursor-pointer">
-                <input id="slot-active-toggle" type="checkbox" checked class="w-4 h-4 rounded border-slate-300 text-blue-600">
-                <span>Active Slot</span>
-              </label>
-              <button id="slot-submit-btn" type="submit" class="btn btn-primary btn-md">Add Slot</button>
-            </div>
-          </form>
-          <div id="admin-slots-list" class="flex flex-col gap-xs pt-xs border-t border-slate-100"></div>
+        <div id="alerts-subtabs" class="grid grid-cols-2 gap-xs p-1 rounded-xl bg-slate-200/70">
+          <button type="button" data-alert-tab="alerts" class="py-2 px-3 rounded-lg text-[13px] font-semibold bg-white text-slate-900 shadow-sm transition-all cursor-pointer">Alerts</button>
+          <button type="button" data-alert-tab="slots" class="py-2 px-3 rounded-lg text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer">Scorecard Slots</button>
         </div>
 
-        <div class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-lg shadow-sm flex flex-col gap-md">
-          <div class="flex items-center justify-between gap-sm">
-            <div>
-              <h2 id="alert-editor-heading" class="font-headline text-title-md text-light-on-surface">Create Alert</h2>
-              <p class="text-[12px] text-light-on-surface-variant">Publish role-targeted alerts &amp; optional lock-screen push notifications.</p>
-            </div>
-            <button id="alert-cancel-edit-btn" type="button" hidden class="btn btn-secondary btn-sm">Cancel Edit</button>
-          </div>
-          <form id="alert-editor-form" class="flex flex-col gap-md">
-            <label class="flex flex-col gap-xs">
-              <span class="text-label-md text-light-on-surface">Alert Title</span>
-              <input id="alert-title-input" name="title" type="text" required maxlength="120" placeholder="e.g., Evening Scorecard Cutoff" class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md">
-            </label>
-            <label class="flex flex-col gap-xs">
-              <span class="text-label-md text-light-on-surface">Message</span>
-              <textarea id="alert-message-input" name="message" rows="3" required maxlength="1000" placeholder="Write clear instructions for your team..." class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md"></textarea>
-            </label>
-            <div class="flex flex-col gap-xs">
-              <span class="text-label-md text-light-on-surface">Notification Style</span>
-              <div id="alert-style-pills" class="flex flex-wrap gap-xs">
-                <button type="button" data-alert-style="info" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-blue-50 text-blue-700 border-blue-300 ring-2 ring-blue-500/20">Info (Blue)</button>
-                <button type="button" data-alert-style="warning" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Warning (Amber)</button>
-                <button type="button" data-alert-style="urgent" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Urgent (Red)</button>
-              </div>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-md">
-              <label class="flex flex-col gap-xs">
-                <span class="text-label-md text-light-on-surface">Target Audience</span>
-                <select id="alert-target-select" name="targetRole" class="w-full">
-                  <option value="all">All Users</option>
-                  <option value="store_manager">All Store Managers</option>
-                  <option value="asm">All Area Sales Managers</option>
-                  <option value="specific_user">Specific Store</option>
-                </select>
-              </label>
-              <label id="alert-user-wrap" hidden class="flex flex-col gap-xs">
-                <span class="text-label-md text-light-on-surface">Select Store</span>
-                <select id="alert-user-select" name="targetUserId" class="w-full"></select>
-              </label>
-            </div>
-            <div class="flex flex-col gap-xs">
-              <span class="text-label-md text-light-on-surface">Alert Frequency</span>
-              <div id="alert-frequency-pills" class="flex flex-wrap gap-xs">
-                <button type="button" data-alert-repeat="false" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-blue-50 text-blue-700 border-blue-300 ring-2 ring-blue-500/20">One-Time Alert</button>
-                <button type="button" data-alert-repeat="true" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Repeatable Alert (Every Slot)</button>
-              </div>
-            </div>
-            <label class="flex items-center justify-between gap-md p-sm rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+        <div id="alerts-pane-slots" hidden class="flex flex-col gap-md">
+          <div class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-md sm:p-lg shadow-sm flex flex-col gap-md">
+            <div class="flex flex-wrap items-center justify-between gap-sm">
               <div>
-                <div class="text-label-md text-slate-800">Send Lock-Screen Push</div>
-                <div class="text-[11px] text-slate-500">Also dispatch native Web Push alerts to subscribed devices.</div>
+                <h2 id="slot-editor-heading" class="font-headline text-title-md text-light-on-surface">Scorecard Slots</h2>
+                <p class="text-[12px] text-light-on-surface-variant">Manage the daily IST scorecard windows tracked in Reports.</p>
               </div>
-              <input id="alert-send-push-toggle" name="sendPush" type="checkbox" checked class="w-5 h-5 rounded border-slate-300 text-blue-600">
-            </label>
-            <button id="alert-submit-btn" type="submit" class="btn btn-primary btn-lg btn-block">Publish Alert</button>
-          </form>
+              <div class="flex items-center gap-xs">
+                <button id="slot-cancel-edit-btn" type="button" hidden class="btn btn-secondary btn-sm">Cancel</button>
+                <button id="toggle-slot-editor-btn" type="button" class="btn btn-primary btn-sm">
+                  <span class="material-symbols-outlined text-body-md">add</span>
+                  <span id="toggle-slot-editor-label">Add New Slot</span>
+                </button>
+              </div>
+            </div>
+            <div id="slot-editor-form-wrap" hidden class="pt-sm border-t border-slate-100 animate-fade-slide">
+              <form id="slot-editor-form" class="grid grid-cols-1 sm:grid-cols-2 gap-md items-end">
+                <label class="flex flex-col gap-xs sm:col-span-2">
+                  <span class="text-label-md text-light-on-surface">Slot Label</span>
+                  <input id="slot-label-input" type="text" required maxlength="80" placeholder="e.g., Afternoon Slot (2:00–3:59 PM)" class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md">
+                </label>
+                <div class="flex flex-col gap-xs">
+                  <span class="text-label-md text-light-on-surface">Start Time (12-Hr IST)</span>
+                  <input id="slot-start-input" type="hidden" value="12:00">
+                  <div class="grid grid-cols-3 gap-xs">
+                    <select id="slot-start-hr" aria-label="Start Hour"></select>
+                    <select id="slot-start-min" aria-label="Start Minute"></select>
+                    <select id="slot-start-ampm" aria-label="Start AM/PM"><option value="AM">AM</option><option value="PM" selected>PM</option></select>
+                  </div>
+                </div>
+                <div class="flex flex-col gap-xs">
+                  <span class="text-label-md text-light-on-surface">End Time (12-Hr IST)</span>
+                  <input id="slot-end-input" type="hidden" value="13:59">
+                  <div class="grid grid-cols-3 gap-xs">
+                    <select id="slot-end-hr" aria-label="End Hour"></select>
+                    <select id="slot-end-min" aria-label="End Minute"></select>
+                    <select id="slot-end-ampm" aria-label="End AM/PM"><option value="AM">AM</option><option value="PM" selected>PM</option></select>
+                  </div>
+                </div>
+                <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-sm pt-xs">
+                  <label class="inline-flex items-center gap-xs text-body-sm text-slate-700 cursor-pointer">
+                    <input id="slot-active-toggle" type="checkbox" checked class="w-4 h-4 rounded border-slate-300 text-blue-600">
+                    <span>Active Slot</span>
+                  </label>
+                  <button id="slot-submit-btn" type="submit" class="btn btn-primary btn-md">Add Slot</button>
+                </div>
+              </form>
+            </div>
+            <div id="admin-slots-list" class="flex flex-col gap-xs pt-xs border-t border-slate-100"></div>
+          </div>
         </div>
 
-        <div class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-lg shadow-sm flex flex-col gap-md">
-          <div class="flex items-center justify-between gap-sm">
-            <h3 class="font-headline text-title-md text-light-on-surface">Manage Existing Alerts</h3>
-            <span class="text-[11px] text-light-on-surface-variant">Auto-cleans after 30 days</span>
+        <div id="alerts-pane-alerts" class="flex flex-col gap-md">
+          <div class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-md sm:p-lg shadow-sm flex flex-col gap-md">
+            <div class="flex flex-wrap items-center justify-between gap-sm">
+              <div>
+                <h2 id="alert-editor-heading" class="font-headline text-title-md text-light-on-surface">Alerts</h2>
+                <p class="text-[12px] text-light-on-surface-variant">Publish role-targeted alerts &amp; optional lock-screen push notifications.</p>
+              </div>
+              <div class="flex items-center gap-xs">
+                <button id="alert-cancel-edit-btn" type="button" hidden class="btn btn-secondary btn-sm">Cancel</button>
+                <button id="toggle-alert-editor-btn" type="button" class="btn btn-primary btn-sm">
+                  <span class="material-symbols-outlined text-body-md">add</span>
+                  <span id="toggle-alert-editor-label">Create Alert</span>
+                </button>
+              </div>
+            </div>
+            <div id="alert-editor-form-wrap" hidden class="pt-sm border-t border-slate-100 animate-fade-slide">
+              <form id="alert-editor-form" class="flex flex-col gap-md">
+                <label class="flex flex-col gap-xs">
+                  <span class="text-label-md text-light-on-surface">Alert Title</span>
+                  <input id="alert-title-input" name="title" type="text" required maxlength="120" placeholder="e.g., Evening Scorecard Cutoff" class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md">
+                </label>
+                <label class="flex flex-col gap-xs">
+                  <span class="text-label-md text-light-on-surface">Message</span>
+                  <textarea id="alert-message-input" name="message" rows="3" required maxlength="1000" placeholder="Write clear instructions for your team..." class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md"></textarea>
+                </label>
+                <div class="flex flex-col gap-xs">
+                  <span class="text-label-md text-light-on-surface">Notification Style</span>
+                  <div id="alert-style-pills" class="flex flex-wrap gap-xs">
+                    <button type="button" data-alert-style="info" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-blue-50 text-blue-700 border-blue-300 ring-2 ring-blue-500/20">Info (Blue)</button>
+                    <button type="button" data-alert-style="warning" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Warning (Amber)</button>
+                    <button type="button" data-alert-style="urgent" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Urgent (Red)</button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-md">
+                  <label class="flex flex-col gap-xs">
+                    <span class="text-label-md text-light-on-surface">Target Audience</span>
+                    <select id="alert-target-select" name="targetRole" class="w-full">
+                      <option value="all">All Users</option>
+                      <option value="store_manager">All Store Managers</option>
+                      <option value="asm">All Area Sales Managers</option>
+                      <option value="specific_user">Specific Store</option>
+                    </select>
+                  </label>
+                  <label id="alert-user-wrap" hidden class="flex flex-col gap-xs">
+                    <span class="text-label-md text-light-on-surface">Select Store</span>
+                    <select id="alert-user-select" name="targetUserId" class="w-full"></select>
+                  </label>
+                </div>
+                <div class="flex flex-col gap-xs">
+                  <span class="text-label-md text-light-on-surface">Alert Frequency</span>
+                  <div id="alert-frequency-pills" class="flex flex-wrap gap-xs">
+                    <button type="button" data-alert-repeat="false" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-blue-50 text-blue-700 border-blue-300 ring-2 ring-blue-500/20">One-Time Alert</button>
+                    <button type="button" data-alert-repeat="true" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Repeatable Alert (Every Slot)</button>
+                  </div>
+                </div>
+                <label class="flex items-center justify-between gap-md p-sm rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+                  <div>
+                    <div class="text-label-md text-slate-800">Send Lock-Screen Push</div>
+                    <div class="text-[11px] text-slate-500">Also dispatch native Web Push alerts to subscribed devices.</div>
+                  </div>
+                  <input id="alert-send-push-toggle" name="sendPush" type="checkbox" checked class="w-5 h-5 rounded border-slate-300 text-blue-600">
+                </label>
+                <button id="alert-submit-btn" type="submit" class="btn btn-primary btn-lg btn-block">Publish Alert</button>
+              </form>
+            </div>
+            <div class="flex items-center justify-between gap-sm pt-xs border-t border-slate-100">
+              <h3 class="font-headline text-label-lg text-light-on-surface">Existing Alerts</h3>
+              <span class="text-[11px] text-light-on-surface-variant">Auto-cleans after 30 days</span>
+            </div>
+            <div id="admin-alerts-list" class="flex flex-col gap-sm"></div>
           </div>
-          <div id="admin-alerts-list" class="flex flex-col gap-sm"></div>
         </div>
       </section>
 
