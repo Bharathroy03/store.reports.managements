@@ -1376,7 +1376,7 @@
       var isChoice = ['Dropdown', 'Multiple Choice', 'Checkboxes'].indexOf(q.type) >= 0;
       var optionsHtml = isChoice
         ? '<label class="flex flex-col gap-xs"><span class="text-label-sm text-light-on-surface-variant">Options (comma separated)</span>' +
-          '<input data-q-field="options" data-q-index="' + idx + '" type="text" maxlength="500" value="' + escapeHtml((q.options || []).join(', ')) + '" placeholder="Option 1, Option 2" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm focus:outline-none focus:border-light-primary"></label>'
+          '<input data-q-field="options" data-q-index="' + idx + '" type="text" maxlength="500" value="' + escapeHtml((q.options || []).join(', ')) + '" placeholder="Comma-separated options" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm focus:outline-none focus:border-light-primary"></label>'
         : '<div class="px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm text-light-on-surface-variant">' +
           escapeHtml(q.type) + ' input' +
           '</div>';
@@ -2103,7 +2103,7 @@
     openModal('Set Manager WhatsApp',
       '<form id="inline-wa-form" class="flex flex-col gap-md">' +
         '<div class="text-body-sm text-light-on-surface-variant">Store: <strong>' + escapeHtml(storeName || 'Store') + '</strong></div>' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Manager WhatsApp Number (10-digit or with 91)</span><input name="phone" type="tel" required maxlength="15" placeholder="9876543210" class="w-full px-md py-sm rounded-lg border border-light-outline-variant tabular-nums"></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Manager WhatsApp Number (10-digit or with 91)</span><input name="phone" type="tel" required maxlength="15" placeholder="WhatsApp number" class="w-full px-md py-sm rounded-lg border border-light-outline-variant tabular-nums"></label>' +
         '<button type="submit" id="inline-wa-save-btn" class="btn btn-primary btn-lg btn-block">Save WhatsApp Number</button>' +
       '</form>'
     );
@@ -2452,7 +2452,7 @@
           return (
             '<div draggable="true" data-rf-row="' + idx + '" class="flex flex-wrap sm:flex-nowrap items-center gap-xs sm:gap-sm px-sm sm:px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant transition-all">' +
               '<span class="material-symbols-outlined text-title-md text-slate-400 shrink-0 cursor-grab active:cursor-grabbing select-none" title="Drag to reorder">drag_indicator</span>' +
-              '<input data-rf-index="' + idx + '" data-rf-prop="name" type="text" maxlength="80" value="' + escapeHtml(f.name) + '" placeholder="Enter field name (e.g., Focus Model)" class="flex-1 min-w-[150px] bg-white px-sm py-1.5 rounded-lg border border-slate-200 text-body-sm text-light-on-surface">' +
+              '<input data-rf-index="' + idx + '" data-rf-prop="name" type="text" maxlength="80" value="' + escapeHtml(f.name) + '" placeholder="Field name" class="flex-1 min-w-[150px] bg-white px-sm py-1.5 rounded-lg border border-slate-200 text-body-sm text-light-on-surface">' +
               '<div class="w-32 shrink-0">' +
                 '<select data-rf-index="' + idx + '" data-rf-prop="type" class="w-full">' +
                   '<option value="Text"' + (f.type === 'Text' ? ' selected' : '') + '>Text</option>' +
@@ -2837,8 +2837,8 @@
     openModal('Create Store User',
       '<form id="admin-create-user-form" class="flex flex-col gap-md">' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Store Name / Name</span><input name="name" type="text" required maxlength="80" placeholder="Enter store or manager name" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Email Address</span><input name="email" type="email" required maxlength="254" placeholder="store@company.com" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Manager WhatsApp Number (optional)</span><input name="whatsappNumber" type="tel" maxlength="15" placeholder="9876543210 (auto-adds 91)" class="w-full px-md py-sm rounded-lg border border-light-outline-variant tabular-nums"></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Email Address</span><input name="email" type="email" required maxlength="254" placeholder="Email address" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Manager WhatsApp Number (optional)</span><input name="whatsappNumber" type="tel" maxlength="15" placeholder="WhatsApp number" class="w-full px-md py-sm rounded-lg border border-light-outline-variant tabular-nums"></label>' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Password (min 8 chars)</span><input name="password" type="password" required minlength="8" maxlength="128" placeholder="Temporary password" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Role</span><select id="cu-role" name="role" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"><option value="store_manager" selected>Store Manager</option><option value="asm">Area Sales Manager</option><option value="admin">Admin</option></select></label>' +
         '<div class="flex flex-col gap-xs"><span class="text-label-md">Allowed Pages</span><div id="cu-pages-wrap">' + renderPageCheckboxGrid(defaultPages, false) + '</div></div>' +
@@ -2905,7 +2905,7 @@
       '<form id="admin-edit-user-form" class="flex flex-col gap-md">' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Store Name / Name</span><input name="name" type="text" required maxlength="80" value="' + escapeHtml(u.name) + '" placeholder="Enter store or manager name" class="w-full px-md py-sm rounded-lg border border-light-outline-variant"></label>' +
         '<div class="text-body-sm text-light-on-surface-variant">Email: <strong>' + escapeHtml(u.email) + '</strong></div>' +
-        '<label class="flex flex-col gap-xs"><span class="text-label-md">Manager WhatsApp Number</span><input name="whatsappNumber" type="tel" maxlength="15" value="' + escapeHtml(u.whatsappNumber || '') + '" placeholder="9876543210 (auto-adds 91)" class="w-full px-md py-sm rounded-lg border border-light-outline-variant tabular-nums"></label>' +
+        '<label class="flex flex-col gap-xs"><span class="text-label-md">Manager WhatsApp Number</span><input name="whatsappNumber" type="tel" maxlength="15" value="' + escapeHtml(u.whatsappNumber || '') + '" placeholder="WhatsApp number" class="w-full px-md py-sm rounded-lg border border-light-outline-variant tabular-nums"></label>' +
         '<label class="flex flex-col gap-xs"><span class="text-label-md">Role</span><select id="eu-role" name="role" ' + (isSelf ? 'disabled' : '') + ' class="w-full px-md py-sm rounded-lg border border-light-outline-variant"><option value="store_manager"' + (u.role === 'store_manager' ? ' selected' : '') + '>Store Manager</option><option value="asm"' + (u.role === 'asm' ? ' selected' : '') + '>Area Sales Manager</option><option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>Admin</option></select></label>' +
         '<div class="flex flex-col gap-xs"><span class="text-label-md">Allowed Pages (updates live!)</span><div id="eu-pages-wrap">' + renderPageCheckboxGrid(u.allowedPages || [], u.role === 'admin') + '</div></div>' +
         '<button type="submit" id="eu-submit-btn" class="btn btn-primary btn-lg btn-block">Save Changes</button>' +
@@ -3681,8 +3681,8 @@
         if (!Store.isAdmin()) return;
         openModal('Bulk Update Store Numbers',
           '<form id="bulk-wa-form" class="flex flex-col gap-md">' +
-            '<p class="text-body-sm text-light-on-surface-variant">Paste one store per line in format <strong>Store Name, 9876543210</strong>. 10-digit numbers automatically get <strong>91</strong> prefixed.</p>' +
-            '<textarea name="rawText" rows="7" required placeholder="Bagepalli - 1, 9876543210&#10;Chikkaballapur - 1, 9876543211" class="w-full px-md py-sm rounded-lg border border-light-outline-variant font-mono text-[12px]"></textarea>' +
+            '<p class="text-body-sm text-light-on-surface-variant">Paste one store per line in format <strong>Store Name, Number</strong>. 10-digit numbers automatically get <strong>91</strong> prefixed.</p>' +
+            '<textarea name="rawText" rows="7" required placeholder="Store Name, Number" class="w-full px-md py-sm rounded-lg border border-light-outline-variant font-mono text-[12px]"></textarea>' +
             '<button type="submit" id="bulk-wa-submit-btn" class="btn btn-primary btn-lg btn-block">Save All Store Numbers</button>' +
           '</form>'
         );
