@@ -2211,7 +2211,10 @@
       var targetSlot = data.target_slot || slots[0];
       var pendingNames = stores
         .filter(function (st) { return st.target_slot_status !== 'completed'; })
-        .map(function (st) { return st.store_name || 'Store'; });
+        .map(function (st) {
+          var wa = String(st.whatsapp_number || '').replace(/\D+/g, '');
+          return wa ? ('@' + wa) : (st.store_name || 'Store');
+        });
       var shareCaption = pendingNames.length
         ? ('still ' + pendingNames.length + ' stores ' + targetSlot.label + ' pending pls share fast\n\n' + pendingNames.join('\n'))
         : ('All stores ' + targetSlot.label + ' completed!');
