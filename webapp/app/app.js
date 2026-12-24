@@ -2219,7 +2219,7 @@
           var name = st.store_name || 'Store';
           var rawNum = String(st.whatsapp_number || '').replace(/\D+/g, '');
           var dispNum = (rawNum.length === 12 && rawNum.indexOf('91') === 0) ? rawNum.slice(2) : rawNum;
-          return dispNum ? (name + ' - ' + dispNum) : name;
+          return dispNum ? (name + ' - @' + dispNum) : name;
         });
       var shareCaption = pendingLines.length
         ? ('still ' + pendingLines.length + ' stores ' + targetSlot.label + ' pending pls share fast\n\n' + pendingLines.join('\n'))
