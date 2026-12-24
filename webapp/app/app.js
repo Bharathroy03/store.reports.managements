@@ -1147,24 +1147,35 @@
     }
 
     if (appState.respView === 'summary') {
-      var summaryKeys = Object.keys(data.summary || {});
-      if (!summaryKeys.length) {
-        container.innerHTML = '<div class="p-lg text-center text-body-sm text-light-on-surface-variant bg-light-surface-container-lowest rounded-lg border border-light-outline-variant">No Dropdown / Multiple Choice / Checkbox questions to summarize. Switch to <strong>Table</strong> view to inspect all ' + data.responses.length + ' responses.</div>';
-        return;
-      }
-      container.innerHTML = summaryKeys.map(function (qId) {
-        var item = data.summary[qId];
-        var bars = (item.options || []).map(function (o) {
-          return '<div class="flex flex-col gap-1">' +
-            '<div class="flex justify-between text-body-sm"><span>' + escapeHtml(o.label) + '</span><span class="font-semibold tabular-nums">' + o.count + ' (' + o.pct + '%)</span></div>' +
-            '<div class="w-full h-2 rounded-full bg-light-surface overflow-hidden"><div class="h-full bg-light-primary" style="width:' + o.pct + '%"></div></div>' +
-          '</div>';
-        }).join('');
-        return '<article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg flex flex-col gap-sm shadow-sm">' +
-          '<h3 class="text-label-lg text-light-on-surface">' + escapeHtml(item.label) + '</h3>' +
-          (bars || '<p class="text-body-sm text-light-on-surface-variant">No answers yet.</p>') +
-        '</article>';
+      var countsByStore = {};
+      data.responses.forEach(function (r) {
+        var name = String(r.store_name || '').trim() || 'Unassigned';
+        countsByStore[name] = (countsByStore[name] || 0) + 1;
+      });
+      var storeRows = Object.keys(countsByStore).sort(function (a, b) {
+        return a.localeCompare(b, undefined, { sensitivity: 'base' });
+      });
+      var summaryRowsHtml = storeRows.map(function (storeName, idx) {
+        return '<tr class="border-b border-light-outline-variant hover:bg-slate-50/60">' +
+          '<td class="px-md py-sm text-body-sm text-light-on-surface-variant tabular-nums w-12">' + (idx + 1) + '</td>' +
+          '<td class="px-md py-sm text-body-sm font-medium text-light-on-surface">' + escapeHtml(storeName) + '</td>' +
+          '<td class="px-md py-sm text-body-sm font-semibold text-right text-light-on-surface tabular-nums">' + countsByStore[storeName] + '</td>' +
+        '</tr>';
       }).join('');
+      var totalRowHtml = '<tr class="bg-light-surface font-semibold">' +
+        '<td class="px-md py-sm text-body-sm text-light-on-surface" colspan="2">Total (' + storeRows.length + ' ' + (storeRows.length === 1 ? 'store' : 'stores') + ')</td>' +
+        '<td class="px-md py-sm text-body-sm text-right text-light-primary tabular-nums">' + data.responses.length + '</td>' +
+      '</tr>';
+      container.innerHTML = '<div class="table-scroll bg-light-surface-container-lowest border border-light-outline-variant rounded-lg shadow-sm">' +
+        '<table class="w-full border-collapse">' +
+          '<thead><tr>' +
+            '<th class="px-md py-sm text-left text-label-sm font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant w-12">#</th>' +
+            '<th class="px-md py-sm text-left text-label-sm font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant">Store Name</th>' +
+            '<th class="px-md py-sm text-right text-label-sm font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-variant whitespace-nowrap">Entries</th>' +
+          '</tr></thead>' +
+          '<tbody>' + summaryRowsHtml + totalRowHtml + '</tbody>' +
+        '</table>' +
+      '</div>';
       return;
     }
 
