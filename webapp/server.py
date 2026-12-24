@@ -2994,8 +2994,6 @@ def get_public_task(public_token: str) -> Tuple[Response, int]:
 
     if settings.get("isShareable") is False:
         return jsonify({"error": "This form is marked non-shareable. Please sign in to complete it."}), 403
-    if settings.get("priority") == "P2" and task.get("status") != "Completed":
-        return jsonify({"error": "First response for this P2 task must be submitted in the app before the share link can be used."}), 403
 
     return jsonify({
         "task_id": task.get("id"),
@@ -3064,8 +3062,6 @@ def submit_public_task(public_token: str) -> Tuple[Response, int]:
 
     if not settings["isShareable"]:
         return jsonify({"error": "This form is non-shareable. Please sign in to complete it."}), 403
-    if settings["priority"] == "P2" and task.get("status") != "Completed":
-        return jsonify({"error": "First response for this P2 task must be submitted in the app before the share link can be used."}), 403
     if not settings["isActive"]:
         return jsonify({"error": "This form is currently closed."}), 403
     if not settings["allowMultiple"] and task.get("status") == "Completed":

@@ -950,17 +950,15 @@
       var form = Store.getFormById(appState.trackerFormId);
       var formTitle = form ? form.title : 'Form';
       var isShareable = !form || !form.settings || form.settings.isShareable !== false;
-      var isP2 = !!(form && form.settings && form.settings.priority === 'P2');
       container.innerHTML = tasks.map(function (t) {
         var isDone = t.status === 'Completed';
-        var canShareTaskUrl = isShareable && !(isP2 && !isDone);
         var badge = isDone
           ? '<span class="px-sm py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold">Completed</span>'
           : '<span class="px-sm py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">Pending</span>';
         var meta = isDone && t.completed_at
           ? 'Submitted ' + new Date(t.completed_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })
           : 'Due ' + escapeHtml(formatDate(t.due_date));
-        var taskUrl = (canShareTaskUrl && t.public_token) ? (window.location.origin + '/t/' + t.public_token) : '';
+        var taskUrl = (isShareable && t.public_token) ? (window.location.origin + '/t/' + t.public_token) : '';
         var reminderMsg = taskUrl
           ? ('Hi ' + t.store_name + ', please complete your assigned task "' + formTitle + '" (Due: ' + formatDate(t.due_date) + ') using your direct store link: ' + taskUrl)
           : ('Reminder: Please complete "' + formTitle + '" for ' + t.store_name + (t.due_date ? ' (Due ' + t.due_date + ')' : '') + '.');
@@ -968,13 +966,11 @@
         var isAdmin = Store.isAdmin();
         var linkHtml = taskUrl
           ? '<div class="text-[11px] font-mono text-light-primary truncate mt-1">' + escapeHtml(taskUrl) + '</div>'
-          : (isP2 && !isDone && isShareable
-            ? '<div class="text-[11px] text-sky-700 mt-1">First response must be submitted in app before sharing link</div>'
-            : (!isShareable ? '<div class="text-[11px] text-light-on-surface-variant mt-1">Non-shareable form (login required)</div>' : ''));
+          : (!isShareable ? '<div class="text-[11px] text-light-on-surface-variant mt-1">Non-shareable form (login required)</div>' : '');
         var actionHtml =
           (taskUrl ? '<button type="button" data-copy-task-link="' + escapeHtml(taskUrl) + '" class="btn btn-secondary btn-sm text-[12px]">Copy Link</button>' : '') +
           (taskUrl ? '<button type="button" data-share-task-link="' + escapeHtml(taskUrl) + '" data-share-store="' + escapeHtml(t.store_name) + '" data-share-form="' + escapeHtml(formTitle) + '" data-share-due="' + escapeHtml(t.due_date || '') + '" class="btn btn-secondary btn-sm text-[12px]">Share</button>' : '') +
-          (canShareTaskUrl ? '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm text-[12px]">WhatsApp</a>' : '') +
+          (isShareable ? '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm text-[12px]">WhatsApp</a>' : '') +
           (isAdmin
             ? '<button type="button" data-tracker-hard-delete="' + escapeHtml(t.id) + '" class="btn btn-sm text-white text-[12px] hover:opacity-90" style="background:#DC2626;"><span class="material-symbols-outlined text-[14px]">delete_forever</span><span>Hard Delete</span></button>'
             : '');
@@ -1523,8 +1519,7 @@
         ? '<span class="inline-flex items-center px-sm py-xs rounded-full text-label-sm shrink-0 bg-sky-50 text-sky-700 border border-sky-200">P2 Optional</span>'
         : '<span class="inline-flex items-center px-sm py-xs rounded-full text-label-sm shrink-0 bg-rose-50 text-rose-700 border border-rose-200">P1 Mandatory</span>';
       var isShareable = !form || !form.settings || form.settings.isShareable !== false;
-      var canShareTaskUrl = isShareable && !(isP2 && !isDone);
-      var taskUrl = (canShareTaskUrl && task.publicToken) ? (window.location.origin + '/t/' + task.publicToken) : '';
+      var taskUrl = (isShareable && task.publicToken) ? (window.location.origin + '/t/' + task.publicToken) : '';
       var shareText = taskUrl
         ? ('Hi ' + storeName + ', please complete your assigned task "' + formTitle + '" (Due: ' + formatDate(task.dueDate) + ') using your direct store link: ' + taskUrl)
         : ('Reminder: Please complete "' + formTitle + '" for ' + storeName + ' (Due: ' + formatDate(task.dueDate) + ').');
@@ -1548,14 +1543,14 @@
               '<div class="flex flex-col min-w-0">' +
                 '<span class="text-body-sm text-light-on-surface truncate">' + escapeHtml(storeName) + '</span>' +
                 '<span class="text-label-sm text-light-on-surface-variant tabular-nums">Due ' + escapeHtml(formatDate(task.dueDate)) + '</span>' +
-                (taskUrl ? '<span class="text-[11px] font-mono text-light-primary truncate">' + escapeHtml(taskUrl) + '</span>' : (isP2 && !isDone ? '<span class="text-[11px] text-sky-700">Submit first response in app to unlock share link</span>' : '')) +
+                (taskUrl ? '<span class="text-[11px] font-mono text-light-primary truncate">' + escapeHtml(taskUrl) + '</span>' : '') +
               '</div>' +
             '</div>' +
             '<div class="flex flex-wrap items-center gap-xs shrink-0">' +
               '<button type="button" data-open-task="' + escapeHtml(task.id) + '" class="btn btn-outline-primary btn-sm">' + (isDone ? 'Fill Again' : 'Complete Task') + '</button>' +
               (taskUrl ? '<button type="button" data-copy-task-link="' + escapeHtml(taskUrl) + '" class="btn btn-secondary btn-sm">Copy Link</button>' : '') +
               (taskUrl ? '<button type="button" data-share-task-link="' + escapeHtml(taskUrl) + '" data-share-store="' + escapeHtml(storeName) + '" data-share-form="' + escapeHtml(formTitle) + '" data-share-due="' + escapeHtml(task.dueDate || '') + '" class="btn btn-secondary btn-sm">Share</button>' : '') +
-              (canManageTasks && canShareTaskUrl ? '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">WhatsApp</a>' : '') +
+              (canManageTasks && isShareable ? '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">WhatsApp</a>' : '') +
               (canManageTasks ? '<button type="button" data-delete-task="' + escapeHtml(task.id) + '" aria-label="Delete task" class="btn btn-sm bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">Archive</button>' : '') +
               (Store.isAdmin() ? '<button type="button" data-hard-delete-task="' + escapeHtml(task.id) + '" class="btn btn-sm text-white hover:opacity-90" style="background:#DC2626;"><span class="material-symbols-outlined text-[15px]">delete_forever</span><span>Hard Delete</span></button>' : '') +
             '</div>' +
