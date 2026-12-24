@@ -2396,8 +2396,8 @@
     $('format-fields-list').innerHTML = fields.length
       ? fields.map(function (f, idx) {
           return (
-            '<div class="flex flex-wrap sm:flex-nowrap items-center gap-xs sm:gap-sm px-sm sm:px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant">' +
-              '<span class="material-symbols-outlined text-title-md text-light-outline shrink-0">drag_indicator</span>' +
+            '<div draggable="true" data-rf-row="' + idx + '" class="flex flex-wrap sm:flex-nowrap items-center gap-xs sm:gap-sm px-sm sm:px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant transition-all">' +
+              '<span class="material-symbols-outlined text-title-md text-slate-400 shrink-0 cursor-grab active:cursor-grabbing select-none" title="Drag to reorder">drag_indicator</span>' +
               '<input data-rf-index="' + idx + '" data-rf-prop="name" type="text" maxlength="80" value="' + escapeHtml(f.name) + '" placeholder="Enter field name (e.g., Focus Model)" class="flex-1 min-w-[150px] bg-white px-sm py-1.5 rounded-lg border border-slate-200 text-body-sm text-light-on-surface">' +
               '<div class="w-32 shrink-0">' +
                 '<select data-rf-index="' + idx + '" data-rf-prop="type" class="w-full">' +
@@ -2406,7 +2406,11 @@
                   '<option value="Long Text"' + (f.type === 'Long Text' ? ' selected' : '') + '>Long Text</option>' +
                 '</select>' +
               '</div>' +
-              '<button type="button" data-rf-remove="' + idx + '" aria-label="Remove field" class="btn-icon btn-icon-danger shrink-0"><span class="material-symbols-outlined text-title-md">close</span></button>' +
+              '<div class="flex items-center gap-0.5 shrink-0">' +
+                '<button type="button" data-rf-move="-1" data-rf-pos="' + idx + '" ' + (idx === 0 ? 'disabled' : '') + ' aria-label="Move up" class="btn-icon disabled:opacity-30"><span class="material-symbols-outlined text-[18px]">arrow_upward</span></button>' +
+                '<button type="button" data-rf-move="1" data-rf-pos="' + idx + '" ' + (idx === fields.length - 1 ? 'disabled' : '') + ' aria-label="Move down" class="btn-icon disabled:opacity-30"><span class="material-symbols-outlined text-[18px]">arrow_downward</span></button>' +
+                '<button type="button" data-rf-remove="' + idx + '" aria-label="Remove field" class="btn-icon btn-icon-danger shrink-0"><span class="material-symbols-outlined text-title-md">close</span></button>' +
+              '</div>' +
             '</div>'
           );
         }).join('')
@@ -3422,10 +3426,63 @@
       appState.formatDraft.requiredFields[Number(idx)].type = e.target.value;
     });
     $('format-fields-list').addEventListener('click', function (e) {
+      var mv = e.target.closest('button[data-rf-move]');
+      if (mv) {
+        var pos = Number(mv.getAttribute('data-rf-pos'));
+        var dir = Number(mv.getAttribute('data-rf-move'));
+        var arr = appState.formatDraft.requiredFields;
+        var next = pos + dir;
+        if (next >= 0 && next < arr.length) {
+          var tmp = arr[pos];
+          arr[pos] = arr[next];
+          arr[next] = tmp;
+          renderFormatFields();
+        }
+        return;
+      }
       var rem = e.target.closest('button[data-rf-remove]');
       if (!rem) return;
       appState.formatDraft.requiredFields.splice(Number(rem.getAttribute('data-rf-remove')), 1);
       renderFormatFields();
+    });
+
+    var rfDragFrom = null;
+    $('format-fields-list').addEventListener('dragstart', function (e) {
+      var row = e.target.closest('[data-rf-row]');
+      if (!row) return;
+      rfDragFrom = Number(row.getAttribute('data-rf-row'));
+      row.classList.add('opacity-60');
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+    });
+    $('format-fields-list').addEventListener('dragover', function (e) {
+      var row = e.target.closest('[data-rf-row]');
+      if (!row || rfDragFrom === null) return;
+      e.preventDefault();
+      row.classList.add('border-blue-500', 'ring-2', 'ring-blue-500/20');
+    });
+    $('format-fields-list').addEventListener('dragleave', function (e) {
+      var row = e.target.closest('[data-rf-row]');
+      if (row) row.classList.remove('border-blue-500', 'ring-2', 'ring-blue-500/20');
+    });
+    $('format-fields-list').addEventListener('drop', function (e) {
+      var row = e.target.closest('[data-rf-row]');
+      if (!row || rfDragFrom === null) return;
+      e.preventDefault();
+      row.classList.remove('border-blue-500', 'ring-2', 'ring-blue-500/20');
+      var toIdx = Number(row.getAttribute('data-rf-row'));
+      if (toIdx !== rfDragFrom) {
+        var arr = appState.formatDraft.requiredFields;
+        var moved = arr.splice(rfDragFrom, 1)[0];
+        arr.splice(toIdx, 0, moved);
+        renderFormatFields();
+      }
+      rfDragFrom = null;
+    });
+    $('format-fields-list').addEventListener('dragend', function () {
+      rfDragFrom = null;
+      $('format-fields-list').querySelectorAll('[data-rf-row]').forEach(function (r) {
+        r.classList.remove('opacity-60', 'border-blue-500', 'ring-2', 'ring-blue-500/20');
+      });
     });
     $('toggle-include-kpi').addEventListener('click', function () {
       appState.formatDraft.includeKpi = !appState.formatDraft.includeKpi;
