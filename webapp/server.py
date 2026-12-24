@@ -1243,7 +1243,7 @@ def get_my_pending_tasks() -> Tuple[Response, int]:
         params={
             "assignee_id": f"eq.{ctx['caller_id']}",
             "status": "eq.Pending",
-            "select": "id,form_id,assignee_id,due_date,status,completed_at,created_at",
+            "select": "id,form_id,assignee_id,due_date,status,public_token,completed_at,created_at",
             "order": "due_date.asc",
         },
         headers=ctx["headers"],
@@ -1495,7 +1495,7 @@ def submit_form_response(form_id: str) -> Tuple[Response, int]:
         params={
             "assignee_id": f"eq.{ctx['caller_id']}",
             "status": "eq.Pending",
-            "select": "id,form_id,assignee_id,due_date,status,completed_at,created_at",
+            "select": "id,form_id,assignee_id,due_date,status,public_token,completed_at,created_at",
         },
         headers=ctx["headers"],
         timeout=10,
