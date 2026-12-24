@@ -357,6 +357,33 @@
                   </div>
                 </div>
               </label>
+
+              <div class="builder-setting-card animate-fade-slide">
+                <div class="flex items-center gap-sm min-w-0">
+                  <span class="builder-setting-icon bg-rose-100 text-rose-700" aria-hidden="true">
+                    <span class="material-symbols-outlined text-[18px]">fingerprint</span>
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-label-md text-light-on-surface font-semibold truncate">Restrict Duplicate Entries</div>
+                    <div class="text-[11px] text-light-on-surface-variant truncate">Block duplicate Primary Key values</div>
+                  </div>
+                </div>
+                <button id="builder-setting-restrict-dup" type="button" role="switch" aria-checked="true" aria-label="Restrict Duplicate Entries" class="builder-switch bg-light-primary">
+                  <span class="toggle-knob translate-x-5"></span>
+                </button>
+              </div>
+
+              <label id="builder-setting-display-name-wrap" class="builder-setting-card animate-fade-slide cursor-pointer">
+                <div class="flex items-center gap-sm min-w-0 w-full">
+                  <span class="builder-setting-icon bg-blue-100 text-blue-700 shrink-0" aria-hidden="true">
+                    <span class="material-symbols-outlined text-[18px]">badge</span>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <div class="text-label-md text-light-on-surface font-semibold truncate">Customer Name Field</div>
+                    <select id="builder-setting-display-name" class="w-full mt-0.5 text-[12px]"></select>
+                  </div>
+                </div>
+              </label>
             </div>
           </div>
         </section>

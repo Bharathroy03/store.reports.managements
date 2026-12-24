@@ -1265,8 +1265,8 @@
       isNew: true,
       title: '',
       subtitle: '',
-      settings: { isActive: true, allowMultiple: true, isShareable: true, deadline: '' },
-      questions: [{ id: Store.uid('q'), label: '', type: 'Short Text', options: [], hint: '', condition: null, required: true }]
+      settings: { isActive: true, allowMultiple: true, isShareable: true, allowDuplicates: false, primaryKeyFieldId: '', displayNameFieldId: '', deadline: '' },
+      questions: [{ id: Store.uid('q'), label: '', type: 'Short Text', options: [], hint: '', condition: null, isPrimaryKey: false, isDisplayName: false, required: true }]
     };
     navigate('form-builder');
   }
@@ -1291,12 +1291,26 @@
           var btn = $('builder-save-btn');
           form.title = $('builder-form-title').value.trim();
           form.subtitle = $('builder-form-subtitle').value.trim();
+          var restrictDup = $('builder-setting-restrict-dup') ? $('builder-setting-restrict-dup').getAttribute('aria-checked') === 'true' : false;
+          var dispNameId = $('builder-setting-display-name') ? $('builder-setting-display-name').value : '';
+          var pkQ = form.questions.find(function (qq) { return !!qq.isPrimaryKey; });
+          form.questions.forEach(function (qq) {
+            qq.isDisplayName = !!(dispNameId && qq.id === dispNameId);
+          });
           form.settings = {
             isActive: $('builder-setting-active').getAttribute('aria-checked') === 'true',
             allowMultiple: $('builder-setting-multiple').getAttribute('aria-checked') === 'true',
             isShareable: $('builder-setting-shareable').getAttribute('aria-checked') === 'true',
+            allowDuplicates: !restrictDup,
+            primaryKeyFieldId: pkQ ? pkQ.id : '',
+            displayNameFieldId: dispNameId || '',
             deadline: $('builder-setting-deadline').value || ''
           };
+
+          if (restrictDup && !pkQ) {
+            showToast('Select a Primary Key (Unique) question when Restrict Duplicate Entries is ON.', 'error');
+            return;
+          }
 
           if (!form.title || form.title.length > 120) {
             showToast('Enter a form title (1–120 characters).', 'error');
@@ -1345,14 +1359,37 @@
     setSwitchState($('builder-setting-active'), form.settings.isActive !== false);
     setSwitchState($('builder-setting-multiple'), form.settings.allowMultiple !== false);
     setSwitchState($('builder-setting-shareable'), form.settings.isShareable !== false);
+    var restrictDupOn = form.settings.allowDuplicates === false;
+    if ($('builder-setting-restrict-dup')) setSwitchState($('builder-setting-restrict-dup'), restrictDupOn);
+    if ($('builder-setting-display-name-wrap')) $('builder-setting-display-name-wrap').hidden = !restrictDupOn;
     $('builder-setting-deadline').value = form.settings.deadline || '';
     renderBuilderQuestions();
+  }
+
+  function refreshBuilderDisplayNameSelect() {
+    var form = appState.editingForm;
+    var sel = $('builder-setting-display-name');
+    if (!form || !sel) return;
+    var curVal = form.settings.displayNameFieldId || '';
+    if (!curVal) {
+      var dnQ = (form.questions || []).find(function (qq) { return !!qq.isDisplayName; });
+      if (dnQ) curVal = dnQ.id;
+    }
+    sel.innerHTML = '<option value="">Auto-detect Customer Name</option>' +
+      (form.questions || []).map(function (q, i) {
+        var lbl = String(q.label || '').trim() || ('Question ' + (i + 1));
+        return '<option value="' + escapeHtml(q.id) + '"' + (q.id === curVal ? ' selected' : '') + '>' + escapeHtml(lbl) + '</option>';
+      }).join('');
   }
 
   function renderBuilderQuestions() {
     var form = appState.editingForm;
     var list = $('builder-questions-list');
     var allTypes = ['Short Text', 'Paragraph', 'Number', 'Mobile Number', 'Multiple Choice', 'Checkboxes', 'Dropdown', 'Date', 'Time', 'Photo Upload'];
+    var restrictDupOn = $('builder-setting-restrict-dup')
+      ? $('builder-setting-restrict-dup').getAttribute('aria-checked') === 'true'
+      : (form.settings && form.settings.allowDuplicates === false);
+    refreshBuilderDisplayNameSelect();
 
     list.innerHTML = form.questions.map(function (q, idx) {
       var isChoice = ['Dropdown', 'Multiple Choice', 'Checkboxes'].indexOf(q.type) >= 0;
@@ -1397,7 +1434,9 @@
       return (
         '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg sm:p-xl shadow-sm flex flex-col gap-md">' +
           '<div class="flex items-center justify-between gap-sm">' +
-            '<span class="text-label-sm text-light-on-surface-variant">Question ' + (idx + 1) + '</span>' +
+            '<span class="text-label-sm text-light-on-surface-variant">Question ' + (idx + 1) +
+              (restrictDupOn && q.isPrimaryKey ? ' <span class="ml-1 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200 text-[10px] font-bold">Primary Key</span>' : '') +
+            '</span>' +
             '<div class="flex items-center gap-xs">' +
               '<button type="button" data-q-duplicate="' + idx + '" class="btn-icon" aria-label="Duplicate question" title="Duplicate"><span class="material-symbols-outlined text-title-md">content_copy</span></button>' +
               '<button type="button" data-q-move="up" data-q-index="' + idx + '" ' + (idx === 0 ? 'disabled' : '') + ' class="btn-icon" aria-label="Move up"><span class="material-symbols-outlined text-title-md">arrow_upward</span></button>' +
@@ -1412,12 +1451,20 @@
           '</label>' +
           optionsHtml +
           condHtml +
-          '<footer class="pt-md border-t border-light-outline-variant flex items-center justify-between gap-md">' +
-            '<div class="flex items-center gap-sm">' +
-              '<span class="text-label-md text-light-on-surface">Required</span>' +
-              '<button type="button" data-q-toggle="required" data-q-index="' + idx + '" role="switch" aria-checked="' + String(!!q.required) + '" aria-label="Required" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full ' + (q.required ? 'bg-light-primary' : 'bg-light-outline-variant') + ' p-xs transition-colors cursor-pointer">' +
-                '<span class="toggle-knob inline-block h-4 w-4 ' + (q.required ? 'translate-x-5' : 'translate-x-0') + ' rounded-full bg-light-on-primary transition-transform"></span>' +
-              '</button>' +
+          '<footer class="pt-md border-t border-light-outline-variant flex flex-wrap items-center justify-between gap-sm">' +
+            '<div class="flex flex-wrap items-center gap-md">' +
+              '<div class="flex items-center gap-sm">' +
+                '<span class="text-label-md text-light-on-surface">Required</span>' +
+                '<button type="button" data-q-toggle="required" data-q-index="' + idx + '" role="switch" aria-checked="' + String(!!q.required) + '" aria-label="Required" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full ' + (q.required ? 'bg-light-primary' : 'bg-light-outline-variant') + ' p-xs transition-colors cursor-pointer">' +
+                  '<span class="toggle-knob inline-block h-4 w-4 ' + (q.required ? 'translate-x-5' : 'translate-x-0') + ' rounded-full bg-light-on-primary transition-transform"></span>' +
+                '</button>' +
+              '</div>' +
+              (restrictDupOn
+                ? '<button type="button" data-q-pk="' + idx + '" class="px-sm py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ' +
+                    (q.isPrimaryKey ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50') + '">' +
+                    (q.isPrimaryKey ? 'Primary Key &#10003;' : 'Set as Primary Key') +
+                  '</button>'
+                : '') +
             '</div>' +
             '<button type="button" data-q-delete="' + idx + '" aria-label="Delete question" class="btn-icon btn-icon-danger"><span class="material-symbols-outlined text-title-md">delete</span></button>' +
           '</footer>' +
@@ -1677,6 +1724,7 @@
         '<div class="w-full h-1.5 rounded-full bg-light-surface overflow-hidden"><div id="fill-progress-bar" class="h-full bg-light-primary transition-all" style="width:0%;"></div></div>' +
       '</div>' +
       '<form id="fill-form-submit" class="flex flex-col gap-md" novalidate>' +
+        '<div id="fill-dup-banner" hidden class="p-sm rounded-xl bg-red-50 border border-red-300 text-red-800 text-body-sm font-semibold"></div>' +
         fieldsHtml +
         '<button type="submit" id="fill-submit-btn" class="btn btn-primary btn-lg btn-block">Submit Response</button>' +
       '</form>'
@@ -1762,6 +1810,11 @@
       });
       if (!ok) return;
       var btn = $('fill-submit-btn');
+      var dupBanner = $('fill-dup-banner');
+      if (dupBanner) { dupBanner.hidden = true; dupBanner.textContent = ''; }
+      $('fill-form-submit').querySelectorAll('.border-red-500').forEach(function (el) {
+        el.classList.remove('border-red-500', 'bg-red-50');
+      });
       btn.disabled = true;
       btn.textContent = 'Submitting...';
       try {
@@ -1786,6 +1839,19 @@
         if (appState.currentRoute === 'reports') renderReportsView();
         if (appState.currentRoute === 'forms') renderFormsView();
       } catch (err) {
+        if (err && (err.status === 409 || err.code === '409' || err.primaryKeyFieldId)) {
+          if (dupBanner) {
+            dupBanner.textContent = err.message;
+            dupBanner.hidden = false;
+          }
+          if (err.primaryKeyFieldId) {
+            var pkEl = $('fill-form-submit').querySelector('[name="' + err.primaryKeyFieldId + '"]');
+            if (pkEl) {
+              pkEl.classList.add('border-red-500', 'bg-red-50');
+              pkEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+          }
+        }
         showError(err);
       } finally {
         btn.disabled = false;
@@ -3209,14 +3275,25 @@
     });
 
     // Form Builder
-    ['builder-setting-active', 'builder-setting-multiple', 'builder-setting-shareable'].forEach(function (switchId) {
+    ['builder-setting-active', 'builder-setting-multiple', 'builder-setting-shareable', 'builder-setting-restrict-dup'].forEach(function (switchId) {
       if ($(switchId)) {
         $(switchId).addEventListener('click', function () {
           var next = $(switchId).getAttribute('aria-checked') !== 'true';
           setSwitchState($(switchId), next);
+          if (switchId === 'builder-setting-restrict-dup') {
+            if (appState.editingForm) appState.editingForm.settings.allowDuplicates = !next;
+            if ($('builder-setting-display-name-wrap')) $('builder-setting-display-name-wrap').hidden = !next;
+            renderBuilderQuestions();
+          }
         });
       }
     });
+    if ($('builder-setting-display-name')) {
+      $('builder-setting-display-name').addEventListener('change', function () {
+        if (!appState.editingForm) return;
+        appState.editingForm.settings.displayNameFieldId = $('builder-setting-display-name').value;
+      });
+    }
     $('builder-form-title').addEventListener('input', function () {
       if (!appState.editingForm) return;
       appState.editingForm.title = $('builder-form-title').value;
@@ -3271,6 +3348,15 @@
       renderBuilderQuestions();
     });
     $('builder-questions-list').addEventListener('click', function (e) {
+      var pkBtn = e.target.closest('button[data-q-pk]');
+      if (pkBtn) {
+        var pkIdx = Number(pkBtn.getAttribute('data-q-pk'));
+        var wasPk = !!appState.editingForm.questions[pkIdx].isPrimaryKey;
+        appState.editingForm.questions.forEach(function (qq) { qq.isPrimaryKey = false; });
+        appState.editingForm.questions[pkIdx].isPrimaryKey = !wasPk;
+        renderBuilderQuestions();
+        return;
+      }
       var dup = e.target.closest('button[data-q-duplicate]');
       if (dup) {
         var dIdx = Number(dup.getAttribute('data-q-duplicate'));
@@ -3797,6 +3883,7 @@
 
       bodyEl.innerHTML =
         '<form id="public-task-form" class="flex flex-col gap-md text-left" novalidate>' +
+          '<div id="pub-dup-banner" hidden class="p-sm rounded-xl bg-red-50 border border-red-300 text-red-800 text-body-sm font-semibold"></div>' +
           fieldsHtml +
           '<button type="submit" id="public-task-submit-btn" class="btn btn-primary btn-lg btn-block">Submit Task</button>' +
         '</form>';
@@ -3855,6 +3942,11 @@
           answers[q.id] = val;
         }
         var btn = $('public-task-submit-btn');
+        var pubBanner = $('pub-dup-banner');
+        if (pubBanner) { pubBanner.hidden = true; pubBanner.textContent = ''; }
+        $('public-task-form').querySelectorAll('.border-red-500').forEach(function (el) {
+          el.classList.remove('border-red-500', 'bg-red-50');
+        });
         btn.disabled = true;
         btn.textContent = 'Submitting...';
         try {
@@ -3864,13 +3956,31 @@
             body: JSON.stringify({ answers: answers })
           }, 15000);
           var subJson = await subRes.json().catch(function () { return {}; });
-          if (!subRes.ok) throw new Error(subJson.error || 'Could not submit task.');
+          if (!subRes.ok) {
+            var errObj = new Error(subJson.error || 'Could not submit task.');
+            errObj.status = subRes.status;
+            errObj.primaryKeyFieldId = subJson.primary_key_field_id || '';
+            throw errObj;
+          }
           formWrap.hidden = true;
           successWrap.hidden = false;
           $('public-task-success-title').textContent = 'Task Submitted Successfully for ' + storeName;
           $('public-task-again-btn').hidden = settings.allowMultiple === false;
           $('public-task-again-btn').onclick = function () { renderPublicTaskPortal(tokenVal); };
         } catch (err) {
+          if (err && err.status === 409) {
+            if (pubBanner) {
+              pubBanner.textContent = err.message;
+              pubBanner.hidden = false;
+            }
+            if (err.primaryKeyFieldId) {
+              var pkInp = $('public-task-form').querySelector('[name="' + err.primaryKeyFieldId + '"]');
+              if (pkInp) {
+                pkInp.classList.add('border-red-500', 'bg-red-50');
+                pkInp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }
+            }
+          }
           showToast(err.message || 'Submission failed.', 'error');
         } finally {
           btn.disabled = false;

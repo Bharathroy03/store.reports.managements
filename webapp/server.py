@@ -1237,6 +1237,119 @@ def get_my_pending_tasks() -> Tuple[Response, int]:
     return jsonify({"count": len(rows), "tasks": rows}), 200
 
 
+def _normalize_pk_value(val: Any) -> str:
+    s = str(val or "").strip().lower()
+    if not s:
+        return ""
+    if re.match(r"^[+\d\s\-().]+$", s):
+        digits = re.sub(r"\D+", "", s)
+        if len(digits) >= 10:
+            return digits[-10:]
+    return s
+
+
+def _parse_qmeta_flags(raw_opts: Any) -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    if isinstance(raw_opts, list):
+        for item in raw_opts:
+            if isinstance(item, str) and item.startswith("__qmeta__:"):
+                try:
+                    qm = json.loads(item[10:])
+                    if isinstance(qm, dict):
+                        out.update(qm)
+                except Exception:
+                    pass
+    elif isinstance(raw_opts, dict):
+        out.update(raw_opts)
+    return out
+
+
+def _check_duplicate_submission(
+    supabase_url: str,
+    db_headers: Dict[str, str],
+    form_id: str,
+    answers: Dict[str, Any],
+) -> Optional[Tuple[Response, int]]:
+    q_res = _HTTP_SESSION.get(
+        f"{supabase_url}/rest/v1/form_questions",
+        params={"form_id": f"eq.{form_id}", "select": "id,position,label,type,options"},
+        headers=db_headers,
+        timeout=10,
+    )
+    q_rows = q_res.json() if q_res.ok and q_res.content else []
+
+    allow_duplicates = True
+    pk_field_id: Optional[str] = None
+    pk_label = "Field"
+    name_field_id: Optional[str] = None
+    auto_name_field_id: Optional[str] = None
+
+    for q in q_rows:
+        if q.get("position") == -1 or q.get("label") == "__form_settings__":
+            raw_meta = q.get("options")[0] if isinstance(q.get("options"), list) and q.get("options") else q.get("options")
+            if isinstance(raw_meta, str) and raw_meta.startswith("__meta__:"):
+                try:
+                    raw_meta = json.loads(raw_meta[9:])
+                except Exception:
+                    raw_meta = None
+            if isinstance(raw_meta, dict):
+                if "allowDuplicates" in raw_meta:
+                    allow_duplicates = raw_meta.get("allowDuplicates") is not False
+                elif "allow_duplicates" in raw_meta:
+                    allow_duplicates = raw_meta.get("allow_duplicates") is not False
+                if raw_meta.get("primaryKeyFieldId"):
+                    pk_field_id = str(raw_meta.get("primaryKeyFieldId"))
+                if raw_meta.get("displayNameFieldId"):
+                    name_field_id = str(raw_meta.get("displayNameFieldId"))
+            continue
+
+        qm = _parse_qmeta_flags(q.get("options"))
+        qid = str(q.get("id") or "")
+        qlabel = str(q.get("label") or "")
+        if qm.get("isPrimaryKey") and qid:
+            pk_field_id = qid
+            pk_label = qlabel or "Field"
+        elif pk_field_id and qid == pk_field_id:
+            pk_label = qlabel or "Field"
+
+        if qm.get("isDisplayName") and qid:
+            name_field_id = qid
+        elif not auto_name_field_id and qid:
+            low = qlabel.strip().lower()
+            if "customer name" in low or low == "name" or low.endswith(" name"):
+                auto_name_field_id = qid
+
+    if allow_duplicates or not pk_field_id:
+        return None
+
+    submitted_raw = answers.get(pk_field_id)
+    submitted_display = str(submitted_raw or "").strip()
+    norm_submitted = _normalize_pk_value(submitted_raw)
+    if not norm_submitted:
+        return None
+
+    s_res = _HTTP_SESSION.get(
+        f"{supabase_url}/rest/v1/form_submissions",
+        params={"form_id": f"eq.{form_id}", "select": "id,answers"},
+        headers=db_headers,
+        timeout=10,
+    )
+    existing_rows = s_res.json() if s_res.ok and s_res.content else []
+    eff_name_id = name_field_id or auto_name_field_id
+
+    for sub in existing_rows:
+        sub_ans = sub.get("answers") if isinstance(sub.get("answers"), dict) else {}
+        if _normalize_pk_value(sub_ans.get(pk_field_id)) == norm_submitted:
+            existing_name = str(sub_ans.get(eff_name_id) or "").strip() if eff_name_id else ""
+            if existing_name:
+                msg = f"Customer '{existing_name}' already exists with this {pk_label} ({submitted_display})."
+            else:
+                msg = f"Duplicate entry: '{submitted_display}' already exists for {pk_label}."
+            return jsonify({"error": msg, "primary_key_field_id": pk_field_id}), 409
+
+    return None
+
+
 @app.post("/api/forms/<form_id>/responses")
 def submit_form_response(form_id: str) -> Tuple[Response, int]:
     if not _is_valid_uuid(form_id):
@@ -1264,6 +1377,15 @@ def submit_form_response(form_id: str) -> Tuple[Response, int]:
         )
         if not (chk_res.ok and chk_res.content and chk_res.json()):
             return jsonify({"error": "You can only submit tasks assigned to your store."}), 403
+
+    _, service_key = _get_supabase_config()
+    db_headers = (
+        {"apikey": service_key, "Authorization": f"Bearer {service_key}", "Content-Type": "application/json"}
+        if service_key else ctx["headers"]
+    )
+    dup_err = _check_duplicate_submission(ctx["url"], db_headers, form_id, answers)
+    if dup_err:
+        return dup_err
 
     ins_res = requests.post(
         f"{ctx['url']}/rest/v1/form_submissions",
@@ -2774,6 +2896,7 @@ def get_public_task(public_token: str) -> Tuple[Response, int]:
                     "isActive": raw_meta.get("isActive", True) is not False,
                     "allowMultiple": raw_meta.get("allowMultiple", True) is not False,
                     "isShareable": raw_meta.get("isShareable", True) is not False,
+                    "allowDuplicates": raw_meta.get("allowDuplicates", True) is not False,
                     "deadline": str(raw_meta.get("deadline") or ""),
                 }
             continue
@@ -2892,6 +3015,10 @@ def submit_public_task(public_token: str) -> Tuple[Response, int]:
     ans_err = _validate_answers_payload(answers)
     if ans_err:
         return jsonify({"error": ans_err}), 400
+
+    dup_err = _check_duplicate_submission(supabase_url, headers, str(task.get("form_id") or ""), answers)
+    if dup_err:
+        return dup_err
 
     ins_res = requests.post(
         f"{supabase_url}/rest/v1/form_submissions",

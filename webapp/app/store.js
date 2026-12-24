@@ -289,7 +289,7 @@
   ];
 
   function mapFormRow(row, questions) {
-    var settings = { isActive: true, allowMultiple: true, isShareable: true, deadline: '' };
+    var settings = { isActive: true, allowMultiple: true, isShareable: true, allowDuplicates: true, primaryKeyFieldId: '', displayNameFieldId: '', deadline: '' };
     var visibleQuestions = [];
     (questions || []).forEach(function (q) {
       if (q.position === -1 || q.label === '__form_settings__') {
@@ -302,6 +302,9 @@
             isActive: rawMeta.isActive !== false,
             allowMultiple: rawMeta.allowMultiple !== false,
             isShareable: rawMeta.isShareable !== false,
+            allowDuplicates: rawMeta.allowDuplicates !== false,
+            primaryKeyFieldId: String(rawMeta.primaryKeyFieldId || ''),
+            displayNameFieldId: String(rawMeta.displayNameFieldId || ''),
             deadline: String(rawMeta.deadline || '')
           };
         }
@@ -311,6 +314,8 @@
       var choices = [];
       var hint = '';
       var condition = null;
+      var isPrimaryKey = false;
+      var isDisplayName = false;
       var qType = q.type || 'Short Text';
       if (Array.isArray(rawOpts)) {
         rawOpts.forEach(function (item) {
@@ -321,6 +326,8 @@
                 if (typeof qm.hint === 'string') hint = qm.hint;
                 if (qm.fieldType && QUESTION_TYPES.indexOf(qm.fieldType) !== -1) qType = qm.fieldType;
                 if (qm.condition && typeof qm.condition === 'object') condition = qm.condition;
+                if (qm.isPrimaryKey) isPrimaryKey = true;
+                if (qm.isDisplayName) isDisplayName = true;
               }
             } catch (_) {}
           } else {
@@ -332,7 +339,11 @@
         if (typeof rawOpts.hint === 'string') hint = rawOpts.hint;
         if (rawOpts.fieldType && QUESTION_TYPES.indexOf(rawOpts.fieldType) !== -1) qType = rawOpts.fieldType;
         if (rawOpts.condition && typeof rawOpts.condition === 'object') condition = rawOpts.condition;
+        if (rawOpts.isPrimaryKey) isPrimaryKey = true;
+        if (rawOpts.isDisplayName) isDisplayName = true;
       }
+      if (isPrimaryKey && q.id) settings.primaryKeyFieldId = q.id;
+      if (isDisplayName && q.id) settings.displayNameFieldId = q.id;
       visibleQuestions.push({
         id: q.id,
         label: q.label,
@@ -340,6 +351,8 @@
         options: choices,
         hint: hint,
         condition: condition,
+        isPrimaryKey: isPrimaryKey,
+        isDisplayName: isDisplayName,
         required: !!q.required
       });
     });
@@ -1173,12 +1186,16 @@
             }
           : null;
 
+        var isPrimaryKey = !!q.isPrimaryKey || (!!settingsObj.primaryKeyFieldId && String(q.id) === String(settingsObj.primaryKeyFieldId));
+        var isDisplayName = !!q.isDisplayName || (!!settingsObj.displayNameFieldId && String(q.id) === String(settingsObj.displayNameFieldId));
         var optArr = cleanChoices.slice();
-        if (qType !== dbBaseType || cleanHint || cond) {
+        if (qType !== dbBaseType || cleanHint || cond || isPrimaryKey || isDisplayName) {
           optArr.push('__qmeta__:' + JSON.stringify({
             fieldType: qType,
             hint: cleanHint,
-            condition: cond
+            condition: cond,
+            isPrimaryKey: isPrimaryKey,
+            isDisplayName: isDisplayName
           }));
         }
 
@@ -1192,7 +1209,7 @@
         });
       });
 
-      var hasCustomSettings = settingsObj.isActive === false || settingsObj.allowMultiple === false || settingsObj.isShareable === false || !!settingsObj.deadline;
+      var hasCustomSettings = settingsObj.isActive === false || settingsObj.allowMultiple === false || settingsObj.isShareable === false || settingsObj.allowDuplicates === false || !!settingsObj.deadline;
       if (hasCustomSettings) {
         qRows.push({
           form_id: formId,
@@ -1203,6 +1220,7 @@
             isActive: settingsObj.isActive !== false,
             allowMultiple: settingsObj.allowMultiple !== false,
             isShareable: settingsObj.isShareable !== false,
+            allowDuplicates: settingsObj.allowDuplicates !== false,
             deadline: String(settingsObj.deadline || '')
           })],
           required: false
@@ -1535,7 +1553,16 @@
             }
             return mappedApiSub;
           }
-        } catch (_) {}
+          var errJson = await apiRes.json().catch(function () { return {}; });
+          if (apiRes.status === 409 || (errJson && errJson.error)) {
+            var dupErr = makeSafeError(errJson.error || 'Could not submit form.', String(apiRes.status));
+            dupErr.status = apiRes.status;
+            dupErr.primaryKeyFieldId = errJson.primary_key_field_id || '';
+            throw dupErr;
+          }
+        } catch (apiErr) {
+          if (apiErr && apiErr.isSafe) throw apiErr;
+        }
       }
 
       var sb = getClient();
