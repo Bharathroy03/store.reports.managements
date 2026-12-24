@@ -39,11 +39,50 @@
     <span id="network-banner-text">Connection lost. Please check your internet.</span>
   </div>
 
+  <!-- App Boot Skeleton (shown while initial session & data load) -->
+  <div id="app-boot-skeleton" class="min-h-screen w-full bg-light-surface flex flex-col">
+    <div class="w-full h-16 bg-light-surface-container-lowest border-b border-light-outline-variant px-lg flex items-center justify-between">
+      <div class="flex items-center gap-md">
+        <div class="w-9 h-9 rounded-lg skeleton-shimmer"></div>
+        <div class="flex flex-col gap-1.5">
+          <div class="w-36 h-4 skeleton-shimmer"></div>
+          <div class="w-24 h-3 skeleton-shimmer"></div>
+        </div>
+      </div>
+      <div class="w-20 h-8 rounded-lg skeleton-shimmer"></div>
+    </div>
+    <div class="w-full max-w-2xl mx-auto p-lg flex flex-col gap-md">
+      <div class="w-full h-11 rounded-xl skeleton-shimmer"></div>
+      <div class="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-lg flex flex-col gap-sm">
+        <div class="flex justify-between items-center">
+          <div class="w-48 h-5 skeleton-shimmer"></div>
+          <div class="w-20 h-5 rounded-full skeleton-shimmer"></div>
+        </div>
+        <div class="w-2/3 h-3.5 skeleton-shimmer"></div>
+        <div class="flex gap-sm pt-sm">
+          <div class="w-24 h-8 rounded-lg skeleton-shimmer"></div>
+          <div class="w-24 h-8 rounded-lg skeleton-shimmer"></div>
+        </div>
+      </div>
+      <div class="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-lg flex flex-col gap-sm">
+        <div class="flex justify-between items-center">
+          <div class="w-40 h-5 skeleton-shimmer"></div>
+          <div class="w-20 h-5 rounded-full skeleton-shimmer"></div>
+        </div>
+        <div class="w-1/2 h-3.5 skeleton-shimmer"></div>
+      </div>
+      <div class="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-lg flex flex-col gap-sm">
+        <div class="w-52 h-5 skeleton-shimmer"></div>
+        <div class="w-3/4 h-3.5 skeleton-shimmer"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- =================================================================
        VIEW 0: LOGIN / SIGN UP (Supabase Auth)
        Strictly one H1 element per page/route (managed dynamically).
        ================================================================= -->
-  <section id="view-login" class="app-view min-h-screen w-full bg-light-surface flex flex-col items-center justify-center p-lg sm:p-2xl">
+  <section id="view-login" hidden class="app-view min-h-screen w-full bg-light-surface flex flex-col items-center justify-center p-lg sm:p-2xl">
     <article class="w-full max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-xl sm:p-4xl shadow-sm flex flex-col gap-xl sm:gap-2xl">
       <header class="flex flex-col items-center text-center gap-md sm:gap-lg">
         <img src="/logo.png" alt="Team Operations Portal" class="w-12 h-12 rounded-md object-cover shadow-sm border border-light-outline-variant bg-white">
@@ -196,7 +235,7 @@
       <!-- VIEW 1: FORMS (Role-Based: Admin/ASM 3-Tab Suite vs Store Manager Filler) -->
       <section id="view-forms" hidden class="app-view flex flex-col gap-lg">
         <!-- Segmented Switcher (Admin & ASM only) -->
-        <div id="forms-mode-switcher" hidden role="tablist" aria-label="Forms workspace" class="grid grid-cols-3 gap-xs p-xs rounded-xl bg-light-surface-container-lowest border border-light-outline-variant shadow-xs">
+        <div id="forms-mode-switcher" hidden role="tablist" aria-label="Forms workspace" class="pill-glide-container grid grid-cols-3 gap-xs p-xs rounded-xl bg-light-surface-container-lowest border border-light-outline-variant shadow-xs">
           <button type="button" data-forms-subtab="library" class="forms-subtab-btn btn btn-sm btn-primary w-full text-[12px]">Forms</button>
           <button type="button" data-forms-subtab="tracker" class="forms-subtab-btn btn btn-sm w-full text-light-on-surface-variant text-[12px]">Live Tracker</button>
           <button type="button" data-forms-subtab="responses" class="forms-subtab-btn btn btn-sm w-full text-light-on-surface-variant text-[12px]">Responses</button>
@@ -270,7 +309,11 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-sm">
               <label class="flex flex-col gap-xs">
                 <span class="text-label-sm text-light-on-surface-variant">Filter Store</span>
-                <input id="resp-store-filter" type="text" placeholder="Search store name..." class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                <div class="search-expand-wrap">
+                  <span class="material-symbols-outlined text-[18px] search-expand-icon" aria-hidden="true">search</span>
+                  <input id="resp-store-filter" type="text" placeholder="Search store name..." class="search-expand-input w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                  <button type="button" class="search-expand-clear" aria-label="Clear search">&times;</button>
+                </div>
               </label>
               <label class="flex flex-col gap-xs">
                 <span class="text-label-sm text-light-on-surface-variant">From Date</span>
@@ -422,7 +465,7 @@
           </a>
         </div>
 
-        <div id="reports-subtabs" hidden class="grid grid-cols-2 gap-xs p-1 rounded-xl bg-slate-200/70 no-print">
+        <div id="reports-subtabs" hidden class="pill-glide-container grid grid-cols-2 gap-xs p-1 rounded-xl bg-slate-200/70 no-print">
           <button type="button" data-rep-tab="tracker" class="py-2 px-3 rounded-lg text-[13px] font-semibold bg-white text-slate-900 shadow-sm transition-all cursor-pointer">Slot Tracker</button>
           <button type="button" data-rep-tab="analytics" class="py-2 px-3 rounded-lg text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer">Form Analytics</button>
         </div>
@@ -678,7 +721,7 @@
 
       <!-- VIEW 6B: ADMIN ALERTS & SLOTS MANAGEMENT -->
       <section id="view-alerts" hidden class="app-view flex flex-col gap-lg">
-        <div id="alerts-subtabs" class="grid grid-cols-2 gap-xs p-1 rounded-xl bg-slate-200/70">
+        <div id="alerts-subtabs" class="pill-glide-container grid grid-cols-2 gap-xs p-1 rounded-xl bg-slate-200/70">
           <button type="button" data-alert-tab="alerts" class="py-2 px-3 rounded-lg text-[13px] font-semibold bg-white text-slate-900 shadow-sm transition-all cursor-pointer">Alerts</button>
           <button type="button" data-alert-tab="slots" class="py-2 px-3 rounded-lg text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer">Scorecard Slots</button>
         </div>

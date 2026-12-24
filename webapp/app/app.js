@@ -293,21 +293,70 @@
       }
       titleEl.textContent = cfg.title || 'Confirm Action';
       msgEl.textContent = cfg.message || 'Are you sure you want to proceed?';
-      okBtn.textContent = cfg.confirmText || 'Confirm';
+      var useHold = !!(cfg.isDanger || cfg.holdToConfirm);
+      var baseLabel = cfg.confirmText || 'Confirm';
       okBtn.className = cfg.isDanger
-        ? 'btn btn-md flex-1 bg-light-error text-light-on-error hover:opacity-90'
+        ? ('btn btn-md flex-1 bg-light-error text-light-on-error hover:opacity-90' + (useHold ? ' btn-hold-confirm' : ''))
         : 'btn btn-primary btn-md flex-1';
 
+      var holdTimer = null;
+      var holdStart = 0;
+      var HOLD_MS = 1000;
+
+      function resetHold() {
+        if (holdTimer) { cancelAnimationFrame(holdTimer); holdTimer = null; }
+        okBtn.classList.remove('is-holding');
+        var fill = okBtn.querySelector('.hold-fill');
+        if (fill) fill.style.width = '0%';
+      }
+
       function cleanup(result) {
+        resetHold();
         backdrop.hidden = true;
         cancelBtn.onclick = null;
         okBtn.onclick = null;
+        okBtn.onpointerdown = null;
+        okBtn.onpointerup = null;
+        okBtn.onpointerleave = null;
+        okBtn.onpointercancel = null;
+        okBtn.onkeydown = null;
+        okBtn.onkeyup = null;
         backdrop.onclick = null;
         resolve(result);
       }
 
+      if (useHold) {
+        okBtn.innerHTML = '<span class="hold-fill"></span><span class="hold-label">Hold: ' + escapeHtml(baseLabel) + '</span>';
+        var startHold = function (e) {
+          if (e && e.type === 'keydown' && e.key !== ' ' && e.key !== 'Enter') return;
+          if (e && e.type === 'keydown') e.preventDefault();
+          if (holdTimer) return;
+          holdStart = performance.now();
+          okBtn.classList.add('is-holding');
+          var tick = function (now) {
+            var pct = Math.min(100, ((now - holdStart) / HOLD_MS) * 100);
+            var fill = okBtn.querySelector('.hold-fill');
+            if (fill) fill.style.width = pct + '%';
+            if (pct >= 100) {
+              cleanup(true);
+              return;
+            }
+            holdTimer = requestAnimationFrame(tick);
+          };
+          holdTimer = requestAnimationFrame(tick);
+        };
+        okBtn.onpointerdown = startHold;
+        okBtn.onpointerup = resetHold;
+        okBtn.onpointerleave = resetHold;
+        okBtn.onpointercancel = resetHold;
+        okBtn.onkeydown = startHold;
+        okBtn.onkeyup = resetHold;
+      } else {
+        okBtn.textContent = baseLabel;
+        okBtn.onclick = function () { cleanup(true); };
+      }
+
       cancelBtn.onclick = function () { cleanup(false); };
-      okBtn.onclick = function () { cleanup(true); };
       backdrop.onclick = function (e) { if (e.target === backdrop) cleanup(false); };
       backdrop.hidden = false;
     });
@@ -331,6 +380,170 @@
         knob.classList.add('translate-x-0');
       }
     }
+    btn.classList.remove('is-squashing');
+    void btn.offsetWidth;
+    btn.classList.add('is-squashing');
+    setTimeout(function () { btn.classList.remove('is-squashing'); }, 340);
+  }
+
+  function hideBootSkeleton() {
+    var sk = $('app-boot-skeleton');
+    if (sk && !sk.hidden) sk.hidden = true;
+  }
+
+  function skeletonCardsHtml(count) {
+    var n = count || 3;
+    var out = '';
+    for (var i = 0; i < n; i++) {
+      out += '<div class="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-lg flex flex-col gap-sm">' +
+        '<div class="flex justify-between items-center gap-md">' +
+          '<div class="h-4 w-44 skeleton-shimmer"></div>' +
+          '<div class="h-5 w-20 rounded-full skeleton-shimmer"></div>' +
+        '</div>' +
+        '<div class="h-3 w-2/3 skeleton-shimmer"></div>' +
+        '<div class="flex gap-xs pt-xs">' +
+          '<div class="h-8 w-24 rounded-lg skeleton-shimmer"></div>' +
+          '<div class="h-8 w-20 rounded-lg skeleton-shimmer"></div>' +
+        '</div>' +
+      '</div>';
+    }
+    return '<div class="flex flex-col gap-md">' + out + '</div>';
+  }
+
+  function skeletonTableHtml(rows, cols) {
+    var r = rows || 5;
+    var c = cols || 4;
+    var trs = '';
+    for (var i = 0; i < r; i++) {
+      var tds = '';
+      for (var j = 0; j < c; j++) {
+        tds += '<td class="px-md py-sm"><div class="h-3.5 ' + (j === 0 ? 'w-32' : 'w-16') + ' skeleton-shimmer"></div></td>';
+      }
+      trs += '<tr class="border-b border-light-outline-variant">' + tds + '</tr>';
+    }
+    return '<div class="table-scroll bg-light-surface-container-lowest border border-light-outline-variant rounded-lg shadow-sm">' +
+      '<table class="w-full border-collapse"><tbody>' + trs + '</tbody></table>' +
+    '</div>';
+  }
+
+  function handoffHtml(el, html) {
+    if (!el) return;
+    el.innerHTML = html;
+    el.classList.remove('skeleton-handoff-enter');
+    void el.offsetWidth;
+    el.classList.add('skeleton-handoff-enter');
+  }
+
+  function setButtonProgress(btn, active, progressText) {
+    if (!btn) return;
+    if (active) {
+      if (btn.dataset.origHtml == null) btn.dataset.origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.classList.add('btn-progress');
+      if (progressText) btn.textContent = progressText;
+    } else {
+      btn.disabled = false;
+      btn.classList.remove('btn-progress');
+      if (btn.dataset.origHtml != null) {
+        btn.innerHTML = btn.dataset.origHtml;
+        delete btn.dataset.origHtml;
+      }
+    }
+  }
+
+  function syncPillGlide(containerId, activeSelector, tone) {
+    var wrap = $(containerId);
+    if (!wrap || wrap.hidden) return;
+    var activeEl = wrap.querySelector(activeSelector);
+    if (!activeEl) return;
+    var ind = wrap.querySelector('.pill-glide-indicator');
+    if (!ind) {
+      ind = document.createElement('span');
+      ind.className = 'pill-glide-indicator';
+      if (tone === 'white') {
+        ind.style.background = '#FFFFFF';
+        ind.style.boxShadow = '0 1px 4px rgba(15, 23, 42, 0.12)';
+      }
+      wrap.insertBefore(ind, wrap.firstChild);
+    }
+    requestAnimationFrame(function () {
+      var wRect = wrap.getBoundingClientRect();
+      var aRect = activeEl.getBoundingClientRect();
+      if (!wRect.width || !aRect.width) return;
+      ind.style.width = aRect.width + 'px';
+      ind.style.transform = 'translateX(' + (aRect.left - wRect.left) + 'px)';
+    });
+  }
+
+  var microInteractionsBound = false;
+  function initMicroInteractions() {
+    if (microInteractionsBound) return;
+    microInteractionsBound = true;
+
+    // Search Expand clear & value state
+    document.addEventListener('input', function (e) {
+      var inp = e.target && e.target.closest ? e.target.closest('.search-expand-input') : null;
+      if (inp && inp.parentElement) {
+        inp.parentElement.classList.toggle('has-value', !!String(inp.value || '').trim());
+      }
+    });
+    document.addEventListener('click', function (e) {
+      var clr = e.target && e.target.closest ? e.target.closest('.search-expand-clear') : null;
+      if (clr && clr.parentElement) {
+        var inp = clr.parentElement.querySelector('.search-expand-input');
+        if (inp) {
+          inp.value = '';
+          clr.parentElement.classList.remove('has-value');
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+          inp.focus();
+        }
+      }
+    });
+
+    var isFine = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!isFine || reduce) return;
+
+    // Magnetic Button + Velocity Tilt
+    var activeMag = null;
+    var activeTilt = null;
+    var lastX = 0;
+    var lastY = 0;
+    document.addEventListener('pointermove', function (e) {
+      var mag = e.target && e.target.closest ? e.target.closest('.btn-primary, .btn-magnetic') : null;
+      if (activeMag && activeMag !== mag) {
+        activeMag.style.transform = '';
+        activeMag = null;
+      }
+      if (mag && !mag.disabled) {
+        activeMag = mag;
+        var r = mag.getBoundingClientRect();
+        var dx = ((e.clientX - (r.left + r.width / 2)) / (r.width / 2 || 1)) * 4;
+        var dy = ((e.clientY - (r.top + r.height / 2)) / (r.height / 2 || 1)) * 3;
+        mag.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px)';
+      }
+
+      var card = e.target && e.target.closest ? e.target.closest('article.rounded-lg, .velocity-tilt-card') : null;
+      if (activeTilt && activeTilt !== card) {
+        activeTilt.style.transform = '';
+        activeTilt = null;
+      }
+      if (card) {
+        activeTilt = card;
+        var vx = Math.max(-12, Math.min(12, e.clientX - lastX));
+        var vy = Math.max(-12, Math.min(12, e.clientY - lastY));
+        var ry = (vx * 0.16).toFixed(2);
+        var rx = (-vy * 0.14).toFixed(2);
+        card.style.transform = 'perspective(800px) rotateX(' + rx + 'deg) rotateY(' + ry + 'deg)';
+      }
+      lastX = e.clientX;
+      lastY = e.clientY;
+    }, { passive: true });
+
+    document.addEventListener('pointerleave', function () {
+      if (activeMag) { activeMag.style.transform = ''; activeMag = null; }
+      if (activeTilt) { activeTilt.style.transform = ''; activeTilt = null; }
+    });
   }
 
   function detectImageMimeFromBytes(bytes) {
@@ -605,8 +818,15 @@
   }
 
   function showOnlyView(viewId) {
+    hideBootSkeleton();
     document.querySelectorAll('.app-view').forEach(function (v) {
-      v.hidden = v.id !== viewId;
+      var show = v.id === viewId;
+      v.hidden = !show;
+      if (show) {
+        v.classList.remove('skeleton-handoff-enter');
+        void v.offsetWidth;
+        v.classList.add('skeleton-handoff-enter');
+      }
     });
   }
 
@@ -749,8 +969,7 @@
       }
 
       appState.inFlight = true;
-      submitBtn.disabled = true;
-      submitLabel.textContent = 'Signing In...';
+      setButtonProgress(submitBtn, true, 'Signing In...');
 
       try {
         var user = await Store.login(email, pass);
@@ -767,8 +986,7 @@
         feedback.hidden = false;
       } finally {
         appState.inFlight = false;
-        submitBtn.disabled = false;
-        submitLabel.textContent = 'Sign In';
+        setButtonProgress(submitBtn, false);
       }
     });
   }
@@ -812,8 +1030,11 @@
     document.querySelectorAll('.forms-subtab-btn').forEach(function (btn) {
       var active = btn.getAttribute('data-forms-subtab') === appState.formsSubTab;
       btn.className = 'forms-subtab-btn btn btn-sm w-full text-[12px] ' +
-        (active ? 'btn-primary shadow-xs' : 'text-light-on-surface-variant');
+        (active ? 'text-white font-semibold' : 'text-light-on-surface-variant');
+      if (active) btn.setAttribute('data-pill-active', '1');
+      else btn.removeAttribute('data-pill-active');
     });
+    syncPillGlide('forms-mode-switcher', '.forms-subtab-btn[data-pill-active="1"]');
 
     $('forms-library-panel').hidden = appState.formsSubTab !== 'library';
     $('forms-tracker-panel').hidden = !canManage || appState.formsSubTab !== 'tracker';
@@ -930,7 +1151,7 @@
     if (!appState.trackerFormId) return;
     var container = $('tracker-list-container');
     if (!silent) {
-      container.innerHTML = '<div class="p-lg text-center text-body-sm text-light-on-surface-variant">Loading live tracker...</div>';
+      container.innerHTML = skeletonCardsHtml(3);
     }
     try {
       var data = await Store.fetchFormTracker(appState.trackerFormId);
@@ -1122,7 +1343,7 @@
   async function loadFormResponsesData() {
     if (!appState.respFormId) return;
     var container = $('forms-responses-content');
-    container.innerHTML = '<div class="p-lg text-center text-body-sm text-light-on-surface-variant">Loading responses...</div>';
+    container.innerHTML = skeletonTableHtml(5, 4);
     try {
       var filters = {
         store: ($('resp-store-filter').value || '').trim(),
@@ -1816,6 +2037,7 @@
         el.classList.remove('border-red-500', 'bg-red-50');
       });
       btn.disabled = true;
+      btn.classList.add('btn-progress');
       btn.textContent = 'Submitting...';
       try {
         await Store.submitForm({ formId: form.id, taskId: taskId || null, submittedBy: user.id, answers: answers });
@@ -1855,6 +2077,7 @@
         showError(err);
       } finally {
         btn.disabled = false;
+        btn.classList.remove('btn-progress');
         btn.textContent = 'Submit Response';
       }
     };
@@ -1870,9 +2093,12 @@
       $('reports-subtabs').querySelectorAll('[data-rep-tab]').forEach(function (btn) {
         var active = btn.getAttribute('data-rep-tab') === reportsSubTab;
         btn.className = active
-          ? 'py-2 px-3 rounded-lg text-[13px] font-semibold bg-white text-slate-900 shadow-sm transition-all cursor-pointer'
+          ? 'py-2 px-3 rounded-lg text-[13px] font-semibold text-slate-900 transition-all cursor-pointer'
           : 'py-2 px-3 rounded-lg text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer';
+        if (active) btn.setAttribute('data-pill-active', '1');
+        else btn.removeAttribute('data-pill-active');
       });
+      syncPillGlide('reports-subtabs', '[data-rep-tab][data-pill-active="1"]', 'white');
     }
     if (!canManage) {
       if ($('slot-export-tracker-section')) $('slot-export-tracker-section').hidden = true;
@@ -2013,7 +2239,7 @@
       }
     } catch (_) {}
     if (!hadCache) {
-      matrixEl.innerHTML = '<div class="p-md text-center text-body-sm text-light-on-surface-variant">Loading slot tracker...</div>';
+      matrixEl.innerHTML = skeletonTableHtml(6, 6);
     }
     try {
       var token = await Store.getAuthToken();
@@ -2171,7 +2397,7 @@
 
     var btnEl = $('slot-tracker-png-btn');
     var labelEl = $('slot-tracker-png-label');
-    if (btnEl) btnEl.disabled = true;
+    if (btnEl) { btnEl.disabled = true; btnEl.classList.add('btn-progress'); }
     if (labelEl) labelEl.textContent = 'Generating PNG...';
 
     var wrap = document.createElement('div');
@@ -2179,7 +2405,7 @@
       var stores = data.stores || [];
       var slots = data.slots || [];
       if (!slots.length) {
-        if (btnEl) btnEl.disabled = false;
+        if (btnEl) { btnEl.disabled = false; btnEl.classList.remove('btn-progress'); }
         if (labelEl) labelEl.textContent = 'Save Tracker as PNG';
         return showToast('No scorecard slots configured to export.', 'error');
       }
@@ -2331,7 +2557,7 @@
       showError(err);
     } finally {
       if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
-      if (btnEl) btnEl.disabled = false;
+      if (btnEl) { btnEl.disabled = false; btnEl.classList.remove('btn-progress'); }
       if (labelEl) labelEl.textContent = 'Save Tracker as PNG';
     }
   }
@@ -4020,21 +4246,29 @@
   }
 
   function positionPopover(popover, triggerEl, minW) {
-    if (window.innerWidth < 640) return;
+    if (window.innerWidth < 640) {
+      popover.style.transformOrigin = 'bottom center';
+      popover.classList.add('cui-origin-anim');
+      return;
+    }
     var rect = triggerEl.getBoundingClientRect();
     var w = Math.max(rect.width, minW || 220);
     var maxW = Math.min(w, window.innerWidth - 16);
     var left = Math.min(Math.max(8, rect.left), window.innerWidth - maxW - 8);
     popover.style.width = maxW + 'px';
     popover.style.left = left + 'px';
+    var originX = Math.max(12, Math.min(maxW - 12, (rect.left + rect.width / 2) - left));
     var spaceBelow = window.innerHeight - rect.bottom - 12;
     if (spaceBelow >= 240 || spaceBelow >= rect.top) {
       popover.style.top = (rect.bottom + 6) + 'px';
       popover.style.bottom = 'auto';
+      popover.style.transformOrigin = originX + 'px top';
     } else {
       popover.style.bottom = (window.innerHeight - rect.top + 6) + 'px';
       popover.style.top = 'auto';
+      popover.style.transformOrigin = originX + 'px bottom';
     }
+    popover.classList.add('cui-origin-anim');
   }
 
   function syncCustomSelect(sel) {
@@ -4615,7 +4849,7 @@
   async function loadAdminAlerts() {
     var listEl = $('admin-alerts-list');
     if (!listEl || !Store.isAdmin()) return;
-    listEl.innerHTML = '<div class="p-md text-center text-body-sm text-light-on-surface-variant">Loading alerts...</div>';
+    listEl.innerHTML = skeletonCardsHtml(2);
     try {
       var token = await Store.getAuthToken();
       var res = await fetchWithTimeout('/api/admin/notifications', {
@@ -4830,9 +5064,12 @@
       $('alerts-subtabs').querySelectorAll('[data-alert-tab]').forEach(function (btn) {
         var active = btn.getAttribute('data-alert-tab') === tab;
         btn.className = active
-          ? 'py-2 px-3 rounded-lg text-[13px] font-semibold bg-white text-slate-900 shadow-sm transition-all cursor-pointer'
+          ? 'py-2 px-3 rounded-lg text-[13px] font-semibold text-slate-900 transition-all cursor-pointer'
           : 'py-2 px-3 rounded-lg text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer';
+        if (active) btn.setAttribute('data-pill-active', '1');
+        else btn.removeAttribute('data-pill-active');
       });
+      syncPillGlide('alerts-subtabs', '[data-alert-tab][data-pill-active="1"]', 'white');
     }
     if ($('alerts-pane-alerts')) $('alerts-pane-alerts').hidden = tab !== 'alerts';
     if ($('alerts-pane-slots')) $('alerts-pane-slots').hidden = tab !== 'slots';
@@ -4864,7 +5101,7 @@
   async function loadAdminSlots() {
     var listEl = $('admin-slots-list');
     if (!listEl || !Store.isAdmin()) return;
-    listEl.innerHTML = '<div class="py-sm text-center text-body-sm text-light-on-surface-variant">Loading slots...</div>';
+    listEl.innerHTML = skeletonCardsHtml(2);
     try {
       var token = await Store.getAuthToken();
       var res = await fetchWithTimeout('/api/admin/slots', {
@@ -5343,7 +5580,7 @@
     openModal('Login Activity',
       '<div class="flex flex-col gap-md">' +
         '<div class="text-body-sm text-light-on-surface-variant">Account: <strong class="text-slate-900">' + escapeHtml(userName || 'User') + '</strong></div>' +
-        '<div id="user-logs-body" class="text-body-sm text-slate-500 text-center py-lg">Loading login history...</div>' +
+        '<div id="user-logs-body">' + skeletonCardsHtml(2) + '</div>' +
       '</div>'
     );
     try {
@@ -5392,6 +5629,7 @@
   // --- Bootstrap ---
   async function bootstrap() {
     initCustomInputs();
+    initMicroInteractions();
     initLogin();
     initEvents();
     initPwaInstall();
@@ -5399,6 +5637,7 @@
 
     var path = window.location.pathname || '';
     if (path.indexOf('/t/') === 0 && path.length > 3) {
+      hideBootSkeleton();
       var pubToken = path.slice(3).replace(/\/+$/, '');
       renderPublicTaskPortal(pubToken);
       return;
