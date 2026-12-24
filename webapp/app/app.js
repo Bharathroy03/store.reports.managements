@@ -2171,14 +2171,10 @@
       wrap.style.fontFamily = 'Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       wrap.innerHTML =
         '<div style="width:900px;background:#FFFFFF;padding:24px;box-sizing:border-box;overflow:visible;">' +
-          '<div style="background:linear-gradient(135deg,#0F172A 0%,#1E3A8A 100%);color:#FFFFFF;border-radius:12px;padding:18px 22px;display:flex;align-items:center;justify-content:space-between;gap:16px;">' +
-            '<div>' +
-              '<div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#93C5FD;">5-SLOT SCORECARD TRACKER</div>' +
-              '<div style="font-size:20px;font-weight:800;margin-top:3px;">Daily Store Export Status</div>' +
-            '</div>' +
-            '<div style="text-align:right;flex-shrink:0;">' +
-              '<div style="font-size:12px;font-weight:700;color:#E2E8F0;font-variant-numeric:tabular-nums;">Date: ' + escapeHtml(dateLabel) + '</div>' +
-              '<div style="font-size:11px;color:#CBD5E1;margin-top:2px;font-variant-numeric:tabular-nums;">Generated: ' + escapeHtml(nowStr) + ' IST</div>' +
+          '<div style="background:linear-gradient(135deg,#0F172A 0%,#1E3A8A 100%);color:#FFFFFF;border-radius:12px;padding:18px 22px;display:flex;align-items:center;justify-content:flex-start;">' +
+            '<div style="text-align:left;">' +
+              '<div style="font-size:20px;font-weight:800;line-height:1.2;">Hourly Report Tracker</div>' +
+              '<div style="font-size:12px;font-weight:600;color:#CBD5E1;margin-top:4px;font-variant-numeric:tabular-nums;">As on ' + escapeHtml(nowStr) + '</div>' +
             '</div>' +
           '</div>' +
           '<div style="display:flex;gap:10px;margin-top:16px;">' + summaryHtml + '</div>' +
@@ -2211,9 +2207,39 @@
         }, 'image/png');
       });
 
-      var filename = 'Slot-Export-Tracker_' + (dateLabel || 'today') + '.png';
+      var filename = 'Hourly-Report-Tracker_' + (dateLabel || 'today') + '.png';
+      var targetSlot = data.target_slot || slots[0];
+      var pendingNames = stores
+        .filter(function (st) { return st.target_slot_status !== 'completed'; })
+        .map(function (st) { return st.store_name || 'Store'; });
+      var shareCaption = pendingNames.length
+        ? ('still ' + pendingNames.length + ' stores ' + targetSlot.label + ' pending pls share fast\n\n' + pendingNames.join('\n'))
+        : ('All stores ' + targetSlot.label + ' completed!');
+
       triggerBlobDownload(blob, filename);
-      showToast('Tracker PNG downloaded!');
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(shareCaption).catch(function () {});
+      }
+
+      var shared = false;
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File === 'function') {
+        try {
+          var shareFile = new File([blob], filename, { type: 'image/png' });
+          if (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [shareFile] })) {
+            await navigator.share({
+              files: [shareFile],
+              title: 'Hourly Report Tracker',
+              text: shareCaption
+            });
+            shared = true;
+          }
+        } catch (shareErr) {
+          if (shareErr && shareErr.name === 'AbortError') shared = true;
+        }
+      }
+      if (!shared) {
+        showToast('Tracker PNG downloaded & caption copied!');
+      }
     } catch (err) {
       showError(err);
     } finally {
