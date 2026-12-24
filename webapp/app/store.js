@@ -387,6 +387,7 @@
       assigneeId: row.assignee_id,
       dueDate: row.due_date,
       status: row.status,
+      priority: row.priority === 'P2' ? 'P2' : (row.priority === 'P1' ? 'P1' : ''),
       publicToken: row.public_token || '',
       completedAt: row.completed_at
     };
@@ -625,6 +626,8 @@
 
     getMyBlockingPendingTasks: function () {
       return Store.getMyPendingTasks().filter(function (t) {
+        if (t.priority === 'P2') return false;
+        if (t.priority === 'P1') return true;
         var f = cache.forms.find(function (frm) { return frm.id === t.formId; });
         var prio = (f && f.settings && f.settings.priority) ? f.settings.priority : 'P1';
         return prio !== 'P2';

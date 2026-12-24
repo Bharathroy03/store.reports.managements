@@ -1252,6 +1252,38 @@ def get_my_pending_tasks() -> Tuple[Response, int]:
     if not res.ok:
         return jsonify({"error": "Could not load pending tasks."}), 500
     rows = res.json() if res.content else []
+
+    # Attach form priority (P1 / P2) directly from __form_settings__ so client gating is always accurate
+    form_ids = list({str(r.get("form_id") or "") for r in rows if r.get("form_id")})
+    prio_by_form: Dict[str, str] = {}
+    if form_ids:
+        q_res = requests.get(
+            f"{ctx['url']}/rest/v1/form_questions",
+            params={
+                "form_id": f"in.({','.join(form_ids)})",
+                "label": "eq.__form_settings__",
+                "select": "form_id,options",
+            },
+            headers=ctx["headers"],
+            timeout=10,
+        )
+        if q_res.ok and q_res.content:
+            for qrow in (q_res.json() or []):
+                fid = str(qrow.get("form_id") or "")
+                opts = qrow.get("options")
+                raw_meta = opts[0] if isinstance(opts, list) and opts else opts
+                if isinstance(raw_meta, str) and raw_meta.startswith("__meta__:"):
+                    try:
+                        rm = json.loads(raw_meta[9:])
+                        if isinstance(rm, dict) and rm.get("priority") == "P2":
+                            prio_by_form[fid] = "P2"
+                    except Exception:
+                        pass
+
+    for r in rows:
+        fid = str(r.get("form_id") or "")
+        r["priority"] = prio_by_form.get(fid, "P1")
+
     return jsonify({"count": len(rows), "tasks": rows}), 200
 
 
