@@ -289,7 +289,7 @@
   ];
 
   function mapFormRow(row, questions) {
-    var settings = { isActive: true, allowMultiple: true, isShareable: true, allowDuplicates: true, primaryKeyFieldId: '', displayNameFieldId: '', deadline: '' };
+    var settings = { isActive: true, allowMultiple: true, isShareable: true, allowDuplicates: true, primaryKeyFieldId: '', priority: 'P1', deadline: '' };
     var visibleQuestions = [];
     (questions || []).forEach(function (q) {
       if (q.position === -1 || q.label === '__form_settings__') {
@@ -304,7 +304,7 @@
             isShareable: rawMeta.isShareable !== false,
             allowDuplicates: rawMeta.allowDuplicates !== false,
             primaryKeyFieldId: String(rawMeta.primaryKeyFieldId || ''),
-            displayNameFieldId: String(rawMeta.displayNameFieldId || ''),
+            priority: rawMeta.priority === 'P2' ? 'P2' : 'P1',
             deadline: String(rawMeta.deadline || '')
           };
         }
@@ -623,6 +623,14 @@
       });
     },
 
+    getMyBlockingPendingTasks: function () {
+      return Store.getMyPendingTasks().filter(function (t) {
+        var f = cache.forms.find(function (frm) { return frm.id === t.formId; });
+        var prio = (f && f.settings && f.settings.priority) ? f.settings.priority : 'P1';
+        return prio !== 'P2';
+      });
+    },
+
     refreshMyPendingTasks: async function () {
       if (!cache.currentUser) return [];
       var token = await Store.getAuthToken();
@@ -656,7 +664,7 @@
       if (cache.currentUser.role === 'admin') return 'tasks';
       if (cache.currentUser.role === 'asm') return 'reports';
       if (cache.currentUser.role === 'store_manager') {
-        if (Store.getMyPendingTasks().length > 0) return 'tasks';
+        if (Store.getMyBlockingPendingTasks().length > 0) return 'tasks';
         if (Store.hasPageAccess('create-report')) return 'create-report';
         if (Store.hasPageAccess('reports')) return 'reports';
       }
@@ -1209,7 +1217,7 @@
         });
       });
 
-      var hasCustomSettings = settingsObj.isActive === false || settingsObj.allowMultiple === false || settingsObj.isShareable === false || settingsObj.allowDuplicates === false || !!settingsObj.deadline;
+      var hasCustomSettings = settingsObj.isActive === false || settingsObj.allowMultiple === false || settingsObj.isShareable === false || settingsObj.allowDuplicates === false || settingsObj.priority === 'P2' || !!settingsObj.deadline;
       if (hasCustomSettings) {
         qRows.push({
           form_id: formId,
@@ -1221,6 +1229,7 @@
             allowMultiple: settingsObj.allowMultiple !== false,
             isShareable: settingsObj.isShareable !== false,
             allowDuplicates: settingsObj.allowDuplicates !== false,
+            priority: settingsObj.priority === 'P2' ? 'P2' : 'P1',
             deadline: String(settingsObj.deadline || '')
           })],
           required: false

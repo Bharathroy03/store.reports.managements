@@ -1101,10 +1101,28 @@ def assign_form_tasks(form_id: str) -> Tuple[Response, int]:
             )
             f_rows = f_res.json() if f_res.ok and f_res.content else []
             form_title = (f_rows[0].get("title") if f_rows else None) or "Assigned Form"
-            notif_msg = f"New task assigned: {form_title} (Due: {due_date_only})"
+            fs_res = _HTTP_SESSION.get(
+                f"{ctx['url']}/rest/v1/form_questions",
+                params={"form_id": f"eq.{form_id}", "label": "eq.__form_settings__", "select": "options", "limit": "1"},
+                headers=svc_headers,
+                timeout=8,
+            )
+            fs_rows = fs_res.json() if fs_res.ok and fs_res.content else []
+            prio = "P1"
+            if fs_rows:
+                rm = fs_rows[0].get("options")[0] if isinstance(fs_rows[0].get("options"), list) and fs_rows[0].get("options") else fs_rows[0].get("options")
+                if isinstance(rm, str) and rm.startswith("__meta__:"):
+                    try:
+                        rm = json.loads(rm[9:])
+                    except Exception:
+                        rm = None
+                if isinstance(rm, dict) and rm.get("priority") == "P2":
+                    prio = "P2"
+            notif_title = f"New {prio} Task Assigned"
+            notif_msg = f"New {prio} task assigned: {form_title} (Due: {due_date_only})"
             notif_rows = [
                 {
-                    "title": "New Task Assigned",
+                    "title": notif_title,
                     "message": notif_msg,
                     "style": "task",
                     "target_role": "specific_user",
@@ -1128,7 +1146,7 @@ def assign_form_tasks(form_id: str) -> Tuple[Response, int]:
                     ctx["url"],
                     svc_headers,
                     [t.get("assignee_id") for t in inserted if t.get("assignee_id")],
-                    "New Task Assigned",
+                    notif_title,
                     notif_msg,
                     "/tasks",
                 )

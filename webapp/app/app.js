@@ -543,6 +543,7 @@
     var user = Store.getSessionUser();
     var isStoreMgr = !!(user && user.role === 'store_manager');
     var pendingCount = isStoreMgr ? Store.getMyPendingTasks().length : 0;
+    var blockingCount = isStoreMgr ? Store.getMyBlockingPendingTasks().length : 0;
     var visibleCount = 0;
 
     var tasksLabel = $('nav-tasks-label');
@@ -568,9 +569,9 @@
 
       if (isStoreMgr && key === 'reports') {
         allowed = Store.hasPageAccess('reports') || Store.hasPageAccess('create-report');
-        if (reportsIcon) reportsIcon.textContent = pendingCount > 0 ? 'lock' : 'bar_chart';
-        if (reportsLabel) reportsLabel.textContent = pendingCount > 0 ? 'Reports' : 'Reports';
-        tab.setAttribute('href', (pendingCount === 0 && Store.hasPageAccess('create-report')) ? '/reports/create' : '/reports');
+        if (reportsIcon) reportsIcon.textContent = blockingCount > 0 ? 'lock' : 'bar_chart';
+        if (reportsLabel) reportsLabel.textContent = blockingCount > 0 ? 'Reports' : 'Reports';
+        tab.setAttribute('href', (blockingCount === 0 && Store.hasPageAccess('create-report')) ? '/reports/create' : '/reports');
       }
 
       tab.hidden = !allowed;
@@ -638,10 +639,10 @@
       route = 'not-found';
     }
 
-    // Task-First Workflow Gate for store_manager users
-    if (user.role === 'store_manager' && Store.getMyPendingTasks().length > 0 && (route === 'reports' || route === 'create-report')) {
+    // Task-First Workflow Gate for store_manager users (P1 mandatory tasks only)
+    if (user.role === 'store_manager' && Store.getMyBlockingPendingTasks().length > 0 && (route === 'reports' || route === 'create-report')) {
       if (!opts.silent) {
-        showToast('Please complete your assigned task before creating a report.', 'error');
+        showToast('Please complete your mandatory P1 task before creating a report.', 'error');
       }
       route = 'tasks';
     }
@@ -1265,8 +1266,8 @@
       isNew: true,
       title: '',
       subtitle: '',
-      settings: { isActive: true, allowMultiple: true, isShareable: true, allowDuplicates: false, primaryKeyFieldId: '', displayNameFieldId: '', deadline: '' },
-      questions: [{ id: Store.uid('q'), label: '', type: 'Short Text', options: [], hint: '', condition: null, isPrimaryKey: false, isDisplayName: false, required: true }]
+      settings: { isActive: true, allowMultiple: true, isShareable: true, allowDuplicates: false, primaryKeyFieldId: '', priority: 'P1', deadline: '' },
+      questions: [{ id: Store.uid('q'), label: '', type: 'Short Text', options: [], hint: '', condition: null, isPrimaryKey: false, required: true }]
     };
     navigate('form-builder');
   }
@@ -1292,18 +1293,15 @@
           form.title = $('builder-form-title').value.trim();
           form.subtitle = $('builder-form-subtitle').value.trim();
           var restrictDup = $('builder-setting-restrict-dup') ? $('builder-setting-restrict-dup').getAttribute('aria-checked') === 'true' : false;
-          var dispNameId = $('builder-setting-display-name') ? $('builder-setting-display-name').value : '';
+          var priorityVal = ($('builder-setting-priority') && $('builder-setting-priority').value === 'P2') ? 'P2' : 'P1';
           var pkQ = form.questions.find(function (qq) { return !!qq.isPrimaryKey; });
-          form.questions.forEach(function (qq) {
-            qq.isDisplayName = !!(dispNameId && qq.id === dispNameId);
-          });
           form.settings = {
             isActive: $('builder-setting-active').getAttribute('aria-checked') === 'true',
             allowMultiple: $('builder-setting-multiple').getAttribute('aria-checked') === 'true',
             isShareable: $('builder-setting-shareable').getAttribute('aria-checked') === 'true',
             allowDuplicates: !restrictDup,
             primaryKeyFieldId: pkQ ? pkQ.id : '',
-            displayNameFieldId: dispNameId || '',
+            priority: priorityVal,
             deadline: $('builder-setting-deadline').value || ''
           };
 
@@ -1361,25 +1359,9 @@
     setSwitchState($('builder-setting-shareable'), form.settings.isShareable !== false);
     var restrictDupOn = form.settings.allowDuplicates === false;
     if ($('builder-setting-restrict-dup')) setSwitchState($('builder-setting-restrict-dup'), restrictDupOn);
-    if ($('builder-setting-display-name-wrap')) $('builder-setting-display-name-wrap').hidden = !restrictDupOn;
+    if ($('builder-setting-priority')) $('builder-setting-priority').value = (form.settings.priority === 'P2' ? 'P2' : 'P1');
     $('builder-setting-deadline').value = form.settings.deadline || '';
     renderBuilderQuestions();
-  }
-
-  function refreshBuilderDisplayNameSelect() {
-    var form = appState.editingForm;
-    var sel = $('builder-setting-display-name');
-    if (!form || !sel) return;
-    var curVal = form.settings.displayNameFieldId || '';
-    if (!curVal) {
-      var dnQ = (form.questions || []).find(function (qq) { return !!qq.isDisplayName; });
-      if (dnQ) curVal = dnQ.id;
-    }
-    sel.innerHTML = '<option value="">Auto-detect Customer Name</option>' +
-      (form.questions || []).map(function (q, i) {
-        var lbl = String(q.label || '').trim() || ('Question ' + (i + 1));
-        return '<option value="' + escapeHtml(q.id) + '"' + (q.id === curVal ? ' selected' : '') + '>' + escapeHtml(lbl) + '</option>';
-      }).join('');
   }
 
   function renderBuilderQuestions() {
@@ -1389,7 +1371,6 @@
     var restrictDupOn = $('builder-setting-restrict-dup')
       ? $('builder-setting-restrict-dup').getAttribute('aria-checked') === 'true'
       : (form.settings && form.settings.allowDuplicates === false);
-    refreshBuilderDisplayNameSelect();
 
     list.innerHTML = form.questions.map(function (q, idx) {
       var isChoice = ['Dropdown', 'Multiple Choice', 'Checkboxes'].indexOf(q.type) >= 0;
@@ -1521,6 +1502,10 @@
       var dotCls = isDone ? 'bg-light-success' : 'bg-light-warning';
       var storeName = assignee ? assignee.name : 'Unassigned';
       var formTitle = form ? form.title : 'Form Unavailable';
+      var priority = (form && form.settings && form.settings.priority === 'P2') ? 'P2' : 'P1';
+      var priorityBadge = priority === 'P2'
+        ? '<span class="inline-flex items-center px-sm py-xs rounded-full text-label-sm shrink-0 bg-sky-50 text-sky-700 border border-sky-200">P2 Optional</span>'
+        : '<span class="inline-flex items-center px-sm py-xs rounded-full text-label-sm shrink-0 bg-rose-50 text-rose-700 border border-rose-200">P1 Mandatory</span>';
       var isShareable = !form || !form.settings || form.settings.isShareable !== false;
       var taskUrl = (isShareable && task.publicToken) ? (window.location.origin + '/t/' + task.publicToken) : '';
       var shareText = taskUrl
@@ -1532,10 +1517,13 @@
         '<article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg sm:p-xl shadow-sm flex flex-col gap-md">' +
           '<div class="flex items-start justify-between gap-md">' +
             '<h2 class="text-title-md text-light-on-surface break-anywhere min-w-0 flex-1">' + escapeHtml(formTitle) + '</h2>' +
-            '<span class="inline-flex items-center gap-xs px-sm py-xs rounded-full text-label-sm shrink-0 ' + badgeCls + '">' +
-              '<span class="w-1.5 h-1.5 rounded-full ' + dotCls + '"></span>' +
-              '<span>' + escapeHtml(task.status) + '</span>' +
-            '</span>' +
+            '<div class="flex items-center gap-xs shrink-0">' +
+              priorityBadge +
+              '<span class="inline-flex items-center gap-xs px-sm py-xs rounded-full text-label-sm shrink-0 ' + badgeCls + '">' +
+                '<span class="w-1.5 h-1.5 rounded-full ' + dotCls + '"></span>' +
+                '<span>' + escapeHtml(task.status) + '</span>' +
+              '</span>' +
+            '</div>' +
           '</div>' +
           '<div class="flex flex-wrap items-center justify-between gap-sm pt-sm border-t border-light-outline-variant">' +
             '<div class="flex items-center gap-sm min-w-0">' +
@@ -1822,15 +1810,15 @@
         try { localStorage.removeItem(draftKey); } catch (_) {}
         closeModal();
         if (user && user.role === 'store_manager') {
-          var remaining = Store.getMyPendingTasks().length;
-          if (remaining === 0) {
+          var blockingRemaining = Store.getMyBlockingPendingTasks().length;
+          if (blockingRemaining === 0) {
             updateBottomNav('create-report');
             showToast('Task Completed! Opening Create Report...');
             navigate('create-report', { replace: true });
             return;
           }
           updateBottomNav('tasks');
-          showToast('Task Completed! ' + remaining + ' pending task(s) remaining.');
+          showToast('Task Completed! ' + blockingRemaining + ' mandatory P1 task(s) remaining.');
           if (appState.currentRoute === 'tasks') renderTasksView();
           return;
         }
@@ -3282,16 +3270,15 @@
           setSwitchState($(switchId), next);
           if (switchId === 'builder-setting-restrict-dup') {
             if (appState.editingForm) appState.editingForm.settings.allowDuplicates = !next;
-            if ($('builder-setting-display-name-wrap')) $('builder-setting-display-name-wrap').hidden = !next;
             renderBuilderQuestions();
           }
         });
       }
     });
-    if ($('builder-setting-display-name')) {
-      $('builder-setting-display-name').addEventListener('change', function () {
+    if ($('builder-setting-priority')) {
+      $('builder-setting-priority').addEventListener('change', function () {
         if (!appState.editingForm) return;
-        appState.editingForm.settings.displayNameFieldId = $('builder-setting-display-name').value;
+        appState.editingForm.settings.priority = $('builder-setting-priority').value === 'P2' ? 'P2' : 'P1';
       });
     }
     $('builder-form-title').addEventListener('input', function () {

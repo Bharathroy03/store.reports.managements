@@ -373,14 +373,17 @@
                 </button>
               </div>
 
-              <label id="builder-setting-display-name-wrap" class="builder-setting-card animate-fade-slide cursor-pointer">
+              <label class="builder-setting-card animate-fade-slide cursor-pointer">
                 <div class="flex items-center gap-sm min-w-0 w-full">
-                  <span class="builder-setting-icon bg-blue-100 text-blue-700 shrink-0" aria-hidden="true">
-                    <span class="material-symbols-outlined text-[18px]">badge</span>
+                  <span class="builder-setting-icon bg-amber-100 text-amber-700 shrink-0" aria-hidden="true">
+                    <span class="material-symbols-outlined text-[18px]">flag</span>
                   </span>
                   <div class="min-w-0 flex-1">
-                    <div class="text-label-md text-light-on-surface font-semibold truncate">Customer Name Field</div>
-                    <select id="builder-setting-display-name" class="w-full mt-0.5 text-[12px]"></select>
+                    <div class="text-label-md text-light-on-surface font-semibold truncate">Task Priority Level</div>
+                    <select id="builder-setting-priority" class="w-full mt-0.5 text-[12px]">
+                      <option value="P1">P1 — Mandatory (Lock Reports)</option>
+                      <option value="P2">P2 — Optional (Allow Reports)</option>
+                    </select>
                   </div>
                 </div>
               </label>
