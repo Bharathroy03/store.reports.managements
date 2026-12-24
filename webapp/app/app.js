@@ -2209,14 +2209,20 @@
 
       var filename = 'Hourly-Report-Tracker_' + (dateLabel || 'today') + '.png';
       var targetSlot = data.target_slot || slots[0];
-      var pendingNames = stores
-        .filter(function (st) { return st.target_slot_status !== 'completed'; })
+      var pendingLines = stores
+        .filter(function (st) {
+          var slotCell = targetSlot && st.slots ? st.slots[targetSlot.id] : null;
+          var isDone = slotCell ? slotCell.status === 'completed' : st.target_slot_status === 'completed';
+          return !isDone;
+        })
         .map(function (st) {
-          var wa = String(st.whatsapp_number || '').replace(/\D+/g, '');
-          return wa ? ('@' + wa) : (st.store_name || 'Store');
+          var name = st.store_name || 'Store';
+          var rawNum = String(st.whatsapp_number || '').replace(/\D+/g, '');
+          var dispNum = (rawNum.length === 12 && rawNum.indexOf('91') === 0) ? rawNum.slice(2) : rawNum;
+          return dispNum ? (name + ' - ' + dispNum) : name;
         });
-      var shareCaption = pendingNames.length
-        ? ('still ' + pendingNames.length + ' stores ' + targetSlot.label + ' pending pls share fast\n\n' + pendingNames.join('\n'))
+      var shareCaption = pendingLines.length
+        ? ('still ' + pendingLines.length + ' stores ' + targetSlot.label + ' pending pls share fast\n\n' + pendingLines.join('\n'))
         : ('All stores ' + targetSlot.label + ' completed!');
 
       triggerBlobDownload(blob, filename);
@@ -2241,7 +2247,22 @@
         }
       }
       if (!shared) {
-        showToast('Tracker PNG downloaded & caption copied!');
+        openModal('Tracker PNG Downloaded',
+          '<div class="flex flex-col gap-md">' +
+            '<p class="text-body-sm text-slate-600">Your PNG is downloaded. Copy or share the pending stores caption below:</p>' +
+            '<textarea id="tracker-caption-box" readonly rows="6" class="w-full p-sm rounded-xl border border-slate-200 bg-slate-50 text-[12px] font-mono text-slate-800">' + escapeHtml(shareCaption) + '</textarea>' +
+            '<div class="flex flex-wrap gap-xs justify-end">' +
+              '<button type="button" id="tracker-copy-caption-btn" class="btn btn-secondary btn-md">Copy Caption</button>' +
+              '<a href="https://wa.me/?text=' + encodeURIComponent(shareCaption) + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-md bg-emerald-600 hover:bg-emerald-700">Share on WhatsApp</a>' +
+            '</div>' +
+          '</div>'
+        );
+        if ($('tracker-copy-caption-btn')) {
+          $('tracker-copy-caption-btn').onclick = function () {
+            if (navigator.clipboard) navigator.clipboard.writeText(shareCaption);
+            showToast('Caption copied!');
+          };
+        }
       }
     } catch (err) {
       showError(err);
