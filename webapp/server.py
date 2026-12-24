@@ -2952,6 +2952,7 @@ def get_public_task(public_token: str) -> Tuple[Response, int]:
                     "allowMultiple": raw_meta.get("allowMultiple", True) is not False,
                     "isShareable": raw_meta.get("isShareable", True) is not False,
                     "allowDuplicates": raw_meta.get("allowDuplicates", True) is not False,
+                    "priority": "P2" if raw_meta.get("priority") == "P2" else "P1",
                     "deadline": str(raw_meta.get("deadline") or ""),
                 }
             continue
@@ -2993,6 +2994,8 @@ def get_public_task(public_token: str) -> Tuple[Response, int]:
 
     if settings.get("isShareable") is False:
         return jsonify({"error": "This form is marked non-shareable. Please sign in to complete it."}), 403
+    if settings.get("priority") == "P2" and task.get("status") != "Completed":
+        return jsonify({"error": "First response for this P2 task must be submitted in the app before the share link can be used."}), 403
 
     return jsonify({
         "task_id": task.get("id"),
@@ -3045,7 +3048,7 @@ def submit_public_task(public_token: str) -> Tuple[Response, int]:
         timeout=10,
     )
     q_rows = q_res.json() if q_res.ok and q_res.content else []
-    settings = {"isActive": True, "allowMultiple": True, "isShareable": True}
+    settings = {"isActive": True, "allowMultiple": True, "isShareable": True, "priority": "P1"}
     if q_rows:
         raw_meta = q_rows[0].get("options")[0] if isinstance(q_rows[0].get("options"), list) and q_rows[0].get("options") else q_rows[0].get("options")
         if isinstance(raw_meta, str) and raw_meta.startswith("__meta__:"):
@@ -3057,9 +3060,12 @@ def submit_public_task(public_token: str) -> Tuple[Response, int]:
             settings["isActive"] = raw_meta.get("isActive", True) is not False
             settings["allowMultiple"] = raw_meta.get("allowMultiple", True) is not False
             settings["isShareable"] = raw_meta.get("isShareable", True) is not False
+            settings["priority"] = "P2" if raw_meta.get("priority") == "P2" else "P1"
 
     if not settings["isShareable"]:
         return jsonify({"error": "This form is non-shareable. Please sign in to complete it."}), 403
+    if settings["priority"] == "P2" and task.get("status") != "Completed":
+        return jsonify({"error": "First response for this P2 task must be submitted in the app before the share link can be used."}), 403
     if not settings["isActive"]:
         return jsonify({"error": "This form is currently closed."}), 403
     if not settings["allowMultiple"] and task.get("status") == "Completed":
