@@ -2340,6 +2340,10 @@
             if (!draft.headerTitle || draft.headerTitle.length > 120) {
               return showToast('Header title must be 1–120 characters.', 'error');
             }
+            var emptyField = (draft.requiredFields || []).find(function (f) { return !String(f.name || '').trim(); });
+            if (emptyField) {
+              return showToast('Please enter a label for every Required Data Field.', 'error');
+            }
             var ok = await confirmActionDialog({
               title: 'Save Report Format?',
               message: 'Save changes to the report format "' + draft.headerTitle + '"?',
@@ -2392,15 +2396,17 @@
     $('format-fields-list').innerHTML = fields.length
       ? fields.map(function (f, idx) {
           return (
-            '<div class="flex items-center gap-xs sm:gap-sm px-sm sm:px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant">' +
+            '<div class="flex flex-wrap sm:flex-nowrap items-center gap-xs sm:gap-sm px-sm sm:px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant">' +
               '<span class="material-symbols-outlined text-title-md text-light-outline shrink-0">drag_indicator</span>' +
-              '<input data-rf-index="' + idx + '" data-rf-prop="name" type="text" maxlength="80" value="' + escapeHtml(f.name) + '" placeholder="Field name" class="flex-1 min-w-0 bg-transparent border-0 p-0 text-body-md focus:ring-0">' +
-              '<select data-rf-index="' + idx + '" data-rf-prop="type" class="text-label-sm px-xs sm:px-sm py-xs rounded-lg bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant shrink-0">' +
-                '<option value="Text"' + (f.type === 'Text' ? ' selected' : '') + '>Text</option>' +
-                '<option value="Number"' + (f.type === 'Number' ? ' selected' : '') + '>Number</option>' +
-                '<option value="Long Text"' + (f.type === 'Long Text' ? ' selected' : '') + '>Long Text</option>' +
-              '</select>' +
-              '<button type="button" data-rf-remove="' + idx + '" aria-label="Remove field" class="btn-icon btn-icon-danger"><span class="material-symbols-outlined text-title-md">close</span></button>' +
+              '<input data-rf-index="' + idx + '" data-rf-prop="name" type="text" maxlength="80" value="' + escapeHtml(f.name) + '" placeholder="Enter field name (e.g., Focus Model)" class="flex-1 min-w-[150px] bg-white px-sm py-1.5 rounded-lg border border-slate-200 text-body-sm text-light-on-surface">' +
+              '<div class="w-32 shrink-0">' +
+                '<select data-rf-index="' + idx + '" data-rf-prop="type" class="w-full">' +
+                  '<option value="Text"' + (f.type === 'Text' ? ' selected' : '') + '>Text</option>' +
+                  '<option value="Number"' + (f.type === 'Number' ? ' selected' : '') + '>Number</option>' +
+                  '<option value="Long Text"' + (f.type === 'Long Text' ? ' selected' : '') + '>Long Text</option>' +
+                '</select>' +
+              '</div>' +
+              '<button type="button" data-rf-remove="' + idx + '" aria-label="Remove field" class="btn-icon btn-icon-danger shrink-0"><span class="material-symbols-outlined text-title-md">close</span></button>' +
             '</div>'
           );
         }).join('')
