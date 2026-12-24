@@ -1513,7 +1513,7 @@
       var dotCls = isDone ? 'bg-light-success' : 'bg-light-warning';
       var storeName = assignee ? assignee.name : 'Unassigned';
       var formTitle = form ? form.title : 'Form Unavailable';
-      var priority = (form && form.settings && form.settings.priority === 'P2') ? 'P2' : 'P1';
+      var priority = (task.priority === 'P2' || (form && form.settings && form.settings.priority === 'P2')) ? 'P2' : 'P1';
       var priorityBadge = priority === 'P2'
         ? '<span class="inline-flex items-center px-sm py-xs rounded-full text-label-sm shrink-0 bg-sky-50 text-sky-700 border border-sky-200">P2 Optional</span>'
         : '<span class="inline-flex items-center px-sm py-xs rounded-full text-label-sm shrink-0 bg-rose-50 text-rose-700 border border-rose-200">P1 Mandatory</span>';

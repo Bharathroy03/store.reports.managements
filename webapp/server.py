@@ -1257,6 +1257,11 @@ def get_my_pending_tasks() -> Tuple[Response, int]:
     form_ids = list({str(r.get("form_id") or "") for r in rows if r.get("form_id")})
     prio_by_form: Dict[str, str] = {}
     if form_ids:
+        _, svc_key = _get_supabase_config()
+        q_headers = (
+            {"apikey": svc_key, "Authorization": f"Bearer {svc_key}", "Content-Type": "application/json"}
+            if svc_key else ctx["headers"]
+        )
         q_res = requests.get(
             f"{ctx['url']}/rest/v1/form_questions",
             params={
@@ -1264,7 +1269,7 @@ def get_my_pending_tasks() -> Tuple[Response, int]:
                 "label": "eq.__form_settings__",
                 "select": "form_id,options",
             },
-            headers=ctx["headers"],
+            headers=q_headers,
             timeout=10,
         )
         if q_res.ok and q_res.content:
