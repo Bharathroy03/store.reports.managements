@@ -2636,21 +2636,69 @@
             if (emptyField) {
               return showToast('Please enter a label for every Required Data Field.', 'error');
             }
+
+            draft.designStyle = {
+              preset: $('format-style-preset') ? $('format-style-preset').value : 'royal-blue',
+              headerStart: $('format-style-header-start') ? $('format-style-header-start').value : '#0F172A',
+              headerEnd: $('format-style-header-end') ? $('format-style-header-end').value : '#1E3A8A',
+              tableHeaderBg: $('format-style-table-bg') ? $('format-style-table-bg').value : '#1E3A8A',
+              accentColor: $('format-style-accent') ? $('format-style-accent').value : '#1E3A8A',
+              fontFamily: $('format-style-font') ? $('format-style-font').value : 'serif',
+              cardRadius: $('format-style-radius') ? Number($('format-style-radius').value) : 16,
+              density: $('format-style-density') ? $('format-style-density').value : 'standard',
+              zebraStriping: $('toggle-style-zebra') ? $('toggle-style-zebra').getAttribute('aria-checked') === 'true' : true,
+              showLogoInHeader: $('toggle-style-logo') ? $('toggle-style-logo').getAttribute('aria-checked') === 'true' : false,
+              showAchCallout: $('toggle-style-ach-box') ? $('toggle-style-ach-box').getAttribute('aria-checked') === 'true' : true,
+              showAttachBucket: $('toggle-style-bucket') ? $('toggle-style-bucket').getAttribute('aria-checked') === 'true' : true,
+              storeHeaderLabel: ($('format-style-store-label') && $('format-style-store-label').value.trim()) || 'Store',
+              scoreHeaderLabel: ($('format-style-score-label') && $('format-style-score-label').value.trim()) || 'Score @'
+            };
+
+            var highMin = $('format-calc-bucket-high-min') ? Number($('format-calc-bucket-high-min').value) : 10;
+            var midMin = $('format-calc-bucket-mid-min') ? Number($('format-calc-bucket-mid-min').value) : 5;
+            if (!Number.isFinite(highMin) || highMin < 0) highMin = 10;
+            if (!Number.isFinite(midMin) || midMin < 0) midMin = 5;
+            if (midMin > highMin) {
+              return showToast('Mid Bucket Min % cannot exceed High Bucket Min %.', 'error');
+            }
+
+            draft.calcConfig = {
+              achFormula: $('format-calc-ach-formula') ? $('format-calc-ach-formula').value : 'ach_over_tgt',
+              achDecimals: $('format-calc-ach-dec') ? Number($('format-calc-ach-dec').value) : 0,
+              attachBase: $('format-calc-attach-base') ? $('format-calc-attach-base').value : 'total_value',
+              attachDecimals: $('format-calc-attach-dec') ? Number($('format-calc-attach-dec').value) : 1,
+              focusPosition: $('format-calc-focus-pos') ? $('format-calc-focus-pos').value : 'bottom',
+              bucketHighMin: highMin,
+              bucketHighLabel: ($('format-calc-bucket-high-lbl') && $('format-calc-bucket-high-lbl').value.trim()) || ('Above ' + highMin + '%'),
+              bucketMidMin: midMin,
+              bucketMidLabel: ($('format-calc-bucket-mid-lbl') && $('format-calc-bucket-mid-lbl').value.trim()) || (midMin + '-' + highMin + '%'),
+              bucketLowLabel: ($('format-calc-bucket-low-lbl') && $('format-calc-bucket-low-lbl').value.trim()) || ('0-' + midMin + '%'),
+              salesTitle: ($('format-calc-sales-title') && $('format-calc-sales-title').value.trim()) || 'Sales & Achievement',
+              lysdtLabel: ($('format-calc-lysdt-lbl') && $('format-calc-lysdt-lbl').value.trim()) || 'LYSDT',
+              tgtLabel: ($('format-calc-tgt-lbl') && $('format-calc-tgt-lbl').value.trim()) || 'TGT Quantity',
+              achLabel: ($('format-calc-ach-lbl') && $('format-calc-ach-lbl').value.trim()) || 'ACH Quantity',
+              totalValueLabel: ($('format-calc-total-lbl') && $('format-calc-total-lbl').value.trim()) || 'Total Value',
+              vasLabel: ($('format-calc-vas-lbl') && $('format-calc-vas-lbl').value.trim()) || 'VAS Value',
+              cdLabel: ($('format-calc-cd-lbl') && $('format-calc-cd-lbl').value.trim()) || 'CD Value',
+              accLabel: ($('format-calc-acc-lbl') && $('format-calc-acc-lbl').value.trim()) || 'Acc Value',
+              totalAttachLabel: ($('format-calc-tattach-lbl') && $('format-calc-tattach-lbl').value.trim()) || 'Total Attach'
+            };
+
             var ok = await confirmActionDialog({
               title: 'Save Report Format?',
-              message: 'Save changes to the report format "' + draft.headerTitle + '"?',
+              message: 'Save changes to the report format, design style, and calculations for "' + draft.headerTitle + '"?',
               confirmText: 'Save Format'
             });
             if (!ok) return;
-            btn.disabled = true;
+            setButtonProgress(btn, true, 'Saving...');
             try {
               await Store.saveReportFormat(draft);
-              showToast('Report format saved!');
+              showToast('Report format & design saved!');
               navigate('reports');
             } catch (err) {
               showError(err);
             } finally {
-              btn.disabled = false;
+              setButtonProgress(btn, false);
             }
           };
         }
@@ -2660,6 +2708,44 @@
     $('format-header-title').value = draft.headerTitle;
     setSwitchState($('toggle-include-kpi'), !!draft.includeKpi);
     setSwitchState($('toggle-include-signature'), !!draft.includeSignature);
+
+    var ds = draft.designStyle || {};
+    if ($('format-style-preset')) $('format-style-preset').value = ds.preset || 'royal-blue';
+    if ($('format-style-font')) $('format-style-font').value = ds.fontFamily || 'serif';
+    if ($('format-style-header-start')) $('format-style-header-start').value = ds.headerStart || '#0F172A';
+    if ($('format-style-header-end')) $('format-style-header-end').value = ds.headerEnd || '#1E3A8A';
+    if ($('format-style-table-bg')) $('format-style-table-bg').value = ds.tableHeaderBg || '#1E3A8A';
+    if ($('format-style-accent')) $('format-style-accent').value = ds.accentColor || '#1E3A8A';
+    if ($('format-style-radius')) $('format-style-radius').value = String(ds.cardRadius != null ? ds.cardRadius : 16);
+    if ($('format-style-density')) $('format-style-density').value = ds.density || 'standard';
+    if ($('format-style-store-label')) $('format-style-store-label').value = ds.storeHeaderLabel || 'Store';
+    if ($('format-style-score-label')) $('format-style-score-label').value = ds.scoreHeaderLabel || 'Score @';
+    if ($('toggle-style-zebra')) setSwitchState($('toggle-style-zebra'), ds.zebraStriping !== false);
+    if ($('toggle-style-logo')) setSwitchState($('toggle-style-logo'), !!ds.showLogoInHeader);
+    if ($('toggle-style-ach-box')) setSwitchState($('toggle-style-ach-box'), ds.showAchCallout !== false);
+    if ($('toggle-style-bucket')) setSwitchState($('toggle-style-bucket'), ds.showAttachBucket !== false);
+
+    var cc = draft.calcConfig || {};
+    if ($('format-calc-ach-formula')) $('format-calc-ach-formula').value = cc.achFormula || 'ach_over_tgt';
+    if ($('format-calc-ach-dec')) $('format-calc-ach-dec').value = String(cc.achDecimals != null ? cc.achDecimals : 0);
+    if ($('format-calc-attach-base')) $('format-calc-attach-base').value = cc.attachBase || 'total_value';
+    if ($('format-calc-attach-dec')) $('format-calc-attach-dec').value = String(cc.attachDecimals != null ? cc.attachDecimals : 1);
+    if ($('format-calc-focus-pos')) $('format-calc-focus-pos').value = cc.focusPosition || 'bottom';
+    if ($('format-calc-bucket-high-min')) $('format-calc-bucket-high-min').value = String(cc.bucketHighMin != null ? cc.bucketHighMin : 10);
+    if ($('format-calc-bucket-high-lbl')) $('format-calc-bucket-high-lbl').value = cc.bucketHighLabel || 'Above 10%';
+    if ($('format-calc-bucket-mid-min')) $('format-calc-bucket-mid-min').value = String(cc.bucketMidMin != null ? cc.bucketMidMin : 5);
+    if ($('format-calc-bucket-mid-lbl')) $('format-calc-bucket-mid-lbl').value = cc.bucketMidLabel || '5-10%';
+    if ($('format-calc-bucket-low-lbl')) $('format-calc-bucket-low-lbl').value = cc.bucketLowLabel || '0-5%';
+    if ($('format-calc-sales-title')) $('format-calc-sales-title').value = cc.salesTitle || 'Sales & Achievement';
+    if ($('format-calc-lysdt-lbl')) $('format-calc-lysdt-lbl').value = cc.lysdtLabel || 'LYSDT';
+    if ($('format-calc-tgt-lbl')) $('format-calc-tgt-lbl').value = cc.tgtLabel || 'TGT Quantity';
+    if ($('format-calc-ach-lbl')) $('format-calc-ach-lbl').value = cc.achLabel || 'ACH Quantity';
+    if ($('format-calc-total-lbl')) $('format-calc-total-lbl').value = cc.totalValueLabel || 'Total Value';
+    if ($('format-calc-vas-lbl')) $('format-calc-vas-lbl').value = cc.vasLabel || 'VAS Value';
+    if ($('format-calc-cd-lbl')) $('format-calc-cd-lbl').value = cc.cdLabel || 'CD Value';
+    if ($('format-calc-acc-lbl')) $('format-calc-acc-lbl').value = cc.accLabel || 'Acc Value';
+    if ($('format-calc-tattach-lbl')) $('format-calc-tattach-lbl').value = cc.totalAttachLabel || 'Total Attach';
+
     updateFormatLogoUI();
     renderFormatFields();
   }
@@ -2717,10 +2803,13 @@
     'purple':     { gradient: 'linear-gradient(135deg,#3B0764 0%,#6D28D9 100%)', accent: '#5B21B6', softBg: '#F5F3FF', softBorder: '#DDD6FE' }
   };
 
-  function getAttachBucket(pct) {
-    if (pct > 10) return { label: 'Above 10%', bg: '#DCFCE7', text: '#166534', border: '#86EFAC' };
-    if (pct > 5)  return { label: '5-10%',     bg: '#FEF3C7', text: '#92400E', border: '#FCD34D' };
-    return               { label: '0-5%',      bg: '#FEE2E2', text: '#991B1B', border: '#FCA5A5' };
+  function getAttachBucket(pct, calcCfg) {
+    var cc = calcCfg || {};
+    var highMin = (cc.bucketHighMin != null && Number.isFinite(Number(cc.bucketHighMin))) ? Number(cc.bucketHighMin) : 10;
+    var midMin = (cc.bucketMidMin != null && Number.isFinite(Number(cc.bucketMidMin))) ? Number(cc.bucketMidMin) : 5;
+    if (pct > highMin) return { label: cc.bucketHighLabel || ('Above ' + highMin + '%'), bg: '#DCFCE7', text: '#166534', border: '#86EFAC' };
+    if (pct > midMin)  return { label: cc.bucketMidLabel || (midMin + '-' + highMin + '%'), bg: '#FEF3C7', text: '#92400E', border: '#FCD34D' };
+    return                    { label: cc.bucketLowLabel || ('0-' + midMin + '%'), bg: '#FEE2E2', text: '#991B1B', border: '#FCA5A5' };
   }
 
   function getActiveScorecardStoreName() {
@@ -2778,8 +2867,10 @@
       }
     }
 
+    var fmt = Store.getReportFormat();
+    appState.scorecardTheme = (fmt && fmt.designStyle && fmt.designStyle.preset) ? fmt.designStyle.preset : 'royal-blue';
     $('sc-timestamp-label').textContent = formatDateTimeNow();
-    renderCustomReportInputs(Store.getReportFormat());
+    renderCustomReportInputs(fmt);
     syncScorecard();
   }
 
@@ -2834,7 +2925,29 @@
   }
 
   function syncScorecard() {
-    var theme = SCORECARD_THEMES[appState.scorecardTheme] || SCORECARD_THEMES['royal-blue'];
+    var format = Store.getReportFormat();
+    var ds = (format && format.designStyle) ? format.designStyle : {};
+    var cc = (format && format.calcConfig) ? format.calcConfig : {};
+
+    var baseTheme = SCORECARD_THEMES[appState.scorecardTheme] || SCORECARD_THEMES['royal-blue'];
+    var hasCustomPreset = ds.preset && ds.preset !== 'royal-blue';
+    var theme = {
+      gradient: (ds.headerStart && ds.headerEnd)
+        ? ('linear-gradient(135deg,' + ds.headerStart + ' 0%,' + ds.headerEnd + ' 100%)')
+        : baseTheme.gradient,
+      tableBg: ds.tableHeaderBg || baseTheme.accent,
+      accent: ds.accentColor || baseTheme.accent,
+      softBg: hasCustomPreset ? '#F8FAFC' : baseTheme.softBg,
+      softBorder: hasCustomPreset ? '#CBD5E1' : baseTheme.softBorder
+    };
+    if (appState.scorecardTheme && appState.scorecardTheme !== (ds.preset || 'royal-blue')) {
+      theme.gradient = baseTheme.gradient;
+      theme.tableBg = baseTheme.accent;
+      theme.accent = baseTheme.accent;
+      theme.softBg = baseTheme.softBg;
+      theme.softBorder = baseTheme.softBorder;
+    }
+
     var storeName = getActiveScorecardStoreName();
     var nowLabel = formatDateTimeNow();
     $('sc-timestamp-label').textContent = nowLabel;
@@ -2848,17 +2961,42 @@
     var cd = safeNonNegativeNum($('sc-cd').value);
     var acc = safeNonNegativeNum($('sc-acc').value);
 
-    var achPct = tgt > 0 ? Math.round((ach / tgt) * 100) : 0;
-    var vasPct = totalVal > 0 ? (vas / totalVal) * 100 : 0;
-    var cdPct = totalVal > 0 ? (cd / totalVal) * 100 : 0;
-    var accPct = totalVal > 0 ? (acc / totalVal) * 100 : 0;
-    var totalAttach = vas + cd + acc;
-    var totalAttachPct = totalVal > 0 ? (totalAttach / totalVal) * 100 : 0;
-    var bucket = getAttachBucket(totalAttachPct);
+    var achDec = Number.isFinite(Number(cc.achDecimals)) ? Math.max(0, Math.min(2, Number(cc.achDecimals))) : 0;
+    var achNum = 0;
+    if (cc.achFormula === 'total_over_tgt') {
+      achNum = tgt > 0 ? (totalVal / tgt) * 100 : 0;
+    } else if (cc.achFormula === 'ach_over_lysdt') {
+      achNum = lysdt > 0 ? (ach / lysdt) * 100 : 0;
+    } else {
+      achNum = tgt > 0 ? (ach / tgt) * 100 : 0;
+    }
+    var achPct = achDec === 0 ? String(Math.round(achNum)) : achNum.toFixed(achDec);
 
-    var fontCss = "'Times New Roman',Times,serif";
-    var tdStyle = 'padding:12px 16px;font-size:13.5px;line-height:1.4;color:#0F172A;border-bottom:1px solid #E2E8F0;font-variant-numeric:tabular-nums;font-family:' + fontCss + ' !important;';
-    var thStyle = 'padding:11px 16px;font-size:13px;line-height:1.3;font-weight:700;letter-spacing:0.01em;vertical-align:middle;color:#FFFFFF;background:#1E3A8A;font-family:' + fontCss + ' !important;';
+    var attachDenom = totalVal;
+    if (cc.attachBase === 'ach') attachDenom = ach;
+    else if (cc.attachBase === 'lysdt') attachDenom = lysdt;
+    var attachDec = Number.isFinite(Number(cc.attachDecimals)) ? Math.max(0, Math.min(2, Number(cc.attachDecimals))) : 1;
+
+    var vasPct = attachDenom > 0 ? (vas / attachDenom) * 100 : 0;
+    var cdPct = attachDenom > 0 ? (cd / attachDenom) * 100 : 0;
+    var accPct = attachDenom > 0 ? (acc / attachDenom) * 100 : 0;
+    var totalAttach = vas + cd + acc;
+    var totalAttachPct = attachDenom > 0 ? (totalAttach / attachDenom) * 100 : 0;
+    var bucket = getAttachBucket(totalAttachPct, cc);
+
+    var fontMap = {
+      serif: "'Times New Roman',Times,serif",
+      sans: "'Inter',system-ui,-apple-system,sans-serif",
+      georgia: "Georgia,serif",
+      mono: "'Spline Sans Mono',monospace"
+    };
+    var fontCss = fontMap[ds.fontFamily] || fontMap.serif;
+    var padCell = ds.density === 'compact' ? '8px 12px' : (ds.density === 'comfortable' ? '15px 18px' : '12px 16px');
+    var padHead = ds.density === 'compact' ? '8px 12px' : (ds.density === 'comfortable' ? '13px 18px' : '11px 16px');
+    var zebraOn = ds.zebraStriping !== false;
+    var rowAltBg = zebraOn ? '#F8FAFC' : '#FFFFFF';
+    var tdStyle = 'padding:' + padCell + ';font-size:13.5px;line-height:1.4;color:#0F172A;border-bottom:1px solid #E2E8F0;font-variant-numeric:tabular-nums;font-family:' + fontCss + ' !important;';
+    var thStyle = 'padding:' + padHead + ';font-size:13px;line-height:1.3;font-weight:700;letter-spacing:0.01em;vertical-align:middle;color:#FFFFFF;background:' + theme.tableBg + ';font-family:' + fontCss + ' !important;';
 
     function formatProperLabel(str) {
       return String(str || '').trim().replace(/\b([a-z])([a-z]*)/g, function (_, first, rest) {
@@ -2866,7 +3004,6 @@
       });
     }
 
-    var format = Store.getReportFormat();
     var rFields = (format && Array.isArray(format.requiredFields))
       ? format.requiredFields.filter(function (f) {
           return f && String(f.name || '').trim().length > 0;
@@ -2886,7 +3023,7 @@
               rFields.map(function (f, idx) {
                 var rawVal = String(appState.customReportData[f.id] || '').trim();
                 var val = rawVal.length > 0 ? rawVal : '0';
-                var bg = idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC';
+                var bg = idx % 2 === 0 ? '#FFFFFF' : rowAltBg;
                 var bb = idx === rFields.length - 1 ? 'border-bottom:none;' : '';
                 return '<tr style="background:' + bg + ';">' +
                   '<td style="' + tdStyle + bb + 'font-weight:600;color:#334155;">' + escapeHtml(formatProperLabel(f.name)) + '</td>' +
@@ -2899,53 +3036,51 @@
     }
 
     var cardEl = $('sc-preview-card');
-    cardEl.style.borderRadius = '16px';
+    var cardRadius = Number.isFinite(Number(ds.cardRadius)) ? Number(ds.cardRadius) : 16;
+    cardEl.style.borderRadius = cardRadius + 'px';
     cardEl.style.overflow = 'hidden';
     cardEl.style.border = '1px solid #E2E8F0';
-    cardEl.style.setProperty('font-family', "'Times New Roman', Times, serif", 'important');
+    cardEl.style.setProperty('font-family', fontCss, 'important');
     cardEl.style.fontVariantNumeric = 'tabular-nums';
 
-    cardEl.innerHTML =
-      '<div id="sc-card-banner" style="background:' + theme.gradient + ';color:#FFFFFF;padding:20px 24px;" class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">' +
-        '<div class="min-w-0">' +
-          '<div style="font-size:12px;font-weight:600;letter-spacing:0.02em;color:#CBD5E1;margin-bottom:4px;">Store</div>' +
-          '<div style="font-size:18px;font-weight:800;color:#FFFFFF;line-height:1.25;word-break:break-word;">' + escapeHtml(storeName) + '</div>' +
-        '</div>' +
-        '<div id="sc-card-score-wrap" class="border-t border-white/15 pt-2 sm:border-t-0 sm:pt-0 text-left sm:text-right shrink-0">' +
-          '<div style="font-size:12px;font-weight:600;letter-spacing:0.02em;color:#CBD5E1;margin-bottom:4px;">Score @</div>' +
-          '<div style="font-size:14px;font-weight:600;color:#E2E8F0;white-space:nowrap;">' + escapeHtml(scoreLabel) + '</div>' +
-        '</div>' +
-      '</div>' +
-      '<div style="padding:24px;display:flex;flex-direction:column;gap:20px;">' +
+    var logoHtml = (ds.showLogoInHeader && format && format.logoDataUrl && Store.isSafeLogoUrl(format.logoDataUrl))
+      ? '<img src="' + format.logoDataUrl + '" alt="Logo" style="height:34px;width:auto;object-fit:contain;border-radius:6px;background:#FFFFFF;padding:3px;flex-shrink:0;">'
+      : '';
+
+    var salesHtml =
         '<div style="border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;background:#FFFFFF;">' +
-          '<div style="' + thStyle + 'text-align:center;">Sales &amp; Achievement</div>' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#FFFFFF;border-bottom:1px solid #E2E8F0;">' +
-            '<span style="font-size:13.5px;font-weight:600;color:#334155;">LYSDT</span>' +
+          '<div style="' + thStyle + 'text-align:center;">' + escapeHtml(cc.salesTitle || 'Sales & Achievement') + '</div>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:#FFFFFF;border-bottom:1px solid #E2E8F0;">' +
+            '<span style="font-size:13.5px;font-weight:600;color:#334155;">' + escapeHtml(cc.lysdtLabel || 'LYSDT') + '</span>' +
             '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + lysdt.toLocaleString('en-IN') + '</span>' +
           '</div>' +
           '<div style="display:flex;align-items:stretch;border-bottom:1px solid #E2E8F0;">' +
             '<div style="flex:1;min-width:0;">' +
-              '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;">' +
-                '<span style="font-size:13.5px;font-weight:600;color:#334155;">TGT Quantity</span>' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:' + rowAltBg + ';border-bottom:1px solid #E2E8F0;">' +
+                '<span style="font-size:13.5px;font-weight:600;color:#334155;">' + escapeHtml(cc.tgtLabel || 'TGT Quantity') + '</span>' +
                 '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + tgt.toLocaleString('en-IN') + '</span>' +
               '</div>' +
-              '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#FFFFFF;">' +
-                '<span style="font-size:13.5px;font-weight:600;color:#334155;">ACH Quantity</span>' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:#FFFFFF;">' +
+                '<span style="font-size:13.5px;font-weight:600;color:#334155;">' + escapeHtml(cc.achLabel || 'ACH Quantity') + '</span>' +
                 '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + ach.toLocaleString('en-IN') + '</span>' +
               '</div>' +
             '</div>' +
-            '<div style="width:148px;padding:10px 14px;background:#F8FAFC;border-left:1px solid #E2E8F0;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
-              '<div style="width:100%;background:' + theme.softBg + ';border:1px solid ' + theme.softBorder + ';border-radius:10px;padding:10px 12px;text-align:center;">' +
-                '<div style="font-size:12px;font-weight:600;color:#475569;">% of ACH</div>' +
-                '<div style="font-size:24px;font-weight:800;color:' + theme.accent + ';line-height:1.2;margin-top:2px;">' + achPct + '%</div>' +
-              '</div>' +
-            '</div>' +
+            (ds.showAchCallout !== false
+              ? '<div style="width:148px;padding:10px 14px;background:' + rowAltBg + ';border-left:1px solid #E2E8F0;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
+                  '<div style="width:100%;background:' + theme.softBg + ';border:1px solid ' + theme.softBorder + ';border-radius:10px;padding:10px 12px;text-align:center;">' +
+                    '<div style="font-size:12px;font-weight:600;color:#475569;">% of ACH</div>' +
+                    '<div style="font-size:24px;font-weight:800;color:' + theme.accent + ';line-height:1.2;margin-top:2px;">' + achPct + '%</div>' +
+                  '</div>' +
+                '</div>'
+              : '') +
           '</div>' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#F1F5F9;">' +
-            '<span style="font-size:14px;font-weight:700;color:#0F172A;">Total Value</span>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:#F1F5F9;">' +
+            '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + escapeHtml(cc.totalValueLabel || 'Total Value') + '</span>' +
             '<span style="font-size:15px;font-weight:700;color:#0F172A;">' + totalVal.toLocaleString('en-IN') + '</span>' +
           '</div>' +
-        '</div>' +
+        '</div>';
+
+    var attachHtml =
         '<div style="border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;background:#FFFFFF;">' +
           '<table style="width:100%;border-collapse:collapse;table-layout:fixed;">' +
             '<thead><tr>' +
@@ -2954,22 +3089,45 @@
               '<th style="' + thStyle + 'width:25%;text-align:right;">% Attach</th>' +
             '</tr></thead>' +
             '<tbody>' +
-              '<tr style="background:#FFFFFF;"><td style="' + tdStyle + 'font-weight:600;color:#334155;">VAS Value</td><td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;">' + vas.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + vasPct.toFixed(1) + '%</td></tr>' +
-              '<tr style="background:#F8FAFC;"><td style="' + tdStyle + 'font-weight:600;color:#334155;">CD Value</td><td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;">' + cd.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + cdPct.toFixed(1) + '%</td></tr>' +
-              '<tr style="background:#FFFFFF;"><td style="' + tdStyle + 'font-weight:600;color:#334155;">Acc Value</td><td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;">' + acc.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + accPct.toFixed(1) + '%</td></tr>' +
+              '<tr style="background:#FFFFFF;"><td style="' + tdStyle + 'font-weight:600;color:#334155;">' + escapeHtml(cc.vasLabel || 'VAS Value') + '</td><td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;">' + vas.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + vasPct.toFixed(attachDec) + '%</td></tr>' +
+              '<tr style="background:' + rowAltBg + ';"><td style="' + tdStyle + 'font-weight:600;color:#334155;">' + escapeHtml(cc.cdLabel || 'CD Value') + '</td><td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;">' + cd.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + cdPct.toFixed(attachDec) + '%</td></tr>' +
+              '<tr style="background:#FFFFFF;"><td style="' + tdStyle + 'font-weight:600;color:#334155;">' + escapeHtml(cc.accLabel || 'Acc Value') + '</td><td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;">' + acc.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + accPct.toFixed(attachDec) + '%</td></tr>' +
               '<tr style="background:#F1F5F9;">' +
-                '<td style="' + tdStyle + 'font-size:14px;font-weight:700;color:#0F172A;">Total Attach</td>' +
+                '<td style="' + tdStyle + 'font-size:14px;font-weight:700;color:#0F172A;">' + escapeHtml(cc.totalAttachLabel || 'Total Attach') + '</td>' +
                 '<td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;color:#0F172A;">' + totalAttach.toLocaleString('en-IN') + '</td>' +
-                '<td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;color:#0F172A;">' + totalAttachPct.toFixed(1) + '%</td>' +
+                '<td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;color:#0F172A;">' + totalAttachPct.toFixed(attachDec) + '%</td>' +
               '</tr>' +
             '</tbody>' +
           '</table>' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#FFFFFF;border-top:1px solid #E2E8F0;">' +
-            '<span style="font-size:13.5px;font-weight:600;color:#334155;font-family:' + fontCss + ';">% Attach Bucket</span>' +
-            '<div style="padding:5px 14px;border-radius:6px;font-size:13px;font-weight:700;line-height:1.15;white-space:nowrap;text-align:center;background:' + bucket.bg + ';color:' + bucket.text + ';border:1px solid ' + bucket.border + ';font-family:Arial,Helvetica,sans-serif;">' + bucket.label + '</div>' +
+          (ds.showAttachBucket !== false
+            ? '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:#FFFFFF;border-top:1px solid #E2E8F0;">' +
+                '<span style="font-size:13.5px;font-weight:600;color:#334155;font-family:' + fontCss + ';">% Attach Bucket</span>' +
+                '<div style="padding:5px 14px;border-radius:6px;font-size:13px;font-weight:700;line-height:1.15;white-space:nowrap;text-align:center;background:' + bucket.bg + ';color:' + bucket.text + ';border:1px solid ' + bucket.border + ';font-family:Arial,Helvetica,sans-serif;">' + escapeHtml(bucket.label) + '</div>' +
+              '</div>'
+            : '') +
+        '</div>';
+
+    var focusPos = cc.focusPosition || 'bottom';
+    var bodySections = focusPos === 'top'
+      ? (focusHtml + salesHtml + attachHtml)
+      : (focusPos === 'middle' ? (salesHtml + focusHtml + attachHtml) : (salesHtml + attachHtml + focusHtml));
+
+    cardEl.innerHTML =
+      '<div id="sc-card-banner" style="background:' + theme.gradient + ';color:#FFFFFF;padding:20px 24px;" class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">' +
+        '<div class="flex items-center gap-3 min-w-0">' +
+          logoHtml +
+          '<div class="min-w-0">' +
+            '<div style="font-size:12px;font-weight:600;letter-spacing:0.02em;color:#CBD5E1;margin-bottom:4px;">' + escapeHtml(ds.storeHeaderLabel || 'Store') + '</div>' +
+            '<div style="font-size:18px;font-weight:800;color:#FFFFFF;line-height:1.25;word-break:break-word;">' + escapeHtml(storeName) + '</div>' +
           '</div>' +
         '</div>' +
-        focusHtml +
+        '<div id="sc-card-score-wrap" class="border-t border-white/15 pt-2 sm:border-t-0 sm:pt-0 text-left sm:text-right shrink-0">' +
+          '<div style="font-size:12px;font-weight:600;letter-spacing:0.02em;color:#CBD5E1;margin-bottom:4px;">' + escapeHtml(ds.scoreHeaderLabel || 'Score @') + '</div>' +
+          '<div style="font-size:14px;font-weight:600;color:#E2E8F0;white-space:nowrap;">' + escapeHtml(scoreLabel) + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div style="padding:24px;display:flex;flex-direction:column;gap:20px;">' +
+        bodySections +
       '</div>';
   }
 
@@ -3803,6 +3961,50 @@
       appState.formatDraft.includeSignature = !appState.formatDraft.includeSignature;
       setSwitchState($('toggle-include-signature'), appState.formatDraft.includeSignature);
     });
+    ['toggle-style-zebra', 'toggle-style-logo', 'toggle-style-ach-box', 'toggle-style-bucket'].forEach(function (swId) {
+      if ($(swId)) {
+        $(swId).addEventListener('click', function () {
+          var next = $(swId).getAttribute('aria-checked') !== 'true';
+          setSwitchState($(swId), next);
+        });
+      }
+    });
+    if ($('format-style-preset')) {
+      $('format-style-preset').addEventListener('change', function () {
+        var presetColors = {
+          'royal-blue': { start: '#0F172A', end: '#1E3A8A', accent: '#1E3A8A' },
+          'emerald':    { start: '#064E3B', end: '#059669', accent: '#065F46' },
+          'dark-slate': { start: '#0F172A', end: '#334155', accent: '#0F172A' },
+          'purple':     { start: '#3B0764', end: '#6D28D9', accent: '#5B21B6' }
+        };
+        var p = presetColors[$('format-style-preset').value];
+        if (p) {
+          if ($('format-style-header-start')) $('format-style-header-start').value = p.start;
+          if ($('format-style-header-end')) $('format-style-header-end').value = p.end;
+          if ($('format-style-table-bg')) $('format-style-table-bg').value = p.accent;
+          if ($('format-style-accent')) $('format-style-accent').value = p.accent;
+        }
+      });
+    }
+    if ($('format-reset-style-btn')) {
+      $('format-reset-style-btn').addEventListener('click', function () {
+        if ($('format-style-preset')) $('format-style-preset').value = 'royal-blue';
+        if ($('format-style-font')) $('format-style-font').value = 'serif';
+        if ($('format-style-header-start')) $('format-style-header-start').value = '#0F172A';
+        if ($('format-style-header-end')) $('format-style-header-end').value = '#1E3A8A';
+        if ($('format-style-table-bg')) $('format-style-table-bg').value = '#1E3A8A';
+        if ($('format-style-accent')) $('format-style-accent').value = '#1E3A8A';
+        if ($('format-style-radius')) $('format-style-radius').value = '16';
+        if ($('format-style-density')) $('format-style-density').value = 'standard';
+        if ($('format-style-store-label')) $('format-style-store-label').value = 'Store';
+        if ($('format-style-score-label')) $('format-style-score-label').value = 'Score @';
+        if ($('toggle-style-zebra')) setSwitchState($('toggle-style-zebra'), true);
+        if ($('toggle-style-logo')) setSwitchState($('toggle-style-logo'), false);
+        if ($('toggle-style-ach-box')) setSwitchState($('toggle-style-ach-box'), true);
+        if ($('toggle-style-bucket')) setSwitchState($('toggle-style-bucket'), true);
+        showToast('Design style reset to defaults. Click Save to apply.');
+      });
+    }
     $('format-logo-input').addEventListener('change', async function (e) {
       var file = e.target.files && e.target.files[0];
       if (!file) return;

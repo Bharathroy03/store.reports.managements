@@ -227,6 +227,49 @@
     return /^data:image\/(png|jpeg|webp);base64,/i.test(url) || /^https:\/\//i.test(url);
   }
 
+  function defaultReportDesign() {
+    return {
+      preset: 'royal-blue',
+      headerStart: '#0F172A',
+      headerEnd: '#1E3A8A',
+      tableHeaderBg: '#1E3A8A',
+      accentColor: '#1E3A8A',
+      fontFamily: 'serif',
+      cardRadius: 16,
+      density: 'standard',
+      zebraStriping: true,
+      showLogoInHeader: false,
+      showAchCallout: true,
+      showAttachBucket: true,
+      storeHeaderLabel: 'Store',
+      scoreHeaderLabel: 'Score @'
+    };
+  }
+
+  function defaultReportCalc() {
+    return {
+      salesTitle: 'Sales & Achievement',
+      lysdtLabel: 'LYSDT',
+      tgtLabel: 'TGT Quantity',
+      achLabel: 'ACH Quantity',
+      totalValueLabel: 'Total Value',
+      vasLabel: 'VAS Value',
+      cdLabel: 'CD Value',
+      accLabel: 'Acc Value',
+      totalAttachLabel: 'Total Attach',
+      achFormula: 'ach_over_tgt',
+      achDecimals: 0,
+      attachBase: 'total_value',
+      attachDecimals: 1,
+      bucketHighMin: 10,
+      bucketHighLabel: 'Above 10%',
+      bucketMidMin: 5,
+      bucketMidLabel: '5-10%',
+      bucketLowLabel: '0-5%',
+      focusPosition: 'bottom'
+    };
+  }
+
   function defaultReportFormat() {
     return {
       headerTitle: 'Operations Report',
@@ -234,7 +277,37 @@
       logoName: '',
       requiredFields: [],
       includeKpi: true,
-      includeSignature: false
+      includeSignature: false,
+      designStyle: defaultReportDesign(),
+      calcConfig: defaultReportCalc()
+    };
+  }
+
+  function mapReportFormatRow(fmt) {
+    if (!fmt) return defaultReportFormat();
+    var logoCandidate = fmt.logo_url || '';
+    var rawFields = Array.isArray(fmt.required_fields) ? fmt.required_fields : [];
+    var metaEntry = null;
+    var visibleFields = [];
+    rawFields.forEach(function (f) {
+      if (f && f.id === '__report_style_calc__') {
+        metaEntry = f;
+      } else if (f) {
+        visibleFields.push(f);
+      }
+    });
+    var cfg = (metaEntry && metaEntry.config && typeof metaEntry.config === 'object') ? metaEntry.config : {};
+    var ds = Object.assign(defaultReportDesign(), (cfg.designStyle && typeof cfg.designStyle === 'object') ? cfg.designStyle : {});
+    var cc = Object.assign(defaultReportCalc(), (cfg.calcConfig && typeof cfg.calcConfig === 'object') ? cfg.calcConfig : {});
+    return {
+      headerTitle: fmt.header_title || 'Operations Report',
+      logoDataUrl: isSafeLogoUrl(logoCandidate) ? logoCandidate : '',
+      logoName: fmt.logo_name || '',
+      requiredFields: visibleFields,
+      includeKpi: fmt.include_kpi !== false,
+      includeSignature: !!fmt.include_signature,
+      designStyle: ds,
+      calcConfig: cc
     };
   }
 
@@ -769,19 +842,7 @@
         cache.submissions = (results[4].data || []).map(mapSubmissionRow);
 
         var fmt = results[5].data;
-        if (fmt) {
-          var logoCandidate = fmt.logo_url || '';
-          cache.reportFormat = {
-            headerTitle: fmt.header_title || 'Operations Report',
-            logoDataUrl: isSafeLogoUrl(logoCandidate) ? logoCandidate : '',
-            logoName: fmt.logo_name || '',
-            requiredFields: Array.isArray(fmt.required_fields) ? fmt.required_fields : [],
-            includeKpi: fmt.include_kpi !== false,
-            includeSignature: !!fmt.include_signature
-          };
-        } else {
-          cache.reportFormat = defaultReportFormat();
-        }
+        cache.reportFormat = fmt ? mapReportFormatRow(fmt) : defaultReportFormat();
 
         if (results[6] && !results[6].error) {
           cache.savedReports = (results[6].data || []).map(mapSavedReportRow);
@@ -1638,6 +1699,22 @@
         throw makeSafeError('You can add up to 20 required fields.');
       }
 
+      var ds = Object.assign(defaultReportDesign(), (format.designStyle && typeof format.designStyle === 'object') ? format.designStyle : {});
+      var cc = Object.assign(defaultReportCalc(), (format.calcConfig && typeof format.calcConfig === 'object') ? format.calcConfig : {});
+      var serializedFields = fields.map(function (f) {
+        return {
+          id: String(f.id || uid('rf')).slice(0, 40),
+          name: String(f.name || '').trim().slice(0, 80),
+          type: ['Text', 'Number', 'Long Text'].indexOf(f.type) >= 0 ? f.type : 'Text'
+        };
+      });
+      serializedFields.push({
+        id: '__report_style_calc__',
+        name: '__report_style_calc__',
+        type: 'Meta',
+        config: { designStyle: ds, calcConfig: cc }
+      });
+
       var sb = getClient();
       var user = cache.currentUser;
       var res = await withTimeout(
@@ -1647,13 +1724,7 @@
             header_title: headerTitle,
             logo_url: logoUrl,
             logo_name: String(format.logoName || '').slice(0, 120),
-            required_fields: fields.map(function (f) {
-              return {
-                id: String(f.id || uid('rf')).slice(0, 40),
-                name: String(f.name || '').trim().slice(0, 80),
-                type: ['Text', 'Number', 'Long Text'].indexOf(f.type) >= 0 ? f.type : 'Text'
-              };
-            }),
+            required_fields: serializedFields,
             include_kpi: !!format.includeKpi,
             include_signature: !!format.includeSignature,
             updated_by: user ? user.id : null,
@@ -1666,14 +1737,7 @@
         handlePotentialAuthError(res.error);
         throw res.error;
       }
-      cache.reportFormat = {
-        headerTitle: res.data.header_title,
-        logoDataUrl: isSafeLogoUrl(res.data.logo_url) ? (res.data.logo_url || '') : '',
-        logoName: res.data.logo_name || '',
-        requiredFields: Array.isArray(res.data.required_fields) ? res.data.required_fields : [],
-        includeKpi: res.data.include_kpi !== false,
-        includeSignature: !!res.data.include_signature
-      };
+      cache.reportFormat = mapReportFormatRow(res.data);
       return Store.getReportFormat();
     },
 

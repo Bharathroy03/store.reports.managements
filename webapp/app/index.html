@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="X-Content-Type-Options" content="nosniff">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta name="description" content="Manage operational checklists, assigned team tasks, analytics reports, and scorecards in one clean portal.">
+  <meta name="description"
+    content="Manage operational checklists, assigned team tasks, analytics reports, and scorecards in one clean portal.">
   <meta name="theme-color" content="#1E3A8A">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -26,22 +28,28 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" crossorigin="anonymous"></script>
 
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+    rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
 </head>
+
 <body class="font-body bg-light-surface text-light-on-surface antialiased min-h-screen">
 
   <!-- Network / Slow Internet Status Banner -->
-  <div id="network-banner" role="status" aria-live="polite" hidden class="sticky top-0 z-50 w-full px-lg py-xs text-center text-label-sm bg-light-warning-container text-light-on-warning-container border-b border-light-warning/20 flex items-center justify-center gap-xs">
+  <div id="network-banner" role="status" aria-live="polite" hidden
+    class="sticky top-0 z-50 w-full px-lg py-xs text-center text-label-sm bg-light-warning-container text-light-on-warning-container border-b border-light-warning/20 flex items-center justify-center gap-xs">
     <span class="material-symbols-outlined text-body-md" aria-hidden="true">wifi_off</span>
     <span id="network-banner-text">Connection lost. Please check your internet.</span>
   </div>
 
   <!-- App Boot Skeleton (shown while initial session & data load) -->
   <div id="app-boot-skeleton" class="min-h-screen w-full bg-light-surface flex flex-col">
-    <div class="w-full h-16 bg-light-surface-container-lowest border-b border-light-outline-variant px-lg flex items-center justify-between">
+    <div
+      class="w-full h-16 bg-light-surface-container-lowest border-b border-light-outline-variant px-lg flex items-center justify-between">
       <div class="flex items-center gap-md">
         <div class="w-9 h-9 rounded-lg skeleton-shimmer"></div>
         <div class="flex flex-col gap-1.5">
@@ -53,7 +61,8 @@
     </div>
     <div class="w-full max-w-2xl mx-auto p-lg flex flex-col gap-md">
       <div class="w-full h-11 rounded-xl skeleton-shimmer"></div>
-      <div class="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-lg flex flex-col gap-sm">
+      <div
+        class="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-lg flex flex-col gap-sm">
         <div class="flex justify-between items-center">
           <div class="w-48 h-5 skeleton-shimmer"></div>
           <div class="w-20 h-5 rounded-full skeleton-shimmer"></div>
@@ -64,14 +73,16 @@
           <div class="w-24 h-8 rounded-lg skeleton-shimmer"></div>
         </div>
       </div>
-      <div class="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-lg flex flex-col gap-sm">
+      <div
+        class="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-lg flex flex-col gap-sm">
         <div class="flex justify-between items-center">
           <div class="w-40 h-5 skeleton-shimmer"></div>
           <div class="w-20 h-5 rounded-full skeleton-shimmer"></div>
         </div>
         <div class="w-1/2 h-3.5 skeleton-shimmer"></div>
       </div>
-      <div class="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-lg flex flex-col gap-sm">
+      <div
+        class="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-lg flex flex-col gap-sm">
         <div class="w-52 h-5 skeleton-shimmer"></div>
         <div class="w-3/4 h-3.5 skeleton-shimmer"></div>
       </div>
@@ -82,33 +93,46 @@
        VIEW 0: LOGIN / SIGN UP (Supabase Auth)
        Strictly one H1 element per page/route (managed dynamically).
        ================================================================= -->
-  <section id="view-login" hidden class="app-view min-h-screen w-full bg-light-surface flex flex-col items-center justify-center p-lg sm:p-2xl">
-    <article class="w-full max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-xl sm:p-4xl shadow-sm flex flex-col gap-xl sm:gap-2xl">
+  <section id="view-login" hidden
+    class="app-view min-h-screen w-full bg-light-surface flex flex-col items-center justify-center p-lg sm:p-2xl">
+    <article
+      class="w-full max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-xl sm:p-4xl shadow-sm flex flex-col gap-xl sm:gap-2xl">
       <header class="flex flex-col items-center text-center gap-md sm:gap-lg">
-        <img src="/logo.png" alt="Team Operations Portal" class="w-12 h-12 rounded-md object-cover shadow-sm border border-light-outline-variant bg-white">
+        <img src="/logo.png" alt="Team Operations Portal"
+          class="w-12 h-12 rounded-md object-cover shadow-sm border border-light-outline-variant bg-white">
         <div class="flex flex-col gap-xs">
-          <h1 id="login-title" class="font-headline text-headline-lg text-light-on-surface text-balance">Team Operations Portal</h1>
-          <p id="auth-subtitle" class="font-body text-body-md text-light-on-surface-variant text-pretty">Sign in to manage tasks and forms</p>
+          <h1 id="login-title" class="font-headline text-headline-lg text-light-on-surface text-balance">Team Operations
+            Portal</h1>
+          <p id="auth-subtitle" class="font-body text-body-md text-light-on-surface-variant text-pretty">Sign in to
+            manage tasks and forms</p>
         </div>
       </header>
 
-      <div id="config-error-banner" role="alert" hidden class="p-md rounded-md bg-light-error/10 border border-light-error/30 text-body-sm text-light-error"></div>
+      <div id="config-error-banner" role="alert" hidden
+        class="p-md rounded-md bg-light-error/10 border border-light-error/30 text-body-sm text-light-error"></div>
 
       <form id="login-form" class="flex flex-col gap-lg sm:gap-xl" novalidate>
 
         <label class="flex flex-col gap-xs w-full">
           <span class="font-body text-label-md text-light-on-surface">Email address</span>
-          <input id="login-email" name="email" type="email" maxlength="254" required placeholder="Email address" autocomplete="email" class="w-full px-lg py-md rounded-lg bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-outline focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+          <input id="login-email" name="email" type="email" maxlength="254" required placeholder="Email address"
+            autocomplete="email"
+            class="w-full px-lg py-md rounded-lg bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-outline focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
         </label>
 
         <div class="flex flex-col gap-xs w-full">
           <div class="flex items-center justify-between gap-sm">
             <label for="login-password" class="font-body text-label-md text-light-on-surface">Password</label>
-            <button id="forgot-password-btn" type="button" class="font-body text-label-sm text-light-primary hover:text-light-primary-hover focus-visible:outline-none focus-visible:underline cursor-pointer shrink-0">Forgot password?</button>
+            <button id="forgot-password-btn" type="button"
+              class="font-body text-label-sm text-light-primary hover:text-light-primary-hover focus-visible:outline-none focus-visible:underline cursor-pointer shrink-0">Forgot
+              password?</button>
           </div>
           <div class="relative flex items-center w-full">
-            <input id="login-password" name="password" type="password" minlength="8" maxlength="128" required placeholder="Enter your password" autocomplete="current-password" class="w-full pl-lg pr-12 py-md rounded-lg bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-outline focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
-            <button id="toggle-password-btn" type="button" aria-label="Show password" class="btn-icon absolute right-1.5">
+            <input id="login-password" name="password" type="password" minlength="8" maxlength="128" required
+              placeholder="Enter your password" autocomplete="current-password"
+              class="w-full pl-lg pr-12 py-md rounded-lg bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-outline focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+            <button id="toggle-password-btn" type="button" aria-label="Show password"
+              class="btn-icon absolute right-1.5">
               <span id="toggle-password-icon" class="material-symbols-outlined text-title-md">visibility</span>
             </button>
           </div>
@@ -122,11 +146,13 @@
         </button>
 
         <div id="install-app-login-wrap" hidden class="relative flex justify-center">
-          <button type="button" data-install-app-btn class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1E3A8A] text-white text-[12px] font-semibold hover:bg-[#1E40AF] transition-all cursor-pointer">
+          <button type="button" data-install-app-btn
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1E3A8A] text-white text-[12px] font-semibold hover:bg-[#1E40AF] transition-all cursor-pointer">
             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>
             <span>Install App</span>
           </button>
-          <div data-ios-install-tip hidden role="tooltip" class="absolute top-full mt-2 z-50 w-60 rounded-xl bg-[#0F172A] text-white p-3 text-[12px] leading-snug shadow-lg border border-slate-700 text-left">
+          <div data-ios-install-tip hidden role="tooltip"
+            class="absolute top-full mt-2 z-50 w-60 rounded-xl bg-[#0F172A] text-white p-3 text-[12px] leading-snug shadow-lg border border-slate-700 text-left">
             <div class="font-semibold text-white">Install on iOS</div>
             <p class="mt-1 text-slate-200">Tap <strong>Share</strong> &rarr; <strong>Add to Home Screen</strong></p>
           </div>
@@ -141,12 +167,15 @@
     </article>
 
     <!-- Global Developer Attribution Footer -->
-    <footer class="w-full max-w-md mt-6 border-t border-[#E2E8F0] py-4 px-4 text-center text-[11.5px] leading-relaxed text-[#64748B]">
+    <footer
+      class="w-full max-w-md mt-6 border-t border-[#E2E8F0] py-4 px-4 text-center text-[11.5px] leading-relaxed text-[#64748B]">
       <p>Designed &amp; Developed by <strong class="font-semibold text-[#475569]">Bharath Kumar</strong></p>
       <p class="mt-0.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
-        <a href="https://hreeem.com" target="_blank" rel="noopener noreferrer" class="hover:text-[#2563EB] hover:underline transition-colors">www.hreeem.com</a>
+        <a href="https://hreeem.com" target="_blank" rel="noopener noreferrer"
+          class="hover:text-[#2563EB] hover:underline transition-colors">www.hreeem.com</a>
         <span aria-hidden="true">|</span>
-        <a href="mailto:support@hreeem.com" class="hover:text-[#2563EB] hover:underline transition-colors">support@hreeem.com</a>
+        <a href="mailto:support@hreeem.com"
+          class="hover:text-[#2563EB] hover:underline transition-colors">support@hreeem.com</a>
       </p>
       <p class="mt-1 text-[11px]">&copy; 2026 HREEEM. All rights reserved.</p>
     </footer>
@@ -155,29 +184,38 @@
   <!-- =================================================================
        VIEW 0B: PUBLIC NO-LOGIN STORE TASK PORTAL (/t/<token>)
        ================================================================= -->
-  <section id="view-public-task" hidden class="app-view min-h-screen w-full bg-light-surface flex flex-col items-center p-md sm:p-lg">
+  <section id="view-public-task" hidden
+    class="app-view min-h-screen w-full bg-light-surface flex flex-col items-center p-md sm:p-lg">
     <div class="w-full max-w-xl flex flex-col gap-md">
-      <div id="public-task-banner" class="w-full rounded-xl p-lg text-white shadow-sm" style="background:linear-gradient(135deg,#0F172A 0%,#1E3A8A 100%);">
+      <div id="public-task-banner" class="w-full rounded-xl p-lg text-white shadow-sm"
+        style="background:linear-gradient(135deg,#0F172A 0%,#1E3A8A 100%);">
         <div class="flex flex-wrap items-center justify-between gap-xs">
           <span id="public-task-store" class="text-label-md font-semibold text-sky-200">Store: Loading...</span>
           <span id="public-task-due" class="text-label-sm text-slate-200 tabular-nums"></span>
         </div>
-        <h1 id="public-task-title" class="font-headline text-headline-md text-white mt-xs break-anywhere">Loading Task...</h1>
+        <h1 id="public-task-title" class="font-headline text-headline-md text-white mt-xs break-anywhere">Loading
+          Task...</h1>
         <p id="public-task-subtitle" class="text-body-sm text-slate-200 mt-xs break-anywhere"></p>
       </div>
 
-      <div id="public-task-form-wrap" class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-lg sm:p-xl shadow-sm flex flex-col gap-md">
-        <div id="public-task-body" class="text-body-sm text-light-on-surface-variant text-center py-md">Loading task questions...</div>
+      <div id="public-task-form-wrap"
+        class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-lg sm:p-xl shadow-sm flex flex-col gap-md">
+        <div id="public-task-body" class="text-body-sm text-light-on-surface-variant text-center py-md">Loading task
+          questions...</div>
       </div>
 
-      <div id="public-task-success-wrap" hidden class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-xl shadow-sm flex flex-col items-center text-center gap-md">
+      <div id="public-task-success-wrap" hidden
+        class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-xl shadow-sm flex flex-col items-center text-center gap-md">
         <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
           <span class="material-symbols-outlined text-[28px]">check_circle</span>
         </div>
-        <h2 id="public-task-success-title" class="font-headline text-headline-md text-light-on-surface">Task Submitted Successfully</h2>
-        <p class="text-body-sm text-light-on-surface-variant">Your response has been recorded and the task is marked Completed.</p>
+        <h2 id="public-task-success-title" class="font-headline text-headline-md text-light-on-surface">Task Submitted
+          Successfully</h2>
+        <p class="text-body-sm text-light-on-surface-variant">Your response has been recorded and the task is marked
+          Completed.</p>
         <div class="flex flex-col sm:flex-row gap-sm w-full pt-xs">
-          <button id="public-task-again-btn" type="button" hidden class="btn btn-secondary btn-md flex-1">Submit Another Response</button>
+          <button id="public-task-again-btn" type="button" hidden class="btn btn-secondary btn-md flex-1">Submit Another
+            Response</button>
           <a href="/reports/create" class="btn btn-primary btn-md flex-1">Go to Create Report</a>
         </div>
       </div>
@@ -190,19 +228,26 @@
   <div id="app-shell" hidden class="min-h-screen w-full bg-light-surface flex flex-col">
 
     <!-- Shared Top App Bar -->
-    <header class="sticky top-0 z-20 w-full px-md sm:px-lg py-md bg-light-surface-container-lowest border-b border-light-outline-variant flex items-center justify-between gap-sm">
+    <header
+      class="sticky top-0 z-20 w-full px-md sm:px-lg py-md bg-light-surface-container-lowest border-b border-light-outline-variant flex items-center justify-between gap-sm">
       <div class="flex items-center gap-sm sm:gap-md min-w-0 flex-1">
         <button id="header-back-btn" type="button" hidden aria-label="Go back" class="btn-icon">
           <span class="material-symbols-outlined text-title-md">arrow_back</span>
         </button>
-        <a id="header-logo" href="/tasks" data-link class="w-8 h-8 rounded-lg overflow-hidden border border-light-outline-variant bg-white flex items-center justify-center shrink-0" aria-label="Team Operations Portal Home">
+        <a id="header-logo" href="/tasks" data-link
+          class="w-8 h-8 rounded-lg overflow-hidden border border-light-outline-variant bg-white flex items-center justify-center shrink-0"
+          aria-label="Team Operations Portal Home">
           <img src="/logo.png" alt="Team Operations Portal" class="w-full h-full object-cover">
         </a>
         <div class="flex flex-col min-w-0">
-          <div id="header-title" class="font-body text-title-md text-light-on-surface truncate leading-tight">Team Operations Portal</div>
+          <div id="header-title" class="font-body text-title-md text-light-on-surface truncate leading-tight">Team
+            Operations Portal</div>
           <div class="flex items-center gap-xs min-w-0">
-            <span id="header-subtitle" class="font-body text-label-sm text-light-on-surface-variant truncate leading-tight">Signed in</span>
-            <span id="live-sync-badge" hidden class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container text-[10px] font-semibold shrink-0" title="Realtime sync active">
+            <span id="header-subtitle"
+              class="font-body text-label-sm text-light-on-surface-variant truncate leading-tight">Signed in</span>
+            <span id="live-sync-badge" hidden
+              class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container text-[10px] font-semibold shrink-0"
+              title="Realtime sync active">
               <span class="w-1.5 h-1.5 rounded-full bg-light-success animate-pulse" aria-hidden="true"></span>
               <span>Live</span>
             </span>
@@ -213,14 +258,17 @@
       <div class="flex items-center gap-xs shrink-0">
         <button id="user-bell-btn" type="button" hidden aria-label="Notifications" class="relative btn-icon">
           <span class="material-symbols-outlined text-[22px] text-slate-700">notifications</span>
-          <span id="user-bell-badge" hidden class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-sm">0</span>
+          <span id="user-bell-badge" hidden
+            class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-sm">0</span>
         </button>
         <div id="install-app-header-wrap" hidden class="relative inline-flex items-center">
-          <button type="button" data-install-app-btn class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1E3A8A] text-white text-[12px] font-semibold hover:bg-[#1E40AF] transition-all cursor-pointer shrink-0">
+          <button type="button" data-install-app-btn
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1E3A8A] text-white text-[12px] font-semibold hover:bg-[#1E40AF] transition-all cursor-pointer shrink-0">
             <span class="material-symbols-outlined text-[15px]" aria-hidden="true">download</span>
             <span>Install App</span>
           </button>
-          <div data-ios-install-tip hidden role="tooltip" class="absolute right-0 top-full mt-2 z-50 w-60 rounded-xl bg-[#0F172A] text-white p-3 text-[12px] leading-snug shadow-lg border border-slate-700 text-left">
+          <div data-ios-install-tip hidden role="tooltip"
+            class="absolute right-0 top-full mt-2 z-50 w-60 rounded-xl bg-[#0F172A] text-white p-3 text-[12px] leading-snug shadow-lg border border-slate-700 text-left">
             <div class="font-semibold text-white">Install on iOS</div>
             <p class="mt-1 text-slate-200">Tap <strong>Share</strong> &rarr; <strong>Add to Home Screen</strong></p>
           </div>
@@ -235,10 +283,14 @@
       <!-- VIEW 1: FORMS (Role-Based: Admin/ASM 3-Tab Suite vs Store Manager Filler) -->
       <section id="view-forms" hidden class="app-view flex flex-col gap-lg">
         <!-- Segmented Switcher (Admin & ASM only) -->
-        <div id="forms-mode-switcher" hidden role="tablist" aria-label="Forms workspace" class="pill-glide-container grid grid-cols-3 gap-xs p-xs rounded-xl bg-light-surface-container-lowest border border-light-outline-variant shadow-xs">
-          <button type="button" data-forms-subtab="library" class="forms-subtab-btn btn btn-sm btn-primary w-full text-[12px]">Forms</button>
-          <button type="button" data-forms-subtab="tracker" class="forms-subtab-btn btn btn-sm w-full text-light-on-surface-variant text-[12px]">Live Tracker</button>
-          <button type="button" data-forms-subtab="responses" class="forms-subtab-btn btn btn-sm w-full text-light-on-surface-variant text-[12px]">Responses</button>
+        <div id="forms-mode-switcher" hidden role="tablist" aria-label="Forms workspace"
+          class="pill-glide-container grid grid-cols-3 gap-xs p-xs rounded-xl bg-light-surface-container-lowest border border-light-outline-variant shadow-xs">
+          <button type="button" data-forms-subtab="library"
+            class="forms-subtab-btn btn btn-sm btn-primary w-full text-[12px]">Forms</button>
+          <button type="button" data-forms-subtab="tracker"
+            class="forms-subtab-btn btn btn-sm w-full text-light-on-surface-variant text-[12px]">Live Tracker</button>
+          <button type="button" data-forms-subtab="responses"
+            class="forms-subtab-btn btn btn-sm w-full text-light-on-surface-variant text-[12px]">Responses</button>
         </div>
 
         <!-- Panel A: Forms Library / Builder -->
@@ -246,7 +298,8 @@
           <div class="flex flex-wrap items-center justify-between gap-sm">
             <div class="min-w-0 flex-1">
               <h2 id="forms-heading" class="font-headline text-headline-md text-light-on-surface">Forms Library</h2>
-              <p id="forms-subheading" class="text-body-sm text-light-on-surface-variant">Create, edit, and assign operational checklists.</p>
+              <p id="forms-subheading" class="text-body-sm text-light-on-surface-variant">Create, edit, and assign
+                operational checklists.</p>
             </div>
             <button id="new-form-btn" type="button" class="btn btn-primary btn-md">
               <span class="material-symbols-outlined text-title-md">add</span>
@@ -258,11 +311,13 @@
 
         <!-- Panel B: Live Task Tracker (Admin & ASM) -->
         <div id="forms-tracker-panel" hidden class="flex flex-col gap-md">
-          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md sm:p-lg flex flex-col gap-md shadow-sm">
+          <div
+            class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md sm:p-lg flex flex-col gap-md shadow-sm">
             <div class="flex flex-col sm:flex-row gap-sm items-stretch sm:items-end">
               <label class="flex flex-col gap-xs flex-1 min-w-0">
                 <span class="text-label-sm font-semibold text-light-on-surface">Select Form</span>
-                <select id="tracker-form-select" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"></select>
+                <select id="tracker-form-select"
+                  class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"></select>
               </label>
               <button id="tracker-assign-btn" type="button" class="btn btn-primary btn-md shrink-0">
                 <span class="material-symbols-outlined text-title-md">group_add</span>
@@ -274,14 +329,18 @@
                 <span id="tracker-kpi-text" class="font-semibold text-light-on-surface">Completed: 0 / 0</span>
                 <span id="tracker-kpi-pct" class="font-bold text-light-primary tabular-nums">0%</span>
               </div>
-              <div class="w-full h-2.5 rounded-full bg-light-surface overflow-hidden border border-light-outline-variant">
-                <div id="tracker-kpi-bar" class="h-full bg-light-primary transition-all duration-300" style="width: 0%;"></div>
+              <div
+                class="w-full h-2.5 rounded-full bg-light-surface overflow-hidden border border-light-outline-variant">
+                <div id="tracker-kpi-bar" class="h-full bg-light-primary transition-all duration-300"
+                  style="width: 0%;"></div>
               </div>
             </div>
             <div class="flex items-center justify-between gap-sm flex-wrap">
               <div class="flex flex-wrap items-center gap-xs">
-                <button type="button" data-tracker-filter="All" class="tracker-filter-chip chip chip-active">All</button>
-                <button type="button" data-tracker-filter="Completed" class="tracker-filter-chip chip">Completed</button>
+                <button type="button" data-tracker-filter="All"
+                  class="tracker-filter-chip chip chip-active">All</button>
+                <button type="button" data-tracker-filter="Completed"
+                  class="tracker-filter-chip chip">Completed</button>
                 <button type="button" data-tracker-filter="Pending" class="tracker-filter-chip chip">Pending</button>
               </div>
               <span class="text-[11px] text-light-on-surface-variant flex items-center gap-1">
@@ -295,11 +354,13 @@
 
         <!-- Panel C: Live Responses & Excel Export (Admin & ASM) -->
         <div id="forms-responses-panel" hidden class="flex flex-col gap-md">
-          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md sm:p-lg flex flex-col gap-md shadow-sm">
+          <div
+            class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md sm:p-lg flex flex-col gap-md shadow-sm">
             <div class="flex flex-col sm:flex-row gap-sm items-stretch sm:items-end">
               <label class="flex flex-col gap-xs flex-1 min-w-0">
                 <span class="text-label-sm font-semibold text-light-on-surface">Select Form</span>
-                <select id="resp-form-select" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"></select>
+                <select id="resp-form-select"
+                  class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"></select>
               </label>
               <button id="resp-export-xlsx-btn" type="button" class="btn btn-primary btn-md shrink-0">
                 <span class="material-symbols-outlined text-title-md">table_view</span>
@@ -310,25 +371,31 @@
               <label class="flex flex-col gap-xs">
                 <span class="text-label-sm text-light-on-surface-variant">Filter Store</span>
                 <div class="search-expand-wrap">
-                  <span class="material-symbols-outlined text-[18px] search-expand-icon" aria-hidden="true">search</span>
-                  <input id="resp-store-filter" type="text" placeholder="Search store name..." class="search-expand-input w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                  <span class="material-symbols-outlined text-[18px] search-expand-icon"
+                    aria-hidden="true">search</span>
+                  <input id="resp-store-filter" type="text" placeholder="Search store name..."
+                    class="search-expand-input w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
                   <button type="button" class="search-expand-clear" aria-label="Clear search">&times;</button>
                 </div>
               </label>
               <label class="flex flex-col gap-xs">
                 <span class="text-label-sm text-light-on-surface-variant">From Date</span>
-                <input id="resp-from-filter" type="date" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                <input id="resp-from-filter" type="date"
+                  class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
               </label>
               <label class="flex flex-col gap-xs">
                 <span class="text-label-sm text-light-on-surface-variant">To Date</span>
-                <input id="resp-to-filter" type="date" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                <input id="resp-to-filter" type="date"
+                  class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
               </label>
             </div>
             <div class="flex items-center justify-between gap-sm pt-sm border-t border-light-outline-variant">
               <span id="resp-count-label" class="text-label-sm text-light-on-surface-variant">0 responses</span>
               <div class="inline-flex rounded-lg bg-light-surface border border-light-outline-variant p-0.5 gap-xs">
-                <button type="button" data-resp-view="summary" class="resp-view-btn btn btn-sm btn-secondary text-[12px]">Summary</button>
-                <button type="button" data-resp-view="table" class="resp-view-btn btn btn-sm text-light-on-surface-variant text-[12px]">Table</button>
+                <button type="button" data-resp-view="summary"
+                  class="resp-view-btn btn btn-sm btn-secondary text-[12px]">Summary</button>
+                <button type="button" data-resp-view="table"
+                  class="resp-view-btn btn btn-sm text-light-on-surface-variant text-[12px]">Table</button>
               </div>
             </div>
           </div>
@@ -338,11 +405,16 @@
 
       <!-- VIEW 2: FORM BUILDER (Admin Only) -->
       <section id="view-form-builder" hidden class="app-view flex flex-col gap-lg">
-        <section aria-label="Form details" class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg shadow-sm overflow-hidden">
+        <section aria-label="Form details"
+          class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg shadow-sm overflow-hidden">
           <div class="h-1.5 w-full bg-light-primary"></div>
           <div class="p-lg sm:p-xl flex flex-col gap-md">
-            <input id="builder-form-title" type="text" maxlength="120" placeholder="Enter form title" aria-label="Form title" class="w-full px-0 py-xs border-0 border-b border-transparent focus:border-light-primary focus:ring-0 bg-transparent font-headline text-headline-md text-light-on-surface placeholder:text-light-outline">
-            <input id="builder-form-subtitle" type="text" maxlength="500" placeholder="Add a short description for your team..." aria-label="Form subtitle" class="w-full px-0 py-xs border-0 border-b border-transparent focus:border-light-primary focus:ring-0 bg-transparent font-body text-body-sm text-light-on-surface-variant placeholder:text-light-outline">
+            <input id="builder-form-title" type="text" maxlength="120" placeholder="Enter form title"
+              aria-label="Form title"
+              class="w-full px-0 py-xs border-0 border-b border-transparent focus:border-light-primary focus:ring-0 bg-transparent font-headline text-headline-md text-light-on-surface placeholder:text-light-outline">
+            <input id="builder-form-subtitle" type="text" maxlength="500"
+              placeholder="Add a short description for your team..." aria-label="Form subtitle"
+              class="w-full px-0 py-xs border-0 border-b border-transparent focus:border-light-primary focus:ring-0 bg-transparent font-body text-body-sm text-light-on-surface-variant placeholder:text-light-outline">
             <div class="pt-md border-t border-light-outline-variant grid grid-cols-1 sm:grid-cols-2 gap-sm">
               <div class="builder-setting-card animate-fade-slide">
                 <div class="flex items-center gap-sm min-w-0">
@@ -354,7 +426,8 @@
                     <div class="text-[11px] text-light-on-surface-variant truncate">Allow new responses</div>
                   </div>
                 </div>
-                <button id="builder-setting-active" type="button" role="switch" aria-checked="true" aria-label="Active (Accepting)" class="builder-switch bg-light-primary">
+                <button id="builder-setting-active" type="button" role="switch" aria-checked="true"
+                  aria-label="Active (Accepting)" class="builder-switch bg-light-primary">
                   <span class="toggle-knob translate-x-5"></span>
                 </button>
               </div>
@@ -369,7 +442,8 @@
                     <div class="text-[11px] text-light-on-surface-variant truncate">Repeat entries per store</div>
                   </div>
                 </div>
-                <button id="builder-setting-multiple" type="button" role="switch" aria-checked="true" aria-label="Allow Multiple" class="builder-switch bg-light-primary">
+                <button id="builder-setting-multiple" type="button" role="switch" aria-checked="true"
+                  aria-label="Allow Multiple" class="builder-switch bg-light-primary">
                   <span class="toggle-knob translate-x-5"></span>
                 </button>
               </div>
@@ -384,7 +458,8 @@
                     <div class="text-[11px] text-light-on-surface-variant truncate">Copy &amp; share /t/ link</div>
                   </div>
                 </div>
-                <button id="builder-setting-shareable" type="button" role="switch" aria-checked="true" aria-label="Shareable URL" class="builder-switch bg-light-primary">
+                <button id="builder-setting-shareable" type="button" role="switch" aria-checked="true"
+                  aria-label="Shareable URL" class="builder-switch bg-light-primary">
                   <span class="toggle-knob translate-x-5"></span>
                 </button>
               </div>
@@ -396,7 +471,8 @@
                   </span>
                   <div class="min-w-0 flex-1">
                     <div class="text-label-md text-light-on-surface font-semibold truncate">Deadline (Optional)</div>
-                    <input id="builder-setting-deadline" type="datetime-local" class="w-full mt-0.5 px-xs py-0.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-[12px] text-light-on-surface">
+                    <input id="builder-setting-deadline" type="datetime-local"
+                      class="w-full mt-0.5 px-xs py-0.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-[12px] text-light-on-surface">
                   </div>
                 </div>
               </label>
@@ -407,11 +483,14 @@
                     <span class="material-symbols-outlined text-[18px]">fingerprint</span>
                   </span>
                   <div class="min-w-0">
-                    <div class="text-label-md text-light-on-surface font-semibold truncate">Restrict Duplicate Entries</div>
-                    <div class="text-[11px] text-light-on-surface-variant truncate">Block duplicate Primary Key values</div>
+                    <div class="text-label-md text-light-on-surface font-semibold truncate">Restrict Duplicate Entries
+                    </div>
+                    <div class="text-[11px] text-light-on-surface-variant truncate">Block duplicate Primary Key values
+                    </div>
                   </div>
                 </div>
-                <button id="builder-setting-restrict-dup" type="button" role="switch" aria-checked="true" aria-label="Restrict Duplicate Entries" class="builder-switch bg-light-primary">
+                <button id="builder-setting-restrict-dup" type="button" role="switch" aria-checked="true"
+                  aria-label="Restrict Duplicate Entries" class="builder-switch bg-light-primary">
                   <span class="toggle-knob translate-x-5"></span>
                 </button>
               </div>
@@ -465,20 +544,28 @@
           </a>
         </div>
 
-        <div id="reports-subtabs" hidden class="pill-glide-container grid grid-cols-2 gap-xs p-1 rounded-xl bg-slate-200/70 no-print">
-          <button type="button" data-rep-tab="tracker" class="py-2 px-3 rounded-lg text-[13px] font-semibold bg-white text-slate-900 shadow-sm transition-all cursor-pointer">Slot Tracker</button>
-          <button type="button" data-rep-tab="analytics" class="py-2 px-3 rounded-lg text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer">Form Analytics</button>
+        <div id="reports-subtabs" hidden
+          class="pill-glide-container grid grid-cols-2 gap-xs p-1 rounded-xl bg-slate-200/70 no-print">
+          <button type="button" data-rep-tab="tracker"
+            class="py-2 px-3 rounded-lg text-[13px] font-semibold bg-white text-slate-900 shadow-sm transition-all cursor-pointer">Slot
+            Tracker</button>
+          <button type="button" data-rep-tab="analytics"
+            class="py-2 px-3 rounded-lg text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer">Form
+            Analytics</button>
         </div>
 
         <!-- 5-Slot Scorecard Export Tracker (Admin & ASM Only) -->
-        <section id="slot-export-tracker-section" hidden aria-label="Slot Export Tracker" class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-sm sm:p-md shadow-sm flex flex-col gap-sm no-print">
+        <section id="slot-export-tracker-section" hidden aria-label="Slot Export Tracker"
+          class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-sm sm:p-md shadow-sm flex flex-col gap-sm no-print">
           <div class="flex flex-wrap items-center justify-between gap-sm">
             <div>
               <h2 class="font-headline text-title-md text-light-on-surface">Slot Export Tracker</h2>
-              <p class="text-[12px] text-light-on-surface-variant">Live Admin-configured IST scorecard windows (no report metrics stored).</p>
+              <p class="text-[12px] text-light-on-surface-variant">Live Admin-configured IST scorecard windows (no
+                report metrics stored).</p>
             </div>
             <div class="flex flex-wrap items-center gap-xs">
-              <input id="slot-tracker-date" type="date" aria-label="Tracker date" class="px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm tabular-nums">
+              <input id="slot-tracker-date" type="date" aria-label="Tracker date"
+                class="px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm tabular-nums">
               <button id="slot-tracker-refresh-btn" type="button" class="btn btn-secondary btn-sm">
                 <span class="material-symbols-outlined text-body-md">refresh</span>
                 <span>Refresh</span>
@@ -491,7 +578,8 @@
                 <span class="material-symbols-outlined text-body-md">image</span>
                 <span id="slot-tracker-png-label">Save Tracker as PNG</span>
               </button>
-              <button id="slot-tracker-push-btn" type="button" class="btn btn-sm bg-amber-600 text-white hover:bg-amber-700">
+              <button id="slot-tracker-push-btn" type="button"
+                class="btn btn-sm bg-amber-600 text-white hover:bg-amber-700">
                 <span class="material-symbols-outlined text-body-md">notifications_active</span>
                 <span id="slot-tracker-push-label">Send Push Alert to Pending Stores</span>
               </button>
@@ -503,108 +591,128 @@
         </section>
 
         <div id="reports-analytics-pane" class="flex flex-col gap-lg">
-        <section aria-label="Report filters" class="w-full flex flex-col sm:flex-row gap-sm">
-          <select id="report-form-selector" aria-label="Select Form" class="flex-1 min-w-0 px-md py-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant font-body text-label-lg text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"></select>
-          <select id="report-date-selector" aria-label="Date range" class="sm:w-48 shrink-0 px-md py-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant font-body text-label-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 tabular-nums">
-            <option value="all">All Time</option>
-            <option value="7">Last 7 Days</option>
-            <option value="30">Last 30 Days</option>
-          </select>
-        </section>
-
-        <article id="report-export-card" class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md sm:p-xl shadow-sm flex flex-col gap-xl">
-          <header class="pb-md border-b border-light-outline-variant flex items-center justify-between gap-md">
-            <div class="flex flex-col gap-xs min-w-0">
-              <span id="report-brand-header" class="font-body text-label-sm text-light-primary truncate">Operations Report</span>
-              <h2 id="report-card-title" class="font-headline text-headline-md text-light-on-surface break-anywhere">Select a Form</h2>
-              <span id="report-card-date" class="font-body text-label-sm text-light-on-surface-variant tabular-nums">All Time</span>
-            </div>
-            <img id="report-brand-logo-img" alt="Brand logo" hidden loading="lazy" decoding="async" class="h-10 w-auto max-w-[100px] object-contain shrink-0">
-          </header>
-
-          <section id="report-kpi-section" aria-label="Key metrics" class="grid grid-cols-3 gap-xs sm:gap-sm">
-            <div class="px-sm py-md rounded-md bg-light-surface border border-light-outline-variant flex flex-col gap-xs min-w-0">
-              <span class="text-label-sm text-light-on-surface-variant truncate">Submissions</span>
-              <span id="kpi-submissions" class="font-headline text-headline-md text-light-on-surface tabular-nums">0</span>
-            </div>
-            <div class="px-sm py-md rounded-md bg-light-surface border border-light-outline-variant flex flex-col gap-xs min-w-0">
-              <span class="text-label-sm text-light-on-surface-variant truncate">Completed</span>
-              <span id="kpi-completed" class="font-headline text-headline-md text-light-success tabular-nums">0</span>
-            </div>
-            <div class="px-sm py-md rounded-md bg-light-surface border border-light-outline-variant flex flex-col gap-xs min-w-0">
-              <span class="text-label-sm text-light-on-surface-variant truncate">Pending</span>
-              <span id="kpi-pending" class="font-headline text-headline-md text-light-warning tabular-nums">0</span>
-            </div>
+          <section aria-label="Report filters" class="w-full flex flex-col sm:flex-row gap-sm">
+            <select id="report-form-selector" aria-label="Select Form"
+              class="flex-1 min-w-0 px-md py-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant font-body text-label-lg text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"></select>
+            <select id="report-date-selector" aria-label="Date range"
+              class="sm:w-48 shrink-0 px-md py-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant font-body text-label-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 tabular-nums">
+              <option value="all">All Time</option>
+              <option value="7">Last 7 Days</option>
+              <option value="30">Last 30 Days</option>
+            </select>
           </section>
 
-          <section class="flex flex-col gap-sm">
-            <h3 class="text-title-md text-light-on-surface">Performance by Team Member</h3>
-            <div class="table-scroll border border-light-outline-variant rounded-md">
-              <table class="w-full text-left border-collapse scorecard-table">
-                <thead>
-                  <tr class="border-b border-light-outline-variant bg-light-surface">
-                    <th class="px-md py-sm text-label-sm text-light-on-surface-variant">Member</th>
-                    <th class="px-sm py-sm text-label-sm text-light-on-surface-variant text-right">Done</th>
-                    <th class="px-md py-sm text-label-sm text-light-on-surface-variant text-right">Rate</th>
-                  </tr>
-                </thead>
-                <tbody id="report-member-tbody" class="divide-y divide-light-outline-variant"></tbody>
-              </table>
-            </div>
-          </section>
+          <article id="report-export-card"
+            class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-md sm:p-xl shadow-sm flex flex-col gap-xl">
+            <header class="pb-md border-b border-light-outline-variant flex items-center justify-between gap-md">
+              <div class="flex flex-col gap-xs min-w-0">
+                <span id="report-brand-header" class="font-body text-label-sm text-light-primary truncate">Operations
+                  Report</span>
+                <h2 id="report-card-title" class="font-headline text-headline-md text-light-on-surface break-anywhere">
+                  Select a Form</h2>
+                <span id="report-card-date"
+                  class="font-body text-label-sm text-light-on-surface-variant tabular-nums">All Time</span>
+              </div>
+              <img id="report-brand-logo-img" alt="Brand logo" hidden loading="lazy" decoding="async"
+                class="h-10 w-auto max-w-[100px] object-contain shrink-0">
+            </header>
 
-          <section class="flex flex-col gap-sm">
-            <h3 class="text-title-md text-light-on-surface">Dynamic Form Responses</h3>
-            <div class="table-scroll border border-light-outline-variant rounded-md">
-              <table id="report-responses-table" class="w-full text-left border-collapse scorecard-table">
-                <thead id="report-responses-thead"></thead>
-                <tbody id="report-responses-tbody" class="divide-y divide-light-outline-variant"></tbody>
-              </table>
-            </div>
-          </section>
+            <section id="report-kpi-section" aria-label="Key metrics" class="grid grid-cols-3 gap-xs sm:gap-sm">
+              <div
+                class="px-sm py-md rounded-md bg-light-surface border border-light-outline-variant flex flex-col gap-xs min-w-0">
+                <span class="text-label-sm text-light-on-surface-variant truncate">Submissions</span>
+                <span id="kpi-submissions"
+                  class="font-headline text-headline-md text-light-on-surface tabular-nums">0</span>
+              </div>
+              <div
+                class="px-sm py-md rounded-md bg-light-surface border border-light-outline-variant flex flex-col gap-xs min-w-0">
+                <span class="text-label-sm text-light-on-surface-variant truncate">Completed</span>
+                <span id="kpi-completed" class="font-headline text-headline-md text-light-success tabular-nums">0</span>
+              </div>
+              <div
+                class="px-sm py-md rounded-md bg-light-surface border border-light-outline-variant flex flex-col gap-xs min-w-0">
+                <span class="text-label-sm text-light-on-surface-variant truncate">Pending</span>
+                <span id="kpi-pending" class="font-headline text-headline-md text-light-warning tabular-nums">0</span>
+              </div>
+            </section>
 
-          <footer id="report-signature-box" hidden class="pt-lg border-t border-light-outline-variant flex items-end justify-between gap-lg">
-            <div class="flex-1 min-w-0">
-              <div class="border-b border-light-outline h-8"></div>
-              <span class="text-label-sm text-light-on-surface-variant">Manager Signature</span>
-            </div>
-            <div class="w-28 sm:w-36 shrink-0">
-              <div class="border-b border-light-outline h-8"></div>
-              <span class="text-label-sm text-light-on-surface-variant">Date</span>
-            </div>
-          </footer>
-        </article>
+            <section class="flex flex-col gap-sm">
+              <h3 class="text-title-md text-light-on-surface">Performance by Team Member</h3>
+              <div class="table-scroll border border-light-outline-variant rounded-md">
+                <table class="w-full text-left border-collapse scorecard-table">
+                  <thead>
+                    <tr class="border-b border-light-outline-variant bg-light-surface">
+                      <th class="px-md py-sm text-label-sm text-light-on-surface-variant">Member</th>
+                      <th class="px-sm py-sm text-label-sm text-light-on-surface-variant text-right">Done</th>
+                      <th class="px-md py-sm text-label-sm text-light-on-surface-variant text-right">Rate</th>
+                    </tr>
+                  </thead>
+                  <tbody id="report-member-tbody" class="divide-y divide-light-outline-variant"></tbody>
+                </table>
+              </div>
+            </section>
 
-        <!-- Local-Only Report Generator (never saved to Supabase) -->
+            <section class="flex flex-col gap-sm">
+              <h3 class="text-title-md text-light-on-surface">Dynamic Form Responses</h3>
+              <div class="table-scroll border border-light-outline-variant rounded-md">
+                <table id="report-responses-table" class="w-full text-left border-collapse scorecard-table">
+                  <thead id="report-responses-thead"></thead>
+                  <tbody id="report-responses-tbody" class="divide-y divide-light-outline-variant"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <footer id="report-signature-box" hidden
+              class="pt-lg border-t border-light-outline-variant flex items-end justify-between gap-lg">
+              <div class="flex-1 min-w-0">
+                <div class="border-b border-light-outline h-8"></div>
+                <span class="text-label-sm text-light-on-surface-variant">Manager Signature</span>
+              </div>
+              <div class="w-28 sm:w-36 shrink-0">
+                <div class="border-b border-light-outline h-8"></div>
+                <span class="text-label-sm text-light-on-surface-variant">Date</span>
+              </div>
+            </footer>
+          </article>
+
+          <!-- Local-Only Report Generator (never saved to Supabase) -->
         </div>
       </section>
 
       <!-- VIEW 5: REPORT FORMAT SETUP (Admin Only) -->
       <section id="view-report-format" hidden class="app-view flex flex-col gap-lg">
-        <article class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg sm:p-xl shadow-sm flex flex-col gap-xl">
+        <article
+          class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg sm:p-xl shadow-sm flex flex-col gap-xl">
           <label class="flex flex-col gap-xs">
             <span class="text-label-md text-light-on-surface">Report Header Title</span>
-            <input id="format-header-title" type="text" maxlength="120" placeholder="Enter report header title" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-md text-light-on-surface focus:outline-none focus:bg-light-surface-container-lowest focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+            <input id="format-header-title" type="text" maxlength="120" placeholder="Enter report header title"
+              class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-md text-light-on-surface focus:outline-none focus:bg-light-surface-container-lowest focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
           </label>
 
           <div class="flex flex-col gap-xs">
             <span class="text-label-md text-light-on-surface">Brand Logo</span>
-            <label for="format-logo-input" class="w-full p-lg rounded-lg bg-light-surface border border-dashed border-light-outline hover:border-light-primary hover:bg-light-primary-container/30 flex flex-col items-center justify-center gap-xs text-center cursor-pointer">
-              <img id="format-logo-preview" alt="Logo preview" hidden loading="lazy" decoding="async" class="h-12 w-auto object-contain mb-xs">
-              <div id="format-logo-placeholder-icon" class="w-10 h-10 rounded-full bg-light-primary-container text-light-primary flex items-center justify-center">
+            <label for="format-logo-input"
+              class="w-full p-lg rounded-lg bg-light-surface border border-dashed border-light-outline hover:border-light-primary hover:bg-light-primary-container/30 flex flex-col items-center justify-center gap-xs text-center cursor-pointer">
+              <img id="format-logo-preview" alt="Logo preview" hidden loading="lazy" decoding="async"
+                class="h-12 w-auto object-contain mb-xs">
+              <div id="format-logo-placeholder-icon"
+                class="w-10 h-10 rounded-full bg-light-primary-container text-light-primary flex items-center justify-center">
                 <span class="material-symbols-outlined text-title-md">add_photo_alternate</span>
               </div>
               <span id="format-logo-title" class="text-label-lg text-light-on-surface">Upload Brand Logo</span>
-              <span id="format-logo-subtitle" class="text-label-sm text-light-on-surface-variant">PNG, JPG, or WEBP, max 500 KB</span>
+              <span id="format-logo-subtitle" class="text-label-sm text-light-on-surface-variant">PNG, JPG, or WEBP, max
+                500 KB</span>
               <input id="format-logo-input" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
             </label>
-            <button id="format-logo-clear-btn" type="button" hidden class="btn btn-sm btn-secondary self-start text-light-error">Remove logo</button>
+            <button id="format-logo-clear-btn" type="button" hidden
+              class="btn btn-sm btn-secondary self-start text-light-error">Remove logo</button>
           </div>
 
           <section class="flex flex-col gap-md pt-md border-t border-light-outline-variant">
             <div class="flex items-center justify-between gap-sm">
               <h2 class="text-title-md text-light-on-surface">Required Data Fields</h2>
-              <span id="format-fields-count" class="text-label-sm text-light-on-surface-variant tabular-nums shrink-0">0 fields</span>
+              <span id="format-fields-count" class="text-label-sm text-light-on-surface-variant tabular-nums shrink-0">0
+                fields</span>
             </div>
             <div id="format-fields-list" class="flex flex-col gap-sm"></div>
             <button id="format-add-field-btn" type="button" class="btn btn-dashed btn-md btn-block">
@@ -617,20 +725,236 @@
             <div class="flex items-center justify-between gap-md">
               <div class="flex flex-col gap-xs min-w-0">
                 <span class="text-label-lg text-light-on-surface">Include KPI Summary</span>
-                <span class="text-body-sm text-light-on-surface-variant">Show total submissions, completed, and pending counts</span>
+                <span class="text-body-sm text-light-on-surface-variant">Show total submissions, completed, and pending
+                  counts</span>
               </div>
-              <button id="toggle-include-kpi" type="button" role="switch" aria-checked="true" aria-label="Include KPI Summary" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-primary p-xs transition-colors duration-state-change cursor-pointer">
-                <span class="toggle-knob inline-block h-4 w-4 translate-x-5 rounded-full bg-light-on-primary transition-transform duration-state-change"></span>
+              <button id="toggle-include-kpi" type="button" role="switch" aria-checked="true"
+                aria-label="Include KPI Summary"
+                class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-primary p-xs transition-colors duration-state-change cursor-pointer">
+                <span
+                  class="toggle-knob inline-block h-4 w-4 translate-x-5 rounded-full bg-light-on-primary transition-transform duration-state-change"></span>
               </button>
             </div>
             <div class="flex items-center justify-between gap-md pt-md border-t border-light-outline-variant">
               <div class="flex flex-col gap-xs min-w-0">
                 <span class="text-label-lg text-light-on-surface">Include Signature Box</span>
-                <span class="text-body-sm text-light-on-surface-variant">Require manager sign-off at the bottom of exported reports</span>
+                <span class="text-body-sm text-light-on-surface-variant">Require manager sign-off at the bottom of
+                  exported reports</span>
               </div>
-              <button id="toggle-include-signature" type="button" role="switch" aria-checked="false" aria-label="Include Signature Box" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-outline-variant p-xs transition-colors duration-state-change cursor-pointer">
-                <span class="toggle-knob inline-block h-4 w-4 translate-x-0 rounded-full bg-light-on-primary transition-transform duration-state-change"></span>
+              <button id="toggle-include-signature" type="button" role="switch" aria-checked="false"
+                aria-label="Include Signature Box"
+                class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-outline-variant p-xs transition-colors duration-state-change cursor-pointer">
+                <span
+                  class="toggle-knob inline-block h-4 w-4 translate-x-0 rounded-full bg-light-on-primary transition-transform duration-state-change"></span>
               </button>
+            </div>
+          </section>
+
+          <!-- Admin-Only: Report Design Style -->
+          <section class="flex flex-col gap-md pt-md border-t border-light-outline-variant">
+            <div class="flex items-center justify-between gap-sm">
+              <div>
+                <h2 class="text-title-md text-light-on-surface">Report Design Style</h2>
+                <p class="text-body-sm text-light-on-surface-variant">Customize colors, font, layout, and header style for all exported scorecards.</p>
+              </div>
+              <button id="format-reset-style-btn" type="button" class="btn btn-secondary btn-sm text-[12px]">Reset Defaults</button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-md">
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">Color Preset</span>
+                <select id="format-style-preset" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                  <option value="royal-blue">Royal Blue (Navy)</option>
+                  <option value="emerald">Emerald Green</option>
+                  <option value="dark-slate">Dark Slate</option>
+                  <option value="purple">Royal Purple</option>
+                  <option value="custom">Custom Colors</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">Font Family</span>
+                <select id="format-style-font" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                  <option value="serif">Times New Roman (Classic Serif)</option>
+                  <option value="sans">Inter / Clean Sans</option>
+                  <option value="georgia">Georgia (Editorial Serif)</option>
+                  <option value="mono">Spline Sans Mono (Tabular)</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">Header Start Color</span>
+                <input id="format-style-header-start" type="color" value="#0F172A" class="w-full h-10 p-1 rounded-lg bg-light-surface border border-light-outline-variant cursor-pointer">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">Header End Color</span>
+                <input id="format-style-header-end" type="color" value="#1E3A8A" class="w-full h-10 p-1 rounded-lg bg-light-surface border border-light-outline-variant cursor-pointer">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">Table Header Color</span>
+                <input id="format-style-table-bg" type="color" value="#1E3A8A" class="w-full h-10 p-1 rounded-lg bg-light-surface border border-light-outline-variant cursor-pointer">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">Accent / % ACH Color</span>
+                <input id="format-style-accent" type="color" value="#1E3A8A" class="w-full h-10 p-1 rounded-lg bg-light-surface border border-light-outline-variant cursor-pointer">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">Card Corner Style</span>
+                <select id="format-style-radius" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                  <option value="16">Rounded (16px)</option>
+                  <option value="10">Crisp (10px)</option>
+                  <option value="0">Sharp (0px)</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">Table Row Density</span>
+                <select id="format-style-density" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                  <option value="compact">Compact</option>
+                  <option value="standard">Standard</option>
+                  <option value="comfortable">Comfortable</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">Store Header Label</span>
+                <input id="format-style-store-label" type="text" maxlength="40" placeholder="Store" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">Score Header Label</span>
+                <input id="format-style-score-label" type="text" maxlength="40" placeholder="Score @" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-md pt-xs">
+              <div class="flex items-center justify-between gap-md p-sm rounded-lg bg-light-surface border border-light-outline-variant">
+                <span class="text-label-md text-light-on-surface">Zebra Row Striping</span>
+                <button id="toggle-style-zebra" type="button" role="switch" aria-checked="true" aria-label="Zebra Row Striping" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-primary p-xs cursor-pointer">
+                  <span class="toggle-knob inline-block h-4 w-4 translate-x-5 rounded-full bg-light-on-primary"></span>
+                </button>
+              </div>
+              <div class="flex items-center justify-between gap-md p-sm rounded-lg bg-light-surface border border-light-outline-variant">
+                <span class="text-label-md text-light-on-surface">Show Brand Logo in Header</span>
+                <button id="toggle-style-logo" type="button" role="switch" aria-checked="false" aria-label="Show Brand Logo in Header" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-outline-variant p-xs cursor-pointer">
+                  <span class="toggle-knob inline-block h-4 w-4 translate-x-0 rounded-full bg-light-on-primary"></span>
+                </button>
+              </div>
+              <div class="flex items-center justify-between gap-md p-sm rounded-lg bg-light-surface border border-light-outline-variant">
+                <span class="text-label-md text-light-on-surface">Show % of ACH Box</span>
+                <button id="toggle-style-ach-box" type="button" role="switch" aria-checked="true" aria-label="Show % of ACH Box" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-primary p-xs cursor-pointer">
+                  <span class="toggle-knob inline-block h-4 w-4 translate-x-5 rounded-full bg-light-on-primary"></span>
+                </button>
+              </div>
+              <div class="flex items-center justify-between gap-md p-sm rounded-lg bg-light-surface border border-light-outline-variant">
+                <span class="text-label-md text-light-on-surface">Show % Attach Bucket</span>
+                <button id="toggle-style-bucket" type="button" role="switch" aria-checked="true" aria-label="Show % Attach Bucket" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-primary p-xs cursor-pointer">
+                  <span class="toggle-knob inline-block h-4 w-4 translate-x-5 rounded-full bg-light-on-primary"></span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Admin-Only: Scorecard Calculations & Labels -->
+          <section class="flex flex-col gap-md pt-md border-t border-light-outline-variant">
+            <div>
+              <h2 class="text-title-md text-light-on-surface">Scorecard Calculations &amp; Labels</h2>
+              <p class="text-body-sm text-light-on-surface-variant">Configure % Achievement &amp; % Attach formulas, decimal rounding, bucket thresholds, and section placement.</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-md">
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">% of ACH Formula</span>
+                <select id="format-calc-ach-formula" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                  <option value="ach_over_tgt">(ACH Qty / TGT Qty) × 100</option>
+                  <option value="total_over_tgt">(Total Value / TGT Qty) × 100</option>
+                  <option value="ach_over_lysdt">(ACH Qty / LYSDT) × 100</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">% of ACH Decimals</span>
+                <select id="format-calc-ach-dec" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                  <option value="0">0 decimals (Rounded %)</option>
+                  <option value="1">1 decimal (e.g. 92.5%)</option>
+                  <option value="2">2 decimals (e.g. 92.54%)</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">% Attach Denominator</span>
+                <select id="format-calc-attach-base" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                  <option value="total_value">Total Value (Param / Total Value)</option>
+                  <option value="ach">ACH Quantity (Param / ACH Qty)</option>
+                  <option value="lysdt">LYSDT (Param / LYSDT)</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">% Attach Decimals</span>
+                <select id="format-calc-attach-dec" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                  <option value="1">1 decimal (Default)</option>
+                  <option value="0">0 decimals</option>
+                  <option value="2">2 decimals</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-xs sm:col-span-2">
+                <span class="text-label-sm text-light-on-surface">Focus Parameters Position</span>
+                <select id="format-calc-focus-pos" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                  <option value="bottom">Bottom (After Attach Table)</option>
+                  <option value="middle">Middle (Between Sales &amp; Attach)</option>
+                  <option value="top">Top (Before Sales &amp; Achievement)</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-sm p-md rounded-lg bg-light-surface border border-light-outline-variant">
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-emerald-800 font-semibold">High Bucket Min % (&gt;)</span>
+                <input id="format-calc-bucket-high-min" type="number" step="0.1" min="0" max="100" value="10" class="w-full px-sm py-xs rounded-lg bg-white border border-slate-200 text-body-sm tabular-nums">
+                <input id="format-calc-bucket-high-lbl" type="text" maxlength="30" placeholder="Above 10%" class="w-full px-sm py-xs rounded-lg bg-white border border-slate-200 text-body-sm">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-amber-800 font-semibold">Mid Bucket Min % (&gt;)</span>
+                <input id="format-calc-bucket-mid-min" type="number" step="0.1" min="0" max="100" value="5" class="w-full px-sm py-xs rounded-lg bg-white border border-slate-200 text-body-sm tabular-nums">
+                <input id="format-calc-bucket-mid-lbl" type="text" maxlength="30" placeholder="5-10%" class="w-full px-sm py-xs rounded-lg bg-white border border-slate-200 text-body-sm">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-rose-800 font-semibold">Low Bucket Label</span>
+                <input type="text" value="≤ Mid Min %" disabled class="w-full px-sm py-xs rounded-lg bg-slate-100 border border-slate-200 text-body-sm text-slate-500">
+                <input id="format-calc-bucket-low-lbl" type="text" maxlength="30" placeholder="0-5%" class="w-full px-sm py-xs rounded-lg bg-white border border-slate-200 text-body-sm">
+              </label>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-sm">
+              <label class="flex flex-col gap-xs sm:col-span-2">
+                <span class="text-label-sm text-light-on-surface-variant">Sales Section Title</span>
+                <input id="format-calc-sales-title" type="text" maxlength="50" placeholder="Sales & Achievement" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface-variant">LYSDT Label</span>
+                <input id="format-calc-lysdt-lbl" type="text" maxlength="40" placeholder="LYSDT" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface-variant">TGT Label</span>
+                <input id="format-calc-tgt-lbl" type="text" maxlength="40" placeholder="TGT Quantity" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface-variant">ACH Label</span>
+                <input id="format-calc-ach-lbl" type="text" maxlength="40" placeholder="ACH Quantity" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface-variant">Total Value Label</span>
+                <input id="format-calc-total-lbl" type="text" maxlength="40" placeholder="Total Value" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface-variant">VAS Label</span>
+                <input id="format-calc-vas-lbl" type="text" maxlength="40" placeholder="VAS Value" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface-variant">CD Label</span>
+                <input id="format-calc-cd-lbl" type="text" maxlength="40" placeholder="CD Value" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface-variant">Acc Label</span>
+                <input id="format-calc-acc-lbl" type="text" maxlength="40" placeholder="Acc Value" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface-variant">Total Attach Label</span>
+                <input id="format-calc-tattach-lbl" type="text" maxlength="40" placeholder="Total Attach" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
             </div>
           </section>
         </article>
@@ -638,15 +962,22 @@
 
       <!-- VIEW 6: CREATE & EXPORT SCORECARD REPORT (Local Only — Auto-Resets After PNG Download) -->
       <section id="view-create-report" hidden class="app-view flex flex-col gap-lg">
-        <div role="tablist" aria-label="Report creation steps" class="grid grid-cols-2 gap-xs p-xs rounded-lg bg-light-surface-container-lowest border border-light-outline-variant">
-          <button id="sc-tab-enter" role="tab" type="button" aria-selected="true" class="btn btn-sm btn-outline-primary w-full border-light-primary bg-light-primary-container text-light-on-primary-container">1. Enter Data</button>
-          <button id="sc-tab-design" role="tab" type="button" aria-selected="false" class="btn btn-sm w-full text-light-on-surface-variant">2. Design &amp; Export</button>
+        <div role="tablist" aria-label="Report creation steps"
+          class="grid grid-cols-2 gap-xs p-xs rounded-lg bg-light-surface-container-lowest border border-light-outline-variant">
+          <button id="sc-tab-enter" role="tab" type="button" aria-selected="true"
+            class="btn btn-sm btn-outline-primary w-full border-light-primary bg-light-primary-container text-light-on-primary-container">1.
+            Enter Data</button>
+          <button id="sc-tab-design" role="tab" type="button" aria-selected="false"
+            class="btn btn-sm w-full text-light-on-surface-variant">2. Design &amp; Export</button>
         </div>
 
-        <section id="sc-enter-section" class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg sm:p-xl shadow-sm flex flex-col gap-md">
+        <section id="sc-enter-section"
+          class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg sm:p-xl shadow-sm flex flex-col gap-md">
           <div id="sc-admin-store-wrap" hidden class="flex flex-col gap-xs pb-sm border-b border-light-outline-variant">
-            <label for="sc-admin-store-select" class="text-label-sm font-semibold text-light-primary">Select Store (Admin)</label>
-            <select id="sc-admin-store-select" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm text-light-on-surface"></select>
+            <label for="sc-admin-store-select" class="text-label-sm font-semibold text-light-primary">Select Store
+              (Admin)</label>
+            <select id="sc-admin-store-select"
+              class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm text-light-on-surface"></select>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-sm">
             <h2 class="text-title-md text-light-on-surface">Sales &amp; Achievement Data</h2>
@@ -655,56 +986,80 @@
           <div class="grid grid-cols-2 gap-sm">
             <label class="flex flex-col gap-xs min-w-0">
               <span class="text-label-sm text-light-on-surface truncate">LYSDT</span>
-              <input id="sc-lysdt" type="number" min="0" max="100000000" step="1" value="" placeholder="0" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono tabular-nums">
+              <input id="sc-lysdt" type="number" min="0" max="100000000" step="1" value="" placeholder="0"
+                class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono tabular-nums">
             </label>
             <label class="flex flex-col gap-xs min-w-0">
               <span class="text-label-sm text-light-on-surface truncate">TGT Quantity</span>
-              <input id="sc-tgt-qty" type="number" min="0" max="100000000" step="1" value="" placeholder="0" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono tabular-nums">
+              <input id="sc-tgt-qty" type="number" min="0" max="100000000" step="1" value="" placeholder="0"
+                class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono tabular-nums">
             </label>
             <label class="flex flex-col gap-xs min-w-0">
               <span class="text-label-sm text-light-on-surface truncate">Ach Quantity</span>
-              <input id="sc-ach-qty" type="number" min="0" max="100000000" step="1" value="" placeholder="0" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono tabular-nums">
+              <input id="sc-ach-qty" type="number" min="0" max="100000000" step="1" value="" placeholder="0"
+                class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono tabular-nums">
             </label>
             <label class="flex flex-col gap-xs min-w-0">
-              <span class="text-label-sm text-light-on-surface truncate">Total Value <span class="text-light-error" aria-hidden="true">*</span></span>
-              <input id="sc-total-value" type="number" min="0" max="100000000000" step="any" required value="" placeholder="0" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono tabular-nums">
+              <span class="text-label-sm text-light-on-surface truncate">Total Value <span class="text-light-error"
+                  aria-hidden="true">*</span></span>
+              <input id="sc-total-value" type="number" min="0" max="100000000000" step="any" required value=""
+                placeholder="0"
+                class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono tabular-nums">
             </label>
           </div>
           <div class="grid grid-cols-3 gap-xs sm:gap-sm pt-sm border-t border-light-outline-variant">
             <label class="flex flex-col gap-xs min-w-0">
-              <span class="text-label-sm text-light-on-surface truncate">VAS Value <span class="text-light-error" aria-hidden="true">*</span></span>
-              <input id="sc-vas" type="number" min="0" max="100000000000" step="any" required value="" placeholder="0" class="w-full px-sm py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono text-body-sm tabular-nums">
+              <span class="text-label-sm text-light-on-surface truncate">VAS Value <span class="text-light-error"
+                  aria-hidden="true">*</span></span>
+              <input id="sc-vas" type="number" min="0" max="100000000000" step="any" required value="" placeholder="0"
+                class="w-full px-sm py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono text-body-sm tabular-nums">
             </label>
             <label class="flex flex-col gap-xs min-w-0">
-              <span class="text-label-sm text-light-on-surface truncate">CD Value <span class="text-light-error" aria-hidden="true">*</span></span>
-              <input id="sc-cd" type="number" min="0" max="100000000000" step="any" required value="" placeholder="0" class="w-full px-sm py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono text-body-sm tabular-nums">
+              <span class="text-label-sm text-light-on-surface truncate">CD Value <span class="text-light-error"
+                  aria-hidden="true">*</span></span>
+              <input id="sc-cd" type="number" min="0" max="100000000000" step="any" required value="" placeholder="0"
+                class="w-full px-sm py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono text-body-sm tabular-nums">
             </label>
             <label class="flex flex-col gap-xs min-w-0">
-              <span class="text-label-sm text-light-on-surface truncate">Acc Value <span class="text-light-error" aria-hidden="true">*</span></span>
-              <input id="sc-acc" type="number" min="0" max="100000000000" step="any" required value="" placeholder="0" class="w-full px-sm py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono text-body-sm tabular-nums">
+              <span class="text-label-sm text-light-on-surface truncate">Acc Value <span class="text-light-error"
+                  aria-hidden="true">*</span></span>
+              <input id="sc-acc" type="number" min="0" max="100000000000" step="any" required value="" placeholder="0"
+                class="w-full px-sm py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono text-body-sm tabular-nums">
             </label>
           </div>
-          <div id="sc-custom-fields-wrap" hidden class="flex flex-col gap-sm pt-sm border-t border-light-outline-variant">
+          <div id="sc-custom-fields-wrap" hidden
+            class="flex flex-col gap-sm pt-sm border-t border-light-outline-variant">
             <span class="text-label-sm font-semibold text-light-primary uppercase tracking-wide">Focus Parameters</span>
             <div id="sc-custom-fields-list" class="grid grid-cols-1 sm:grid-cols-2 gap-sm"></div>
           </div>
         </section>
 
-        <section id="sc-design-section" class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg shadow-sm flex flex-col gap-md">
+        <section id="sc-design-section"
+          class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg shadow-sm flex flex-col gap-md">
           <div class="flex items-center justify-between gap-md">
             <span class="text-label-lg text-light-on-surface">Header Theme</span>
             <div class="flex items-center gap-sm" role="radiogroup" aria-label="Color theme">
-              <button type="button" data-theme="royal-blue" aria-label="Royal Blue" aria-checked="true" role="radio" class="sc-theme-swatch w-7 h-7 rounded-full ring-2 ring-offset-2 cursor-pointer" style="background:#1E3A8A;"></button>
-              <button type="button" data-theme="emerald" aria-label="Emerald" aria-checked="false" role="radio" class="sc-theme-swatch w-7 h-7 rounded-full ring-1 ring-light-outline-variant cursor-pointer" style="background:#065F46;"></button>
-              <button type="button" data-theme="dark-slate" aria-label="Dark Slate" aria-checked="false" role="radio" class="sc-theme-swatch w-7 h-7 rounded-full ring-1 ring-light-outline-variant cursor-pointer" style="background:#0F172A;"></button>
-              <button type="button" data-theme="purple" aria-label="Purple" aria-checked="false" role="radio" class="sc-theme-swatch w-7 h-7 rounded-full ring-1 ring-light-outline-variant cursor-pointer" style="background:#5B21B6;"></button>
+              <button type="button" data-theme="royal-blue" aria-label="Royal Blue" aria-checked="true" role="radio"
+                class="sc-theme-swatch w-7 h-7 rounded-full ring-2 ring-offset-2 cursor-pointer"
+                style="background:#1E3A8A;"></button>
+              <button type="button" data-theme="emerald" aria-label="Emerald" aria-checked="false" role="radio"
+                class="sc-theme-swatch w-7 h-7 rounded-full ring-1 ring-light-outline-variant cursor-pointer"
+                style="background:#065F46;"></button>
+              <button type="button" data-theme="dark-slate" aria-label="Dark Slate" aria-checked="false" role="radio"
+                class="sc-theme-swatch w-7 h-7 rounded-full ring-1 ring-light-outline-variant cursor-pointer"
+                style="background:#0F172A;"></button>
+              <button type="button" data-theme="purple" aria-label="Purple" aria-checked="false" role="radio"
+                class="sc-theme-swatch w-7 h-7 rounded-full ring-1 ring-light-outline-variant cursor-pointer"
+                style="background:#5B21B6;"></button>
             </div>
           </div>
         </section>
 
         <!-- Live Preview (rendered identically into off-screen 600px container for scale:3 PNG export) -->
         <div class="table-scroll">
-          <div id="sc-preview-card" style="width:100%; background:#FFFFFF; border:1px solid #CBD5E1; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#0F172A; box-sizing:border-box;"></div>
+          <div id="sc-preview-card"
+            style="width:100%; background:#FFFFFF; border:1px solid #CBD5E1; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#0F172A; box-sizing:border-box;">
+          </div>
         </div>
 
         <div class="flex flex-col sm:flex-row gap-sm">
@@ -722,16 +1077,22 @@
       <!-- VIEW 6B: ADMIN ALERTS & SLOTS MANAGEMENT -->
       <section id="view-alerts" hidden class="app-view flex flex-col gap-lg">
         <div id="alerts-subtabs" class="pill-glide-container grid grid-cols-2 gap-xs p-1 rounded-xl bg-slate-200/70">
-          <button type="button" data-alert-tab="alerts" class="py-2 px-3 rounded-lg text-[13px] font-semibold bg-white text-slate-900 shadow-sm transition-all cursor-pointer">Alerts</button>
-          <button type="button" data-alert-tab="slots" class="py-2 px-3 rounded-lg text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer">Scorecard Slots</button>
+          <button type="button" data-alert-tab="alerts"
+            class="py-2 px-3 rounded-lg text-[13px] font-semibold bg-white text-slate-900 shadow-sm transition-all cursor-pointer">Alerts</button>
+          <button type="button" data-alert-tab="slots"
+            class="py-2 px-3 rounded-lg text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer">Scorecard
+            Slots</button>
         </div>
 
         <div id="alerts-pane-slots" hidden class="flex flex-col gap-md">
-          <div class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-md sm:p-lg shadow-sm flex flex-col gap-md">
+          <div
+            class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-md sm:p-lg shadow-sm flex flex-col gap-md">
             <div class="flex flex-wrap items-center justify-between gap-sm">
               <div>
-                <h2 id="slot-editor-heading" class="font-headline text-title-md text-light-on-surface">Scorecard Slots</h2>
-                <p class="text-[12px] text-light-on-surface-variant">Manage the daily IST scorecard windows tracked in Reports.</p>
+                <h2 id="slot-editor-heading" class="font-headline text-title-md text-light-on-surface">Scorecard Slots
+                </h2>
+                <p class="text-[12px] text-light-on-surface-variant">Manage the daily IST scorecard windows tracked in
+                  Reports.</p>
               </div>
               <div class="flex items-center gap-xs">
                 <button id="slot-cancel-edit-btn" type="button" hidden class="btn btn-secondary btn-sm">Cancel</button>
@@ -745,7 +1106,8 @@
               <form id="slot-editor-form" class="grid grid-cols-1 sm:grid-cols-2 gap-md items-end">
                 <label class="flex flex-col gap-xs sm:col-span-2">
                   <span class="text-label-md text-light-on-surface">Slot Label</span>
-                  <input id="slot-label-input" type="text" required maxlength="80" placeholder="Slot label" class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md">
+                  <input id="slot-label-input" type="text" required maxlength="80" placeholder="Slot label"
+                    class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md">
                 </label>
                 <div class="flex flex-col gap-xs">
                   <span class="text-label-md text-light-on-surface">Start Time (12-Hr IST)</span>
@@ -753,7 +1115,10 @@
                   <div class="grid grid-cols-3 gap-xs">
                     <select id="slot-start-hr" aria-label="Start Hour"></select>
                     <select id="slot-start-min" aria-label="Start Minute"></select>
-                    <select id="slot-start-ampm" aria-label="Start AM/PM"><option value="AM">AM</option><option value="PM" selected>PM</option></select>
+                    <select id="slot-start-ampm" aria-label="Start AM/PM">
+                      <option value="AM">AM</option>
+                      <option value="PM" selected>PM</option>
+                    </select>
                   </div>
                 </div>
                 <div class="flex flex-col gap-xs">
@@ -762,12 +1127,16 @@
                   <div class="grid grid-cols-3 gap-xs">
                     <select id="slot-end-hr" aria-label="End Hour"></select>
                     <select id="slot-end-min" aria-label="End Minute"></select>
-                    <select id="slot-end-ampm" aria-label="End AM/PM"><option value="AM">AM</option><option value="PM" selected>PM</option></select>
+                    <select id="slot-end-ampm" aria-label="End AM/PM">
+                      <option value="AM">AM</option>
+                      <option value="PM" selected>PM</option>
+                    </select>
                   </div>
                 </div>
                 <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-sm pt-xs">
                   <label class="inline-flex items-center gap-xs text-body-sm text-slate-700 cursor-pointer">
-                    <input id="slot-active-toggle" type="checkbox" checked class="w-4 h-4 rounded border-slate-300 text-blue-600">
+                    <input id="slot-active-toggle" type="checkbox" checked
+                      class="w-4 h-4 rounded border-slate-300 text-blue-600">
                     <span>Active Slot</span>
                   </label>
                   <button id="slot-submit-btn" type="submit" class="btn btn-primary btn-md">Add Slot</button>
@@ -779,11 +1148,13 @@
         </div>
 
         <div id="alerts-pane-alerts" class="flex flex-col gap-md">
-          <div class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-md sm:p-lg shadow-sm flex flex-col gap-md">
+          <div
+            class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-md sm:p-lg shadow-sm flex flex-col gap-md">
             <div class="flex flex-wrap items-center justify-between gap-sm">
               <div>
                 <h2 id="alert-editor-heading" class="font-headline text-title-md text-light-on-surface">Alerts</h2>
-                <p class="text-[12px] text-light-on-surface-variant">Publish role-targeted alerts &amp; optional lock-screen push notifications.</p>
+                <p class="text-[12px] text-light-on-surface-variant">Publish role-targeted alerts &amp; optional
+                  lock-screen push notifications.</p>
               </div>
               <div class="flex items-center gap-xs">
                 <button id="alert-cancel-edit-btn" type="button" hidden class="btn btn-secondary btn-sm">Cancel</button>
@@ -797,18 +1168,28 @@
               <form id="alert-editor-form" class="flex flex-col gap-md">
                 <label class="flex flex-col gap-xs">
                   <span class="text-label-md text-light-on-surface">Alert Title</span>
-                  <input id="alert-title-input" name="title" type="text" required maxlength="120" placeholder="Alert title" class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md">
+                  <input id="alert-title-input" name="title" type="text" required maxlength="120"
+                    placeholder="Alert title"
+                    class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md">
                 </label>
                 <label class="flex flex-col gap-xs">
                   <span class="text-label-md text-light-on-surface">Message</span>
-                  <textarea id="alert-message-input" name="message" rows="3" required maxlength="1000" placeholder="Write clear instructions for your team..." class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md"></textarea>
+                  <textarea id="alert-message-input" name="message" rows="3" required maxlength="1000"
+                    placeholder="Write clear instructions for your team..."
+                    class="w-full px-md py-sm rounded-xl border border-slate-200 bg-white text-body-md"></textarea>
                 </label>
                 <div class="flex flex-col gap-xs">
                   <span class="text-label-md text-light-on-surface">Notification Style</span>
                   <div id="alert-style-pills" class="flex flex-wrap gap-xs">
-                    <button type="button" data-alert-style="info" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-blue-50 text-blue-700 border-blue-300 ring-2 ring-blue-500/20">Info (Blue)</button>
-                    <button type="button" data-alert-style="warning" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Warning (Amber)</button>
-                    <button type="button" data-alert-style="urgent" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Urgent (Red)</button>
+                    <button type="button" data-alert-style="info"
+                      class="px-md py-xs rounded-full border text-[12px] font-semibold bg-blue-50 text-blue-700 border-blue-300 ring-2 ring-blue-500/20">Info
+                      (Blue)</button>
+                    <button type="button" data-alert-style="warning"
+                      class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Warning
+                      (Amber)</button>
+                    <button type="button" data-alert-style="urgent"
+                      class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Urgent
+                      (Red)</button>
                   </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-md">
@@ -829,18 +1210,26 @@
                 <div class="flex flex-col gap-xs">
                   <span class="text-label-md text-light-on-surface">Alert Frequency</span>
                   <div id="alert-frequency-pills" class="flex flex-wrap gap-xs">
-                    <button type="button" data-alert-repeat="false" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-blue-50 text-blue-700 border-blue-300 ring-2 ring-blue-500/20">One-Time Alert</button>
-                    <button type="button" data-alert-repeat="true" class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Repeatable Alert (Every Slot)</button>
+                    <button type="button" data-alert-repeat="false"
+                      class="px-md py-xs rounded-full border text-[12px] font-semibold bg-blue-50 text-blue-700 border-blue-300 ring-2 ring-blue-500/20">One-Time
+                      Alert</button>
+                    <button type="button" data-alert-repeat="true"
+                      class="px-md py-xs rounded-full border text-[12px] font-semibold bg-white text-slate-600 border-slate-200">Repeatable
+                      Alert (Every Slot)</button>
                   </div>
                 </div>
-                <label class="flex items-center justify-between gap-md p-sm rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+                <label
+                  class="flex items-center justify-between gap-md p-sm rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
                   <div>
                     <div class="text-label-md text-slate-800">Send Lock-Screen Push</div>
-                    <div class="text-[11px] text-slate-500">Also dispatch native Web Push alerts to subscribed devices.</div>
+                    <div class="text-[11px] text-slate-500">Also dispatch native Web Push alerts to subscribed devices.
+                    </div>
                   </div>
-                  <input id="alert-send-push-toggle" name="sendPush" type="checkbox" checked class="w-5 h-5 rounded border-slate-300 text-blue-600">
+                  <input id="alert-send-push-toggle" name="sendPush" type="checkbox" checked
+                    class="w-5 h-5 rounded border-slate-300 text-blue-600">
                 </label>
-                <button id="alert-submit-btn" type="submit" class="btn btn-primary btn-lg btn-block">Publish Alert</button>
+                <button id="alert-submit-btn" type="submit" class="btn btn-primary btn-lg btn-block">Publish
+                  Alert</button>
               </form>
             </div>
             <div class="flex items-center justify-between gap-sm pt-xs border-t border-slate-100">
@@ -857,7 +1246,8 @@
         <div class="flex flex-wrap items-center justify-between gap-sm">
           <div class="min-w-[220px] flex-1">
             <h2 id="users-heading" class="font-headline text-headline-md text-light-on-surface">Team Members</h2>
-            <p id="users-subheading" class="text-body-sm text-light-on-surface-variant">Create users, assign roles, and control page access in real time.</p>
+            <p id="users-subheading" class="text-body-sm text-light-on-surface-variant">Create users, assign roles, and
+              control page access in real time.</p>
           </div>
           <div class="flex flex-wrap items-center gap-xs">
             <button id="refresh-data-btn" type="button" class="btn btn-secondary btn-sm">
@@ -882,26 +1272,33 @@
       </section>
 
       <!-- VIEW 8: NO PAGE ACCESS -->
-      <section id="view-no-access" hidden class="app-view w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-2xl sm:p-3xl shadow-sm text-center flex flex-col items-center gap-lg">
-        <div class="w-14 h-14 rounded-lg bg-light-warning-container text-light-on-warning-container flex items-center justify-center" aria-hidden="true">
+      <section id="view-no-access" hidden
+        class="app-view w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-2xl sm:p-3xl shadow-sm text-center flex flex-col items-center gap-lg">
+        <div
+          class="w-14 h-14 rounded-lg bg-light-warning-container text-light-on-warning-container flex items-center justify-center"
+          aria-hidden="true">
           <span class="material-symbols-outlined" style="font-size: 32px;">lock</span>
         </div>
         <div class="flex flex-col gap-xs max-w-sm">
           <h2 class="font-headline text-headline-md text-light-on-surface">Access Restricted</h2>
-          <p class="text-body-md text-light-on-surface-variant">Your admin has not enabled any pages for your account yet. This screen updates automatically once access is granted.</p>
+          <p class="text-body-md text-light-on-surface-variant">Your admin has not enabled any pages for your account
+            yet. This screen updates automatically once access is granted.</p>
         </div>
         <button id="no-access-signout-btn" type="button" class="btn btn-secondary btn-md">Sign Out</button>
       </section>
 
       <!-- VIEW 9: IN-APP CUSTOM 404 PAGE -->
-      <section id="view-not-found" hidden class="app-view w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-2xl sm:p-3xl shadow-sm text-center flex flex-col items-center gap-lg">
-        <div class="w-14 h-14 rounded-lg bg-light-primary-container text-light-primary flex items-center justify-center" aria-hidden="true">
+      <section id="view-not-found" hidden
+        class="app-view w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-2xl sm:p-3xl shadow-sm text-center flex flex-col items-center gap-lg">
+        <div class="w-14 h-14 rounded-lg bg-light-primary-container text-light-primary flex items-center justify-center"
+          aria-hidden="true">
           <span class="material-symbols-outlined" style="font-size: 32px;">explore_off</span>
         </div>
         <div class="flex flex-col gap-xs max-w-sm">
           <span class="text-label-sm text-light-primary font-semibold uppercase tracking-wide">Error 404</span>
           <h2 class="font-headline text-headline-lg text-light-on-surface">Page not found</h2>
-          <p class="text-body-md text-light-on-surface-variant">The page you tried to open does not exist or may have moved.</p>
+          <p class="text-body-md text-light-on-surface-variant">The page you tried to open does not exist or may have
+            moved.</p>
         </div>
         <div class="flex flex-wrap items-center justify-center gap-sm">
           <a href="/tasks" data-link class="btn btn-primary btn-md">Go to Tasks</a>
@@ -912,35 +1309,44 @@
     </main>
 
     <!-- Global Developer Attribution Footer -->
-    <footer class="w-full border-t border-[#E2E8F0] py-4 px-4 mb-16 text-center text-[11.5px] leading-relaxed text-[#64748B]">
+    <footer
+      class="w-full border-t border-[#E2E8F0] py-4 px-4 mb-16 text-center text-[11.5px] leading-relaxed text-[#64748B]">
       <p>Designed &amp; Developed by <strong class="font-semibold text-[#475569]">Bharath Kumar</strong></p>
       <p class="mt-0.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
-        <a href="https://hreeem.com" target="_blank" rel="noopener noreferrer" class="hover:text-[#2563EB] hover:underline transition-colors">www.hreeem.com</a>
+        <a href="https://hreeem.com" target="_blank" rel="noopener noreferrer"
+          class="hover:text-[#2563EB] hover:underline transition-colors">www.hreeem.com</a>
         <span aria-hidden="true">|</span>
-        <a href="mailto:support@hreeem.com" class="hover:text-[#2563EB] hover:underline transition-colors">support@hreeem.com</a>
+        <a href="mailto:support@hreeem.com"
+          class="hover:text-[#2563EB] hover:underline transition-colors">support@hreeem.com</a>
       </p>
       <p class="mt-1 text-[11px]">&copy; 2026 HREEEM. All rights reserved.</p>
     </footer>
 
     <!-- Bottom Navigation Bar (Dynamic visibility per user allowed_pages) -->
-    <nav id="bottom-nav" aria-label="Primary navigation" class="fixed bottom-0 left-0 right-0 z-30 bg-light-surface-container-lowest border-t border-light-outline-variant px-sm py-xs grid grid-cols-4 gap-xs">
-      <a href="/forms" data-link data-nav="forms" data-page-key="forms" class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+    <nav id="bottom-nav" aria-label="Primary navigation"
+      class="fixed bottom-0 left-0 right-0 z-30 bg-light-surface-container-lowest border-t border-light-outline-variant px-sm py-xs grid grid-cols-4 gap-xs">
+      <a href="/forms" data-link data-nav="forms" data-page-key="forms"
+        class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
         <span class="material-symbols-outlined text-title-md" aria-hidden="true">edit_document</span>
         <span class="text-label-sm">Forms</span>
       </a>
-      <a href="/tasks" data-link data-nav="tasks" data-page-key="tasks" class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+      <a href="/tasks" data-link data-nav="tasks" data-page-key="tasks"
+        class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
         <span class="material-symbols-outlined text-title-md" aria-hidden="true">task_alt</span>
         <span id="nav-tasks-label" class="text-label-sm">Tasks</span>
       </a>
-      <a href="/reports" data-link data-nav="reports" data-page-key="reports" class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+      <a href="/reports" data-link data-nav="reports" data-page-key="reports"
+        class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
         <span id="nav-reports-icon" class="material-symbols-outlined text-title-md" aria-hidden="true">bar_chart</span>
         <span id="nav-reports-label" class="text-label-sm">Reports</span>
       </a>
-      <a href="/alerts" data-link data-nav="alerts" data-page-key="alerts" hidden class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+      <a href="/alerts" data-link data-nav="alerts" data-page-key="alerts" hidden
+        class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
         <span class="material-symbols-outlined text-title-md" aria-hidden="true">notifications_active</span>
         <span class="text-label-sm">Alerts</span>
       </a>
-      <a href="/users" data-link data-nav="users" data-page-key="users" class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+      <a href="/users" data-link data-nav="users" data-page-key="users"
+        class="nav-tab flex flex-col items-center justify-center gap-xs py-xs px-xs rounded-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
         <span class="material-symbols-outlined text-title-md" aria-hidden="true">group</span>
         <span class="text-label-sm">Users</span>
       </a>
@@ -950,15 +1356,19 @@
   <!-- =================================================================
        NOTIFICATIONS SLIDE-OVER DRAWER (ASM & Store Manager)
        ================================================================= -->
-  <div id="notifications-drawer-backdrop" hidden class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[2px] flex justify-end">
-    <aside id="notifications-drawer" role="dialog" aria-modal="true" aria-label="Notifications" class="w-full sm:max-w-md h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col animate-fade-slide">
+  <div id="notifications-drawer-backdrop" hidden
+    class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[2px] flex justify-end">
+    <aside id="notifications-drawer" role="dialog" aria-modal="true" aria-label="Notifications"
+      class="w-full sm:max-w-md h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col animate-fade-slide">
       <div class="px-lg py-md border-b border-slate-200 flex items-center justify-between gap-sm bg-slate-50">
         <div class="flex items-center gap-xs">
           <span class="material-symbols-outlined text-blue-700 text-[22px]">notifications</span>
           <h3 class="font-headline text-title-md text-slate-900">Notifications</h3>
         </div>
         <div class="flex items-center gap-xs">
-          <button id="notif-mark-all-btn" type="button" class="text-[12px] font-semibold text-blue-700 hover:underline px-xs py-1 cursor-pointer">Mark all as read</button>
+          <button id="notif-mark-all-btn" type="button"
+            class="text-[12px] font-semibold text-blue-700 hover:underline px-xs py-1 cursor-pointer">Mark all as
+            read</button>
           <button id="notif-drawer-close-btn" type="button" aria-label="Close notifications" class="btn-icon">
             <span class="material-symbols-outlined text-title-md">close</span>
           </button>
@@ -971,8 +1381,10 @@
   <!-- =================================================================
        SHARED MODAL OVERLAY
        ================================================================= -->
-  <div id="modal-backdrop" hidden class="fixed inset-0 z-50 bg-dark-slate/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-lg">
-    <div id="modal-dialog" role="dialog" aria-modal="true" class="w-full sm:max-w-lg max-h-[90vh] overflow-y-auto bg-light-surface-container-lowest rounded-t-lg sm:rounded-lg border border-light-outline-variant shadow-xl p-lg sm:p-xl flex flex-col gap-lg">
+  <div id="modal-backdrop" hidden
+    class="fixed inset-0 z-50 bg-dark-slate/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-lg">
+    <div id="modal-dialog" role="dialog" aria-modal="true"
+      class="w-full sm:max-w-lg max-h-[90vh] overflow-y-auto bg-light-surface-container-lowest rounded-t-lg sm:rounded-lg border border-light-outline-variant shadow-xl p-lg sm:p-xl flex flex-col gap-lg">
       <div class="flex items-center justify-between gap-md">
         <h3 id="modal-title" class="text-title-md text-light-on-surface min-w-0 break-anywhere">Modal</h3>
         <button id="modal-close-btn" type="button" aria-label="Close modal" class="btn-icon">
@@ -984,8 +1396,10 @@
   </div>
 
   <!-- Confirmation Dialog Overlay (sits above modals for create/alter/delete) -->
-  <div id="confirm-backdrop" hidden class="fixed inset-0 z-[60] bg-dark-slate/60 backdrop-blur-[2px] flex items-center justify-center p-lg">
-    <div role="alertdialog" aria-modal="true" class="w-full max-w-sm bg-light-surface-container-lowest rounded-lg border border-light-outline-variant shadow-2xl p-lg sm:p-xl flex flex-col gap-md">
+  <div id="confirm-backdrop" hidden
+    class="fixed inset-0 z-[60] bg-dark-slate/60 backdrop-blur-[2px] flex items-center justify-center p-lg">
+    <div role="alertdialog" aria-modal="true"
+      class="w-full max-w-sm bg-light-surface-container-lowest rounded-lg border border-light-outline-variant shadow-2xl p-lg sm:p-xl flex flex-col gap-md">
       <h3 id="confirm-title" class="text-title-md text-light-on-surface">Confirm Action</h3>
       <p id="confirm-message" class="text-body-sm text-light-on-surface-variant break-anywhere"></p>
       <div class="flex items-center gap-sm pt-xs">
@@ -996,11 +1410,13 @@
   </div>
 
   <!-- Toast Container -->
-  <div id="toast-container" class="fixed left-1/2 -translate-x-1/2 z-50 flex flex-col gap-xs items-center pointer-events-none"></div>
+  <div id="toast-container"
+    class="fixed left-1/2 -translate-x-1/2 z-50 flex flex-col gap-xs items-center pointer-events-none"></div>
 
   <script src="/env.js"></script>
   <script src="/supabase-config.js"></script>
   <script src="/store.js"></script>
   <script src="/app.js"></script>
 </body>
+
 </html>
