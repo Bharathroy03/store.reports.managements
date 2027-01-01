@@ -595,6 +595,38 @@
     }, 1000);
   }
 
+  function buildScorecardShareCaption(storeName) {
+    var fmt = Store.getReportFormat();
+    var ds = (fmt && fmt.designStyle) ? fmt.designStyle : {};
+    var mode = ds.shareCaptionMode || 'slot';
+    var cleanStore = (storeName ? String(storeName).trim() : '') || 'Store';
+    var slotLbl = appState.currentSlotLabel || (cleanStore + ' Report');
+
+    if (mode === 'store') {
+      return cleanStore + ' Report';
+    }
+    if (mode === 'hour') {
+      try {
+        var parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: true }).formatToParts(new Date());
+        var hr = (parts.find(function (p) { return p.type === 'hour'; }) || {}).value || '12';
+        var dp = (parts.find(function (p) { return p.type === 'dayPeriod'; }) || {}).value || 'PM';
+        return hr + dp.toUpperCase() + ' Report';
+      } catch (_) {
+        var h = new Date().getHours();
+        var ampm = h >= 12 ? 'PM' : 'AM';
+        var h12 = (h % 12) || 12;
+        return h12 + ampm + ' Report';
+      }
+    }
+    if (mode === 'custom') {
+      var tpl = String(ds.customShareCaption || '').trim();
+      if (tpl) {
+        return tpl.replace(/\{store\}/gi, cleanStore).replace(/\{slot\}/gi, slotLbl);
+      }
+    }
+    return slotLbl;
+  }
+
   async function sharePngBlob(blob, filename, storeName) {
     if (typeof navigator === 'undefined' || typeof navigator.share !== 'function' || typeof File !== 'function') {
       return false;
@@ -603,7 +635,7 @@
     if (typeof navigator.canShare === 'function' && !navigator.canShare({ files: [file] })) {
       return false;
     }
-    var caption = appState.currentSlotLabel || ((storeName ? String(storeName).trim() : 'Store') + ' Report');
+    var caption = buildScorecardShareCaption(storeName);
     await navigator.share({
       files: [file],
       title: caption,
@@ -2661,7 +2693,9 @@
               showAchCallout: $('toggle-style-ach-box') ? $('toggle-style-ach-box').getAttribute('aria-checked') === 'true' : true,
               showAttachBucket: $('toggle-style-bucket') ? $('toggle-style-bucket').getAttribute('aria-checked') === 'true' : true,
               storeHeaderLabel: ($('format-style-store-label') && $('format-style-store-label').value.trim()) || 'Store',
-              scoreHeaderLabel: ($('format-style-score-label') && $('format-style-score-label').value.trim()) || 'Score @'
+              scoreHeaderLabel: ($('format-style-score-label') && $('format-style-score-label').value.trim()) || 'Score @',
+              shareCaptionMode: $('format-style-caption-mode') ? $('format-style-caption-mode').value : 'slot',
+              customShareCaption: $('format-style-custom-caption') ? $('format-style-custom-caption').value.trim() : ''
             };
 
             var highMin = $('format-calc-bucket-high-min') ? Number($('format-calc-bucket-high-min').value) : 10;
@@ -2733,6 +2767,9 @@
     if ($('format-style-density')) $('format-style-density').value = ds.density || 'standard';
     if ($('format-style-store-label')) $('format-style-store-label').value = ds.storeHeaderLabel || 'Store';
     if ($('format-style-score-label')) $('format-style-score-label').value = ds.scoreHeaderLabel || 'Score @';
+    if ($('format-style-caption-mode')) $('format-style-caption-mode').value = ds.shareCaptionMode || 'slot';
+    if ($('format-style-custom-caption')) $('format-style-custom-caption').value = ds.customShareCaption || '';
+    updateFormatCaptionPreviewUI();
     if ($('toggle-style-zebra')) setSwitchState($('toggle-style-zebra'), ds.zebraStriping !== false);
     if ($('toggle-style-logo')) setSwitchState($('toggle-style-logo'), !!ds.showLogoInHeader);
     if ($('toggle-style-ach-box')) setSwitchState($('toggle-style-ach-box'), ds.showAchCallout !== false);
@@ -2798,6 +2835,34 @@
     var denId = $('format-calc-ach-denom') ? $('format-calc-ach-denom').value : '';
     var attDenId = $('format-calc-attach-denom') ? $('format-calc-attach-denom').value : '';
     el.textContent = '% of ACH = (' + findLabel(numId) + ' ÷ ' + findLabel(denId) + ') × 100   |   % Attach Base = ' + findLabel(attDenId);
+  }
+
+  function updateFormatCaptionPreviewUI() {
+    var modeSel = $('format-style-caption-mode');
+    var customWrap = $('format-style-custom-caption-wrap');
+    var customInp = $('format-style-custom-caption');
+    var previewEl = $('format-style-caption-preview');
+    var mode = modeSel ? modeSel.value : 'slot';
+    if (customWrap) customWrap.hidden = mode !== 'custom';
+    if (!previewEl) return;
+    var sampleStore = 'Store Name';
+    var sampleSlot = appState.currentSlotLabel || 'Current Slot';
+    var preview = sampleSlot;
+    if (mode === 'store') preview = sampleStore + ' Report';
+    else if (mode === 'hour') {
+      try {
+        var parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: true }).formatToParts(new Date());
+        var hr = (parts.find(function (p) { return p.type === 'hour'; }) || {}).value || '12';
+        var dp = (parts.find(function (p) { return p.type === 'dayPeriod'; }) || {}).value || 'PM';
+        preview = hr + dp.toUpperCase() + ' Report';
+      } catch (_) {
+        preview = '12PM Report';
+      }
+    } else if (mode === 'custom') {
+      var tpl = customInp ? String(customInp.value || '').trim() : '';
+      preview = tpl ? tpl.replace(/\{store\}/gi, sampleStore).replace(/\{slot\}/gi, sampleSlot) : '(Enter custom caption above)';
+    }
+    previewEl.textContent = 'Caption Preview: ' + preview;
   }
 
   function renderFormatScorecardFields() {
@@ -4231,6 +4296,9 @@
         if ($('format-style-density')) $('format-style-density').value = 'standard';
         if ($('format-style-store-label')) $('format-style-store-label').value = 'Store';
         if ($('format-style-score-label')) $('format-style-score-label').value = 'Score @';
+        if ($('format-style-caption-mode')) $('format-style-caption-mode').value = 'slot';
+        if ($('format-style-custom-caption')) $('format-style-custom-caption').value = '';
+        updateFormatCaptionPreviewUI();
         if ($('toggle-style-zebra')) setSwitchState($('toggle-style-zebra'), true);
         if ($('toggle-style-logo')) setSwitchState($('toggle-style-logo'), false);
         if ($('toggle-style-ach-box')) setSwitchState($('toggle-style-ach-box'), true);
@@ -4266,6 +4334,12 @@
           applyFormatScorecardPreset(btn.getAttribute('data-sc-preset'));
         });
       });
+    }
+    if ($('format-style-caption-mode')) {
+      $('format-style-caption-mode').addEventListener('change', updateFormatCaptionPreviewUI);
+    }
+    if ($('format-style-custom-caption')) {
+      $('format-style-custom-caption').addEventListener('input', updateFormatCaptionPreviewUI);
     }
     ['format-calc-ach-num', 'format-calc-ach-denom', 'format-calc-attach-denom'].forEach(function (selId) {
       if ($(selId)) $(selId).addEventListener('change', updateFormatCalcFormulaPreview);

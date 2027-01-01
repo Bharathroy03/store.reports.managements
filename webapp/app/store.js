@@ -242,7 +242,9 @@
       showAchCallout: true,
       showAttachBucket: true,
       storeHeaderLabel: 'Store',
-      scoreHeaderLabel: 'Score @'
+      scoreHeaderLabel: 'Score @',
+      shareCaptionMode: 'slot',
+      customShareCaption: ''
     };
   }
 

@@ -854,6 +854,20 @@
                 <span class="text-label-sm text-light-on-surface">Score Header Label</span>
                 <input id="format-style-score-label" type="text" maxlength="40" placeholder="Score @" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
               </label>
+              <label class="flex flex-col gap-xs sm:col-span-2">
+                <span class="text-label-sm text-light-on-surface">Auto Share Caption Style</span>
+                <select id="format-style-caption-mode" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+                  <option value="slot">1. Slot Name (Current Scorecard Slot)</option>
+                  <option value="store">2. Store Name (&lt;Store Name&gt; Report)</option>
+                  <option value="hour">3. Present Hour (&lt;HH AM/PM&gt; Report, e.g. 12PM Report)</option>
+                  <option value="custom">4. Custom Caption (Admin Edit)</option>
+                </select>
+              </label>
+              <label id="format-style-custom-caption-wrap" hidden class="flex flex-col gap-xs sm:col-span-2">
+                <span class="text-label-sm text-light-on-surface">Custom Share Caption (optional: use {store} or {slot})</span>
+                <input id="format-style-custom-caption" type="text" maxlength="120" placeholder="Enter custom share caption" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
+              </label>
+              <div id="format-style-caption-preview" class="sm:col-span-2 px-md py-xs rounded-lg bg-blue-50 border border-blue-200 text-[12px] font-medium text-blue-800"></div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-md pt-xs">
