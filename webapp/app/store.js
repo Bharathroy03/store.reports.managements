@@ -246,20 +246,27 @@
     };
   }
 
+  function defaultScorecardFields() {
+    return [
+      { id: 'lysdt', label: 'LYSDT', type: 'Number', section: 'sales', required: false },
+      { id: 'tgt_qty', label: 'TGT Quantity', type: 'Number', section: 'sales', required: false },
+      { id: 'ach_qty', label: 'ACH Quantity', type: 'Number', section: 'sales', required: false },
+      { id: 'total_value', label: 'Total Value', type: 'Number', section: 'sales', required: true },
+      { id: 'vas', label: 'VAS Value', type: 'Number', section: 'attach', required: true },
+      { id: 'cd', label: 'CD Value', type: 'Number', section: 'attach', required: true },
+      { id: 'acc', label: 'Acc Value', type: 'Number', section: 'attach', required: true }
+    ];
+  }
+
   function defaultReportCalc() {
     return {
       salesTitle: 'Sales & Achievement',
-      lysdtLabel: 'LYSDT',
-      tgtLabel: 'TGT Quantity',
-      achLabel: 'ACH Quantity',
-      totalValueLabel: 'Total Value',
-      vasLabel: 'VAS Value',
-      cdLabel: 'CD Value',
-      accLabel: 'Acc Value',
       totalAttachLabel: 'Total Attach',
-      achFormula: 'ach_over_tgt',
+      achNumFieldId: 'ach_qty',
+      achDenomFieldId: 'tgt_qty',
       achDecimals: 0,
-      attachBase: 'total_value',
+      attachFieldIds: ['vas', 'cd', 'acc'],
+      attachDenomFieldId: 'total_value',
       attachDecimals: 1,
       bucketHighMin: 10,
       bucketHighLabel: 'Above 10%',
@@ -275,6 +282,7 @@
       headerTitle: 'Operations Report',
       logoDataUrl: '',
       logoName: '',
+      scorecardFields: defaultScorecardFields(),
       requiredFields: [],
       includeKpi: true,
       includeSignature: false,
@@ -299,10 +307,22 @@
     var cfg = (metaEntry && metaEntry.config && typeof metaEntry.config === 'object') ? metaEntry.config : {};
     var ds = Object.assign(defaultReportDesign(), (cfg.designStyle && typeof cfg.designStyle === 'object') ? cfg.designStyle : {});
     var cc = Object.assign(defaultReportCalc(), (cfg.calcConfig && typeof cfg.calcConfig === 'object') ? cfg.calcConfig : {});
+    var scFields = (Array.isArray(cfg.scorecardFields) && cfg.scorecardFields.length > 0)
+      ? cfg.scorecardFields.map(function (sf) {
+          return {
+            id: String(sf.id || uid('sf')).slice(0, 40),
+            label: String(sf.label || '').trim().slice(0, 60) || 'Field',
+            type: sf.type === 'Text' ? 'Text' : 'Number',
+            section: sf.section === 'attach' ? 'attach' : 'sales',
+            required: !!sf.required
+          };
+        })
+      : defaultScorecardFields();
     return {
       headerTitle: fmt.header_title || 'Operations Report',
       logoDataUrl: isSafeLogoUrl(logoCandidate) ? logoCandidate : '',
       logoName: fmt.logo_name || '',
+      scorecardFields: scFields,
       requiredFields: visibleFields,
       includeKpi: fmt.include_kpi !== false,
       includeSignature: !!fmt.include_signature,
@@ -1677,6 +1697,10 @@
     },
 
     // --- Report Format ---
+    getDefaultScorecardFields: function () {
+      return defaultScorecardFields();
+    },
+
     getReportFormat: function () {
       return JSON.parse(JSON.stringify(cache.reportFormat));
     },
@@ -1701,6 +1725,17 @@
 
       var ds = Object.assign(defaultReportDesign(), (format.designStyle && typeof format.designStyle === 'object') ? format.designStyle : {});
       var cc = Object.assign(defaultReportCalc(), (format.calcConfig && typeof format.calcConfig === 'object') ? format.calcConfig : {});
+      var scFields = (Array.isArray(format.scorecardFields) && format.scorecardFields.length > 0)
+        ? format.scorecardFields.map(function (sf) {
+            return {
+              id: String(sf.id || uid('sf')).slice(0, 40),
+              label: String(sf.label || '').trim().slice(0, 60),
+              type: sf.type === 'Text' ? 'Text' : 'Number',
+              section: sf.section === 'attach' ? 'attach' : 'sales',
+              required: !!sf.required
+            };
+          })
+        : defaultScorecardFields();
       var serializedFields = fields.map(function (f) {
         return {
           id: String(f.id || uid('rf')).slice(0, 40),
@@ -1712,7 +1747,7 @@
         id: '__report_style_calc__',
         name: '__report_style_calc__',
         type: 'Meta',
-        config: { designStyle: ds, calcConfig: cc }
+        config: { designStyle: ds, calcConfig: cc, scorecardFields: scFields }
       });
 
       var sb = getClient();

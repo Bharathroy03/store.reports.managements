@@ -717,7 +717,22 @@
 
           <section class="flex flex-col gap-md pt-md border-t border-light-outline-variant">
             <div class="flex items-center justify-between gap-sm">
-              <h2 class="text-title-md text-light-on-surface">Required Data Fields</h2>
+              <div>
+                <h2 class="text-title-md text-light-on-surface">Scorecard Input Fields</h2>
+                <p class="text-body-sm text-light-on-surface-variant">Add, edit, reorder, or remove Sales &amp; Attach inputs and mark required fields.</p>
+              </div>
+              <span id="format-sc-fields-count" class="text-label-sm text-light-on-surface-variant tabular-nums shrink-0">0 fields</span>
+            </div>
+            <div id="format-sc-fields-list" class="flex flex-col gap-sm"></div>
+            <button id="format-add-sc-field-btn" type="button" class="btn btn-dashed btn-md btn-block">
+              <span class="material-symbols-outlined text-title-md">add</span>
+              <span>Add Scorecard Field</span>
+            </button>
+          </section>
+
+          <section class="flex flex-col gap-md pt-md border-t border-light-outline-variant">
+            <div class="flex items-center justify-between gap-sm">
+              <h2 class="text-title-md text-light-on-surface">Focus Parameters (Custom Fields)</h2>
               <span id="format-fields-count" class="text-label-sm text-light-on-surface-variant tabular-nums shrink-0">0
                 fields</span>
             </div>
@@ -861,18 +876,18 @@
           <!-- Admin-Only: Scorecard Calculations & Labels -->
           <section id="format-pane-calc" hidden class="flex flex-col gap-md">
             <div>
-              <h2 class="text-title-md text-light-on-surface">Scorecard Calculations &amp; Labels</h2>
-              <p class="text-body-sm text-light-on-surface-variant">Configure % Achievement &amp; % Attach formulas, decimal rounding, bucket thresholds, and section placement.</p>
+              <h2 class="text-title-md text-light-on-surface">Scorecard Calculations &amp; Field Mapping</h2>
+              <p class="text-body-sm text-light-on-surface-variant">Select which Scorecard Input Fields drive % of ACH, % Attach, and Attach Buckets.</p>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-md">
               <label class="flex flex-col gap-xs">
-                <span class="text-label-sm text-light-on-surface">% of ACH Formula</span>
-                <select id="format-calc-ach-formula" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
-                  <option value="ach_over_tgt">(ACH Qty / TGT Qty) × 100</option>
-                  <option value="total_over_tgt">(Total Value / TGT Qty) × 100</option>
-                  <option value="ach_over_lysdt">(ACH Qty / LYSDT) × 100</option>
-                </select>
+                <span class="text-label-sm text-light-on-surface">% of ACH Numerator Field</span>
+                <select id="format-calc-ach-num" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"></select>
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="text-label-sm text-light-on-surface">% of ACH Denominator Field</span>
+                <select id="format-calc-ach-denom" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"></select>
               </label>
               <label class="flex flex-col gap-xs">
                 <span class="text-label-sm text-light-on-surface">% of ACH Decimals</span>
@@ -883,12 +898,8 @@
                 </select>
               </label>
               <label class="flex flex-col gap-xs">
-                <span class="text-label-sm text-light-on-surface">% Attach Denominator</span>
-                <select id="format-calc-attach-base" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
-                  <option value="total_value">Total Value (Param / Total Value)</option>
-                  <option value="ach">ACH Quantity (Param / ACH Qty)</option>
-                  <option value="lysdt">LYSDT (Param / LYSDT)</option>
-                </select>
+                <span class="text-label-sm text-light-on-surface">% Attach Denominator Field</span>
+                <select id="format-calc-attach-denom" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"></select>
               </label>
               <label class="flex flex-col gap-xs">
                 <span class="text-label-sm text-light-on-surface">% Attach Decimals</span>
@@ -898,7 +909,7 @@
                   <option value="2">2 decimals</option>
                 </select>
               </label>
-              <label class="flex flex-col gap-xs sm:col-span-2">
+              <label class="flex flex-col gap-xs">
                 <span class="text-label-sm text-light-on-surface">Focus Parameters Position</span>
                 <select id="format-calc-focus-pos" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
                   <option value="bottom">Bottom (After Attach Table)</option>
@@ -906,6 +917,12 @@
                   <option value="top">Top (Before Sales &amp; Achievement)</option>
                 </select>
               </label>
+            </div>
+
+            <div class="flex flex-col gap-xs p-md rounded-lg bg-light-surface border border-light-outline-variant">
+              <span class="text-label-sm font-semibold text-light-on-surface">Fields Included in % Attach Table &amp; Total Attach</span>
+              <span class="text-[12px] text-light-on-surface-variant">Checked fields are summed into Total Attach and each shows its own % Attach row.</span>
+              <div id="format-calc-attach-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-xs pt-xs"></div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-sm p-md rounded-lg bg-light-surface border border-light-outline-variant">
@@ -926,41 +943,13 @@
               </label>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-sm">
-              <label class="flex flex-col gap-xs sm:col-span-2">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-sm">
+              <label class="flex flex-col gap-xs">
                 <span class="text-label-sm text-light-on-surface-variant">Sales Section Title</span>
                 <input id="format-calc-sales-title" type="text" maxlength="50" placeholder="Sales & Achievement" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
               </label>
               <label class="flex flex-col gap-xs">
-                <span class="text-label-sm text-light-on-surface-variant">LYSDT Label</span>
-                <input id="format-calc-lysdt-lbl" type="text" maxlength="40" placeholder="LYSDT" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
-              </label>
-              <label class="flex flex-col gap-xs">
-                <span class="text-label-sm text-light-on-surface-variant">TGT Label</span>
-                <input id="format-calc-tgt-lbl" type="text" maxlength="40" placeholder="TGT Quantity" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
-              </label>
-              <label class="flex flex-col gap-xs">
-                <span class="text-label-sm text-light-on-surface-variant">ACH Label</span>
-                <input id="format-calc-ach-lbl" type="text" maxlength="40" placeholder="ACH Quantity" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
-              </label>
-              <label class="flex flex-col gap-xs">
-                <span class="text-label-sm text-light-on-surface-variant">Total Value Label</span>
-                <input id="format-calc-total-lbl" type="text" maxlength="40" placeholder="Total Value" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
-              </label>
-              <label class="flex flex-col gap-xs">
-                <span class="text-label-sm text-light-on-surface-variant">VAS Label</span>
-                <input id="format-calc-vas-lbl" type="text" maxlength="40" placeholder="VAS Value" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
-              </label>
-              <label class="flex flex-col gap-xs">
-                <span class="text-label-sm text-light-on-surface-variant">CD Label</span>
-                <input id="format-calc-cd-lbl" type="text" maxlength="40" placeholder="CD Value" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
-              </label>
-              <label class="flex flex-col gap-xs">
-                <span class="text-label-sm text-light-on-surface-variant">Acc Label</span>
-                <input id="format-calc-acc-lbl" type="text" maxlength="40" placeholder="Acc Value" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
-              </label>
-              <label class="flex flex-col gap-xs">
-                <span class="text-label-sm text-light-on-surface-variant">Total Attach Label</span>
+                <span class="text-label-sm text-light-on-surface-variant">Total Attach Row Label</span>
                 <input id="format-calc-tattach-lbl" type="text" maxlength="40" placeholder="Total Attach" class="w-full px-sm py-xs rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">
               </label>
             </div>
@@ -991,50 +980,8 @@
             <h2 class="text-title-md text-light-on-surface">Sales &amp; Achievement Data</h2>
             <span id="sc-timestamp-label" class="text-label-sm text-light-on-surface-variant tabular-nums"></span>
           </div>
-          <div class="grid grid-cols-2 gap-sm">
-            <label class="flex flex-col gap-xs min-w-0">
-              <span class="text-label-sm text-light-on-surface truncate">LYSDT</span>
-              <input id="sc-lysdt" type="number" min="0" max="100000000" step="1" value="" placeholder="0"
-                class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono tabular-nums">
-            </label>
-            <label class="flex flex-col gap-xs min-w-0">
-              <span class="text-label-sm text-light-on-surface truncate">TGT Quantity</span>
-              <input id="sc-tgt-qty" type="number" min="0" max="100000000" step="1" value="" placeholder="0"
-                class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono tabular-nums">
-            </label>
-            <label class="flex flex-col gap-xs min-w-0">
-              <span class="text-label-sm text-light-on-surface truncate">Ach Quantity</span>
-              <input id="sc-ach-qty" type="number" min="0" max="100000000" step="1" value="" placeholder="0"
-                class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono tabular-nums">
-            </label>
-            <label class="flex flex-col gap-xs min-w-0">
-              <span class="text-label-sm text-light-on-surface truncate">Total Value <span class="text-light-error"
-                  aria-hidden="true">*</span></span>
-              <input id="sc-total-value" type="number" min="0" max="100000000000" step="any" required value=""
-                placeholder="0"
-                class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono tabular-nums">
-            </label>
-          </div>
-          <div class="grid grid-cols-3 gap-xs sm:gap-sm pt-sm border-t border-light-outline-variant">
-            <label class="flex flex-col gap-xs min-w-0">
-              <span class="text-label-sm text-light-on-surface truncate">VAS Value <span class="text-light-error"
-                  aria-hidden="true">*</span></span>
-              <input id="sc-vas" type="number" min="0" max="100000000000" step="any" required value="" placeholder="0"
-                class="w-full px-sm py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono text-body-sm tabular-nums">
-            </label>
-            <label class="flex flex-col gap-xs min-w-0">
-              <span class="text-label-sm text-light-on-surface truncate">CD Value <span class="text-light-error"
-                  aria-hidden="true">*</span></span>
-              <input id="sc-cd" type="number" min="0" max="100000000000" step="any" required value="" placeholder="0"
-                class="w-full px-sm py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono text-body-sm tabular-nums">
-            </label>
-            <label class="flex flex-col gap-xs min-w-0">
-              <span class="text-label-sm text-light-on-surface truncate">Acc Value <span class="text-light-error"
-                  aria-hidden="true">*</span></span>
-              <input id="sc-acc" type="number" min="0" max="100000000000" step="any" required value="" placeholder="0"
-                class="w-full px-sm py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono text-body-sm tabular-nums">
-            </label>
-          </div>
+          <div id="sc-sales-fields-list" class="grid grid-cols-2 gap-sm"></div>
+          <div id="sc-attach-fields-list" class="grid grid-cols-2 sm:grid-cols-3 gap-xs sm:gap-sm pt-sm border-t border-light-outline-variant"></div>
           <div id="sc-custom-fields-wrap" hidden
             class="flex flex-col gap-sm pt-sm border-t border-light-outline-variant">
             <span class="text-label-sm font-semibold text-light-primary uppercase tracking-wide">Focus Parameters</span>

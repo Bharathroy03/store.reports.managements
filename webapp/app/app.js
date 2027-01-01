@@ -108,6 +108,7 @@
     lastExportStoreName: 'Store',
     scorecardTheme: 'royal-blue',
     scorecardLayout: 'clean-card',
+    scorecardValues: {},
     customReportData: {},
     inFlight: false
   };
@@ -2637,9 +2638,13 @@
             if (!draft.headerTitle || draft.headerTitle.length > 120) {
               return showToast('Header title must be 1–120 characters.', 'error');
             }
+            var emptyScField = (draft.scorecardFields || []).find(function (sf) { return !String(sf.label || '').trim(); });
+            if (emptyScField) {
+              return showToast('Please enter a label for every Scorecard Input Field.', 'error');
+            }
             var emptyField = (draft.requiredFields || []).find(function (f) { return !String(f.name || '').trim(); });
             if (emptyField) {
-              return showToast('Please enter a label for every Required Data Field.', 'error');
+              return showToast('Please enter a label for every Focus Parameter field.', 'error');
             }
 
             draft.designStyle = {
@@ -2667,10 +2672,19 @@
               return showToast('Mid Bucket Min % cannot exceed High Bucket Min %.', 'error');
             }
 
+            var selectedAttachIds = [];
+            if ($('format-calc-attach-fields')) {
+              $('format-calc-attach-fields').querySelectorAll('input[type="checkbox"]:checked').forEach(function (cb) {
+                selectedAttachIds.push(cb.value);
+              });
+            }
+
             draft.calcConfig = {
-              achFormula: $('format-calc-ach-formula') ? $('format-calc-ach-formula').value : 'ach_over_tgt',
+              achNumFieldId: $('format-calc-ach-num') ? $('format-calc-ach-num').value : '',
+              achDenomFieldId: $('format-calc-ach-denom') ? $('format-calc-ach-denom').value : '',
               achDecimals: $('format-calc-ach-dec') ? Number($('format-calc-ach-dec').value) : 0,
-              attachBase: $('format-calc-attach-base') ? $('format-calc-attach-base').value : 'total_value',
+              attachFieldIds: selectedAttachIds,
+              attachDenomFieldId: $('format-calc-attach-denom') ? $('format-calc-attach-denom').value : '',
               attachDecimals: $('format-calc-attach-dec') ? Number($('format-calc-attach-dec').value) : 1,
               focusPosition: $('format-calc-focus-pos') ? $('format-calc-focus-pos').value : 'bottom',
               bucketHighMin: highMin,
@@ -2679,13 +2693,6 @@
               bucketMidLabel: ($('format-calc-bucket-mid-lbl') && $('format-calc-bucket-mid-lbl').value.trim()) || (midMin + '-' + highMin + '%'),
               bucketLowLabel: ($('format-calc-bucket-low-lbl') && $('format-calc-bucket-low-lbl').value.trim()) || ('0-' + midMin + '%'),
               salesTitle: ($('format-calc-sales-title') && $('format-calc-sales-title').value.trim()) || 'Sales & Achievement',
-              lysdtLabel: ($('format-calc-lysdt-lbl') && $('format-calc-lysdt-lbl').value.trim()) || 'LYSDT',
-              tgtLabel: ($('format-calc-tgt-lbl') && $('format-calc-tgt-lbl').value.trim()) || 'TGT Quantity',
-              achLabel: ($('format-calc-ach-lbl') && $('format-calc-ach-lbl').value.trim()) || 'ACH Quantity',
-              totalValueLabel: ($('format-calc-total-lbl') && $('format-calc-total-lbl').value.trim()) || 'Total Value',
-              vasLabel: ($('format-calc-vas-lbl') && $('format-calc-vas-lbl').value.trim()) || 'VAS Value',
-              cdLabel: ($('format-calc-cd-lbl') && $('format-calc-cd-lbl').value.trim()) || 'CD Value',
-              accLabel: ($('format-calc-acc-lbl') && $('format-calc-acc-lbl').value.trim()) || 'Acc Value',
               totalAttachLabel: ($('format-calc-tattach-lbl') && $('format-calc-tattach-lbl').value.trim()) || 'Total Attach'
             };
 
@@ -2730,10 +2737,11 @@
     if ($('toggle-style-ach-box')) setSwitchState($('toggle-style-ach-box'), ds.showAchCallout !== false);
     if ($('toggle-style-bucket')) setSwitchState($('toggle-style-bucket'), ds.showAttachBucket !== false);
 
+    if (!Array.isArray(draft.scorecardFields) || !draft.scorecardFields.length) {
+      draft.scorecardFields = Store.getDefaultScorecardFields();
+    }
     var cc = draft.calcConfig || {};
-    if ($('format-calc-ach-formula')) $('format-calc-ach-formula').value = cc.achFormula || 'ach_over_tgt';
     if ($('format-calc-ach-dec')) $('format-calc-ach-dec').value = String(cc.achDecimals != null ? cc.achDecimals : 0);
-    if ($('format-calc-attach-base')) $('format-calc-attach-base').value = cc.attachBase || 'total_value';
     if ($('format-calc-attach-dec')) $('format-calc-attach-dec').value = String(cc.attachDecimals != null ? cc.attachDecimals : 1);
     if ($('format-calc-focus-pos')) $('format-calc-focus-pos').value = cc.focusPosition || 'bottom';
     if ($('format-calc-bucket-high-min')) $('format-calc-bucket-high-min').value = String(cc.bucketHighMin != null ? cc.bucketHighMin : 10);
@@ -2742,17 +2750,95 @@
     if ($('format-calc-bucket-mid-lbl')) $('format-calc-bucket-mid-lbl').value = cc.bucketMidLabel || '5-10%';
     if ($('format-calc-bucket-low-lbl')) $('format-calc-bucket-low-lbl').value = cc.bucketLowLabel || '0-5%';
     if ($('format-calc-sales-title')) $('format-calc-sales-title').value = cc.salesTitle || 'Sales & Achievement';
-    if ($('format-calc-lysdt-lbl')) $('format-calc-lysdt-lbl').value = cc.lysdtLabel || 'LYSDT';
-    if ($('format-calc-tgt-lbl')) $('format-calc-tgt-lbl').value = cc.tgtLabel || 'TGT Quantity';
-    if ($('format-calc-ach-lbl')) $('format-calc-ach-lbl').value = cc.achLabel || 'ACH Quantity';
-    if ($('format-calc-total-lbl')) $('format-calc-total-lbl').value = cc.totalValueLabel || 'Total Value';
-    if ($('format-calc-vas-lbl')) $('format-calc-vas-lbl').value = cc.vasLabel || 'VAS Value';
-    if ($('format-calc-cd-lbl')) $('format-calc-cd-lbl').value = cc.cdLabel || 'CD Value';
-    if ($('format-calc-acc-lbl')) $('format-calc-acc-lbl').value = cc.accLabel || 'Acc Value';
     if ($('format-calc-tattach-lbl')) $('format-calc-tattach-lbl').value = cc.totalAttachLabel || 'Total Attach';
 
     updateFormatLogoUI();
+    renderFormatScorecardFields();
+    refreshFormatCalcFieldSelectors();
     renderFormatFields();
+  }
+
+  function renderFormatScorecardFields() {
+    var fields = (appState.formatDraft && appState.formatDraft.scorecardFields) || [];
+    if ($('format-sc-fields-count')) {
+      $('format-sc-fields-count').textContent = fields.length === 1 ? '1 field' : fields.length + ' fields';
+    }
+    var listEl = $('format-sc-fields-list');
+    if (!listEl) return;
+    listEl.innerHTML = fields.length
+      ? fields.map(function (sf, idx) {
+          return (
+            '<div class="flex flex-wrap items-center gap-xs sm:gap-sm px-sm py-sm rounded-lg bg-light-surface border border-light-outline-variant">' +
+              '<input data-scf-index="' + idx + '" data-scf-prop="label" type="text" maxlength="60" value="' + escapeHtml(sf.label) + '" placeholder="Field label" class="flex-1 min-w-[140px] bg-white px-sm py-1.5 rounded-lg border border-slate-200 text-body-sm text-light-on-surface">' +
+              '<div class="w-28 shrink-0">' +
+                '<select data-scf-index="' + idx + '" data-scf-prop="section" class="w-full">' +
+                  '<option value="sales"' + (sf.section !== 'attach' ? ' selected' : '') + '>Sales</option>' +
+                  '<option value="attach"' + (sf.section === 'attach' ? ' selected' : '') + '>Attach</option>' +
+                '</select>' +
+              '</div>' +
+              '<div class="w-28 shrink-0">' +
+                '<select data-scf-index="' + idx + '" data-scf-prop="type" class="w-full">' +
+                  '<option value="Number"' + (sf.type !== 'Text' ? ' selected' : '') + '>Number</option>' +
+                  '<option value="Text"' + (sf.type === 'Text' ? ' selected' : '') + '>Text</option>' +
+                '</select>' +
+              '</div>' +
+              '<label class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-slate-200 text-[12px] font-medium text-slate-700 cursor-pointer shrink-0">' +
+                '<input type="checkbox" data-scf-index="' + idx + '" data-scf-prop="required"' + (sf.required ? ' checked' : '') + ' class="rounded text-blue-600">' +
+                '<span>Req</span>' +
+              '</label>' +
+              '<div class="flex items-center gap-0.5 shrink-0">' +
+                '<button type="button" data-scf-move="-1" data-scf-pos="' + idx + '" ' + (idx === 0 ? 'disabled' : '') + ' aria-label="Move up" class="btn-icon disabled:opacity-30"><span class="material-symbols-outlined text-[18px]">arrow_upward</span></button>' +
+                '<button type="button" data-scf-move="1" data-scf-pos="' + idx + '" ' + (idx === fields.length - 1 ? 'disabled' : '') + ' aria-label="Move down" class="btn-icon disabled:opacity-30"><span class="material-symbols-outlined text-[18px]">arrow_downward</span></button>' +
+                '<button type="button" data-scf-remove="' + idx + '" aria-label="Remove field" class="btn-icon btn-icon-danger shrink-0"><span class="material-symbols-outlined text-title-md">close</span></button>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('')
+      : '<p class="text-body-sm text-light-on-surface-variant text-center py-md">No scorecard fields configured.</p>';
+  }
+
+  function refreshFormatCalcFieldSelectors() {
+    var draft = appState.formatDraft;
+    if (!draft) return;
+    var fields = draft.scorecardFields || [];
+    var cc = draft.calcConfig || (draft.calcConfig = {});
+    var numSel = $('format-calc-ach-num');
+    var denomSel = $('format-calc-ach-denom');
+    var attachDenomSel = $('format-calc-attach-denom');
+    var attachBox = $('format-calc-attach-fields');
+
+    var optHtml = '<option value="">-- None --</option>' + fields.map(function (sf) {
+      return '<option value="' + escapeHtml(sf.id) + '">' + escapeHtml(sf.label || sf.id) + '</option>';
+    }).join('');
+
+    if (numSel) {
+      numSel.innerHTML = optHtml;
+      var curNum = cc.achNumFieldId || 'ach_qty';
+      numSel.value = fields.some(function (f) { return f.id === curNum; }) ? curNum : '';
+    }
+    if (denomSel) {
+      denomSel.innerHTML = optHtml;
+      var curDen = cc.achDenomFieldId || 'tgt_qty';
+      denomSel.value = fields.some(function (f) { return f.id === curDen; }) ? curDen : '';
+    }
+    if (attachDenomSel) {
+      attachDenomSel.innerHTML = optHtml;
+      var curADen = cc.attachDenomFieldId || 'total_value';
+      attachDenomSel.value = fields.some(function (f) { return f.id === curADen; }) ? curADen : '';
+    }
+    if (attachBox) {
+      var chosenIds = Array.isArray(cc.attachFieldIds) ? cc.attachFieldIds : fields.filter(function (f) { return f.section === 'attach'; }).map(function (f) { return f.id; });
+      attachBox.innerHTML = fields.length
+        ? fields.map(function (sf) {
+            var checked = chosenIds.indexOf(sf.id) >= 0;
+            return '<label class="flex items-center gap-xs px-sm py-1.5 rounded-lg bg-white border border-slate-200 text-body-sm cursor-pointer">' +
+              '<input type="checkbox" value="' + escapeHtml(sf.id) + '"' + (checked ? ' checked' : '') + ' class="rounded text-blue-600">' +
+              '<span class="truncate">' + escapeHtml(sf.label || sf.id) + '</span>' +
+              '<span class="ml-auto text-[11px] text-slate-400">' + escapeHtml(sf.section === 'attach' ? 'Attach' : 'Sales') + '</span>' +
+            '</label>';
+          }).join('')
+        : '<span class="text-body-sm text-slate-400">Add Scorecard Input Fields first.</span>';
+    }
   }
 
   function updateFormatLogoUI() {
@@ -2875,18 +2961,52 @@
     var fmt = Store.getReportFormat();
     appState.scorecardTheme = (fmt && fmt.designStyle && fmt.designStyle.preset) ? fmt.designStyle.preset : 'royal-blue';
     $('sc-timestamp-label').textContent = formatDateTimeNow();
+    renderScorecardDynamicInputs(fmt);
     renderCustomReportInputs(fmt);
     syncScorecard();
   }
 
   function resetCreateReportForm() {
-    ['sc-lysdt', 'sc-tgt-qty', 'sc-ach-qty', 'sc-total-value', 'sc-vas', 'sc-cd', 'sc-acc'].forEach(function (id) {
-      if ($(id)) $(id).value = '';
-    });
+    appState.scorecardValues = {};
     appState.customReportData = {};
-    renderCustomReportInputs(Store.getReportFormat());
+    var fmt = Store.getReportFormat();
+    renderScorecardDynamicInputs(fmt);
+    renderCustomReportInputs(fmt);
     $('sc-timestamp-label').textContent = formatDateTimeNow();
     syncScorecard();
+  }
+
+  function renderScorecardDynamicInputs(format) {
+    var scFields = (format && Array.isArray(format.scorecardFields) && format.scorecardFields.length)
+      ? format.scorecardFields
+      : Store.getDefaultScorecardFields();
+    var salesFields = scFields.filter(function (f) { return f.section !== 'attach'; });
+    var attachFields = scFields.filter(function (f) { return f.section === 'attach'; });
+
+    function buildInputCard(sf, compact) {
+      var val = appState.scorecardValues[sf.id] != null ? appState.scorecardValues[sf.id] : '';
+      var isNum = sf.type !== 'Text';
+      var reqMark = sf.required ? ' <span class="text-light-error" aria-hidden="true">*</span>' : '';
+      var inputCls = compact
+        ? 'w-full px-sm py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono text-body-sm tabular-nums'
+        : 'w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant font-mono tabular-nums';
+      return '<label class="flex flex-col gap-xs min-w-0">' +
+        '<span class="text-label-sm text-light-on-surface truncate">' + escapeHtml(sf.label) + reqMark + '</span>' +
+        '<input data-sc-field="' + escapeHtml(sf.id) + '" type="' + (isNum ? 'number' : 'text') + '"' +
+          (isNum ? ' min="0" max="100000000000" step="any"' : ' maxlength="120"') +
+          (sf.required ? ' required' : '') +
+          ' value="' + escapeHtml(val) + '" placeholder="0" class="' + inputCls + '">' +
+      '</label>';
+    }
+
+    if ($('sc-sales-fields-list')) {
+      $('sc-sales-fields-list').hidden = salesFields.length === 0;
+      $('sc-sales-fields-list').innerHTML = salesFields.map(function (sf) { return buildInputCard(sf, false); }).join('');
+    }
+    if ($('sc-attach-fields-list')) {
+      $('sc-attach-fields-list').hidden = attachFields.length === 0;
+      $('sc-attach-fields-list').innerHTML = attachFields.map(function (sf) { return buildInputCard(sf, true); }).join('');
+    }
   }
 
   function renderCustomReportInputs(format) {
@@ -2958,34 +3078,33 @@
     $('sc-timestamp-label').textContent = nowLabel;
     var scoreLabel = nowLabel;
 
-    var lysdt = safeNonNegativeNum($('sc-lysdt').value);
-    var tgt = safeNonNegativeNum($('sc-tgt-qty').value);
-    var ach = safeNonNegativeNum($('sc-ach-qty').value);
-    var totalVal = safeNonNegativeNum($('sc-total-value').value);
-    var vas = safeNonNegativeNum($('sc-vas').value);
-    var cd = safeNonNegativeNum($('sc-cd').value);
-    var acc = safeNonNegativeNum($('sc-acc').value);
+    var scFields = (format && Array.isArray(format.scorecardFields) && format.scorecardFields.length)
+      ? format.scorecardFields
+      : Store.getDefaultScorecardFields();
+    var fieldById = {};
+    var numValById = {};
+    scFields.forEach(function (sf) {
+      fieldById[sf.id] = sf;
+      var raw = appState.scorecardValues[sf.id];
+      numValById[sf.id] = safeNonNegativeNum(raw);
+    });
 
     var achDec = Number.isFinite(Number(cc.achDecimals)) ? Math.max(0, Math.min(2, Number(cc.achDecimals))) : 0;
-    var achNum = 0;
-    if (cc.achFormula === 'total_over_tgt') {
-      achNum = tgt > 0 ? (totalVal / tgt) * 100 : 0;
-    } else if (cc.achFormula === 'ach_over_lysdt') {
-      achNum = lysdt > 0 ? (ach / lysdt) * 100 : 0;
-    } else {
-      achNum = tgt > 0 ? (ach / tgt) * 100 : 0;
-    }
-    var achPct = achDec === 0 ? String(Math.round(achNum)) : achNum.toFixed(achDec);
+    var achNumId = cc.achNumFieldId || 'ach_qty';
+    var achDenomId = cc.achDenomFieldId || 'tgt_qty';
+    var achNumVal = numValById[achNumId] || 0;
+    var achDenomVal = numValById[achDenomId] || 0;
+    var achRawPct = achDenomVal > 0 ? (achNumVal / achDenomVal) * 100 : 0;
+    var achPct = achDec === 0 ? String(Math.round(achRawPct)) : achRawPct.toFixed(achDec);
 
-    var attachDenom = totalVal;
-    if (cc.attachBase === 'ach') attachDenom = ach;
-    else if (cc.attachBase === 'lysdt') attachDenom = lysdt;
+    var attachDenomId = cc.attachDenomFieldId || 'total_value';
+    var attachDenom = numValById[attachDenomId] || 0;
     var attachDec = Number.isFinite(Number(cc.attachDecimals)) ? Math.max(0, Math.min(2, Number(cc.attachDecimals))) : 1;
 
-    var vasPct = attachDenom > 0 ? (vas / attachDenom) * 100 : 0;
-    var cdPct = attachDenom > 0 ? (cd / attachDenom) * 100 : 0;
-    var accPct = attachDenom > 0 ? (acc / attachDenom) * 100 : 0;
-    var totalAttach = vas + cd + acc;
+    var attachFieldList = (Array.isArray(cc.attachFieldIds) && cc.attachFieldIds.length)
+      ? cc.attachFieldIds.map(function (fid) { return fieldById[fid]; }).filter(Boolean)
+      : scFields.filter(function (sf) { return sf.section === 'attach'; });
+    var totalAttach = attachFieldList.reduce(function (sum, sf) { return sum + (numValById[sf.id] || 0); }, 0);
     var totalAttachPct = attachDenom > 0 ? (totalAttach / attachDenom) * 100 : 0;
     var bucket = getAttachBucket(totalAttachPct, cc);
 
@@ -3052,41 +3171,85 @@
       ? '<img src="' + format.logoDataUrl + '" alt="Logo" style="height:34px;width:auto;object-fit:contain;border-radius:6px;background:#FFFFFF;padding:3px;flex-shrink:0;">'
       : '';
 
-    var salesHtml =
-        '<div style="border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;background:#FFFFFF;">' +
-          '<div style="' + thStyle + 'text-align:center;">' + escapeHtml(cc.salesTitle || 'Sales & Achievement') + '</div>' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:#FFFFFF;border-bottom:1px solid #E2E8F0;">' +
-            '<span style="font-size:13.5px;font-weight:600;color:#334155;">' + escapeHtml(cc.lysdtLabel || 'LYSDT') + '</span>' +
-            '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + lysdt.toLocaleString('en-IN') + '</span>' +
-          '</div>' +
+    var salesFields = scFields.filter(function (sf) { return sf.section !== 'attach'; });
+    function formatFieldDisplay(sf) {
+      if (sf.type === 'Text') {
+        var txt = String(appState.scorecardValues[sf.id] || '').trim();
+        return escapeHtml(txt || '0');
+      }
+      return (numValById[sf.id] || 0).toLocaleString('en-IN');
+    }
+
+    var salesRowsHtml = '';
+    if (salesFields.length > 0) {
+      var showCallout = ds.showAchCallout !== false && !!(cc.achNumFieldId || 'ach_qty') && !!(cc.achDenomFieldId || 'tgt_qty');
+      if (showCallout && salesFields.length >= 2) {
+        var midCount = Math.min(2, salesFields.length - 1);
+        var topRows = salesFields.slice(0, salesFields.length - 1 - midCount).map(function (sf, i) {
+          var bg = i % 2 === 0 ? '#FFFFFF' : rowAltBg;
+          return '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:' + bg + ';border-bottom:1px solid #E2E8F0;">' +
+            '<span style="font-size:13.5px;font-weight:600;color:#334155;">' + escapeHtml(sf.label) + '</span>' +
+            '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + formatFieldDisplay(sf) + '</span>' +
+          '</div>';
+        }).join('');
+        var midSlice = salesFields.slice(salesFields.length - 1 - midCount, salesFields.length - 1);
+        var midRows = midSlice.map(function (sf, i) {
+          var bg = i % 2 === 0 ? rowAltBg : '#FFFFFF';
+          var bb = i < midSlice.length - 1 ? 'border-bottom:1px solid #E2E8F0;' : '';
+          return '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:' + bg + ';' + bb + '">' +
+            '<span style="font-size:13.5px;font-weight:600;color:#334155;">' + escapeHtml(sf.label) + '</span>' +
+            '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + formatFieldDisplay(sf) + '</span>' +
+          '</div>';
+        }).join('');
+        var lastSf = salesFields[salesFields.length - 1];
+        salesRowsHtml =
+          topRows +
           '<div style="display:flex;align-items:stretch;border-bottom:1px solid #E2E8F0;">' +
-            '<div style="flex:1;min-width:0;">' +
-              '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:' + rowAltBg + ';border-bottom:1px solid #E2E8F0;">' +
-                '<span style="font-size:13.5px;font-weight:600;color:#334155;">' + escapeHtml(cc.tgtLabel || 'TGT Quantity') + '</span>' +
-                '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + tgt.toLocaleString('en-IN') + '</span>' +
-              '</div>' +
-              '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:#FFFFFF;">' +
-                '<span style="font-size:13.5px;font-weight:600;color:#334155;">' + escapeHtml(cc.achLabel || 'ACH Quantity') + '</span>' +
-                '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + ach.toLocaleString('en-IN') + '</span>' +
+            '<div style="flex:1;min-width:0;">' + midRows + '</div>' +
+            '<div style="width:148px;padding:10px 14px;background:' + rowAltBg + ';border-left:1px solid #E2E8F0;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
+              '<div style="width:100%;background:' + theme.softBg + ';border:1px solid ' + theme.softBorder + ';border-radius:10px;padding:10px 12px;text-align:center;">' +
+                '<div style="font-size:12px;font-weight:600;color:#475569;">% of ACH</div>' +
+                '<div style="font-size:24px;font-weight:800;color:' + theme.accent + ';line-height:1.2;margin-top:2px;">' + achPct + '%</div>' +
               '</div>' +
             '</div>' +
-            (ds.showAchCallout !== false
-              ? '<div style="width:148px;padding:10px 14px;background:' + rowAltBg + ';border-left:1px solid #E2E8F0;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
-                  '<div style="width:100%;background:' + theme.softBg + ';border:1px solid ' + theme.softBorder + ';border-radius:10px;padding:10px 12px;text-align:center;">' +
-                    '<div style="font-size:12px;font-weight:600;color:#475569;">% of ACH</div>' +
-                    '<div style="font-size:24px;font-weight:800;color:' + theme.accent + ';line-height:1.2;margin-top:2px;">' + achPct + '%</div>' +
-                  '</div>' +
-                '</div>'
-              : '') +
           '</div>' +
           '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:#F1F5F9;">' +
-            '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + escapeHtml(cc.totalValueLabel || 'Total Value') + '</span>' +
-            '<span style="font-size:15px;font-weight:700;color:#0F172A;">' + totalVal.toLocaleString('en-IN') + '</span>' +
-          '</div>' +
-        '</div>';
+            '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + escapeHtml(lastSf.label) + '</span>' +
+            '<span style="font-size:15px;font-weight:700;color:#0F172A;">' + formatFieldDisplay(lastSf) + '</span>' +
+          '</div>';
+      } else {
+        salesRowsHtml = salesFields.map(function (sf, i) {
+          var isLast = i === salesFields.length - 1;
+          var bg = isLast ? '#F1F5F9' : (i % 2 === 0 ? '#FFFFFF' : rowAltBg);
+          var bb = isLast ? '' : 'border-bottom:1px solid #E2E8F0;';
+          return '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:' + bg + ';' + bb + '">' +
+            '<span style="font-size:' + (isLast ? '14px;font-weight:700;color:#0F172A;' : '13.5px;font-weight:600;color:#334155;') + '">' + escapeHtml(sf.label) + '</span>' +
+            '<span style="font-size:' + (isLast ? '15px' : '14px') + ';font-weight:700;color:#0F172A;">' + formatFieldDisplay(sf) + '</span>' +
+          '</div>';
+        }).join('');
+      }
+    }
 
-    var attachHtml =
-        '<div style="border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;background:#FFFFFF;">' +
+    var salesHtml = salesFields.length > 0
+      ? '<div style="border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;background:#FFFFFF;">' +
+          '<div style="' + thStyle + 'text-align:center;">' + escapeHtml(cc.salesTitle || 'Sales & Achievement') + '</div>' +
+          salesRowsHtml +
+        '</div>'
+      : '';
+
+    var attachRowsHtml = attachFieldList.map(function (sf, i) {
+      var val = numValById[sf.id] || 0;
+      var pct = attachDenom > 0 ? (val / attachDenom) * 100 : 0;
+      var bg = i % 2 === 0 ? '#FFFFFF' : rowAltBg;
+      return '<tr style="background:' + bg + ';">' +
+        '<td style="' + tdStyle + 'font-weight:600;color:#334155;">' + escapeHtml(sf.label) + '</td>' +
+        '<td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;">' + val.toLocaleString('en-IN') + '</td>' +
+        '<td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + pct.toFixed(attachDec) + '%</td>' +
+      '</tr>';
+    }).join('');
+
+    var attachHtml = attachFieldList.length > 0
+      ? '<div style="border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;background:#FFFFFF;">' +
           '<table style="width:100%;border-collapse:collapse;table-layout:fixed;">' +
             '<thead><tr>' +
               '<th style="' + thStyle + 'width:50%;text-align:left;">Parameters</th>' +
@@ -3094,9 +3257,7 @@
               '<th style="' + thStyle + 'width:25%;text-align:right;">% Attach</th>' +
             '</tr></thead>' +
             '<tbody>' +
-              '<tr style="background:#FFFFFF;"><td style="' + tdStyle + 'font-weight:600;color:#334155;">' + escapeHtml(cc.vasLabel || 'VAS Value') + '</td><td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;">' + vas.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + vasPct.toFixed(attachDec) + '%</td></tr>' +
-              '<tr style="background:' + rowAltBg + ';"><td style="' + tdStyle + 'font-weight:600;color:#334155;">' + escapeHtml(cc.cdLabel || 'CD Value') + '</td><td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;">' + cd.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + cdPct.toFixed(attachDec) + '%</td></tr>' +
-              '<tr style="background:#FFFFFF;"><td style="' + tdStyle + 'font-weight:600;color:#334155;">' + escapeHtml(cc.accLabel || 'Acc Value') + '</td><td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;">' + acc.toLocaleString('en-IN') + '</td><td style="' + tdStyle + 'text-align:right;font-weight:600;color:#475569;">' + accPct.toFixed(attachDec) + '%</td></tr>' +
+              attachRowsHtml +
               '<tr style="background:#F1F5F9;">' +
                 '<td style="' + tdStyle + 'font-size:14px;font-weight:700;color:#0F172A;">' + escapeHtml(cc.totalAttachLabel || 'Total Attach') + '</td>' +
                 '<td style="' + tdStyle + 'text-align:right;font-size:14px;font-weight:700;color:#0F172A;">' + totalAttach.toLocaleString('en-IN') + '</td>' +
@@ -3110,7 +3271,8 @@
                 '<div style="padding:5px 14px;border-radius:6px;font-size:13px;font-weight:700;line-height:1.15;white-space:nowrap;text-align:center;background:' + bucket.bg + ';color:' + bucket.text + ';border:1px solid ' + bucket.border + ';font-family:Arial,Helvetica,sans-serif;">' + escapeHtml(bucket.label) + '</div>' +
               '</div>'
             : '') +
-        '</div>';
+        '</div>'
+      : '';
 
     var focusPos = cc.focusPosition || 'bottom';
     var bodySections = focusPos === 'top'
@@ -4031,9 +4193,80 @@
       updateFormatLogoUI();
     });
 
+    // Scorecard Input Fields CRUD (Admin)
+    if ($('format-add-sc-field-btn')) {
+      $('format-add-sc-field-btn').addEventListener('click', function () {
+        if (!appState.formatDraft) return;
+        if (!Array.isArray(appState.formatDraft.scorecardFields)) appState.formatDraft.scorecardFields = [];
+        if (appState.formatDraft.scorecardFields.length >= 25) return showToast('Maximum 25 scorecard fields.', 'error');
+        appState.formatDraft.scorecardFields.push({
+          id: Store.uid('sf'),
+          label: '',
+          type: 'Number',
+          section: 'sales',
+          required: false
+        });
+        renderFormatScorecardFields();
+        refreshFormatCalcFieldSelectors();
+      });
+    }
+    if ($('format-sc-fields-list')) {
+      $('format-sc-fields-list').addEventListener('input', function (e) {
+        var idx = Number(e.target.getAttribute('data-scf-index'));
+        var prop = e.target.getAttribute('data-scf-prop');
+        if (!appState.formatDraft || !appState.formatDraft.scorecardFields || Number.isNaN(idx) || !prop) return;
+        if (prop === 'label') {
+          appState.formatDraft.scorecardFields[idx].label = e.target.value;
+          refreshFormatCalcFieldSelectors();
+        }
+      });
+      $('format-sc-fields-list').addEventListener('change', function (e) {
+        var idx = Number(e.target.getAttribute('data-scf-index'));
+        var prop = e.target.getAttribute('data-scf-prop');
+        if (!appState.formatDraft || !appState.formatDraft.scorecardFields || Number.isNaN(idx) || !prop) return;
+        if (prop === 'required') {
+          appState.formatDraft.scorecardFields[idx].required = !!e.target.checked;
+        } else {
+          appState.formatDraft.scorecardFields[idx][prop] = e.target.value;
+          refreshFormatCalcFieldSelectors();
+        }
+      });
+      $('format-sc-fields-list').addEventListener('click', function (e) {
+        var moveBtn = e.target.closest('[data-scf-move]');
+        if (moveBtn && appState.formatDraft && appState.formatDraft.scorecardFields) {
+          var pos = Number(moveBtn.getAttribute('data-scf-pos'));
+          var dir = Number(moveBtn.getAttribute('data-scf-move'));
+          var list = appState.formatDraft.scorecardFields;
+          var targetPos = pos + dir;
+          if (targetPos >= 0 && targetPos < list.length) {
+            var tmp = list[pos];
+            list[pos] = list[targetPos];
+            list[targetPos] = tmp;
+            renderFormatScorecardFields();
+            refreshFormatCalcFieldSelectors();
+          }
+          return;
+        }
+        var rmBtn = e.target.closest('[data-scf-remove]');
+        if (rmBtn && appState.formatDraft && appState.formatDraft.scorecardFields) {
+          var rIdx = Number(rmBtn.getAttribute('data-scf-remove'));
+          appState.formatDraft.scorecardFields.splice(rIdx, 1);
+          renderFormatScorecardFields();
+          refreshFormatCalcFieldSelectors();
+        }
+      });
+    }
+
     // Scorecard Builder (local-only state, resets immediately after PNG download)
-    ['sc-lysdt', 'sc-tgt-qty', 'sc-ach-qty', 'sc-total-value', 'sc-vas', 'sc-cd', 'sc-acc'].forEach(function (id) {
-      $(id).addEventListener('input', syncScorecard);
+    ['sc-sales-fields-list', 'sc-attach-fields-list'].forEach(function (listId) {
+      if ($(listId)) {
+        $(listId).addEventListener('input', function (e) {
+          var fid = e.target && e.target.getAttribute ? e.target.getAttribute('data-sc-field') : '';
+          if (!fid) return;
+          appState.scorecardValues[fid] = e.target.value;
+          syncScorecard();
+        });
+      }
     });
     $('sc-custom-fields-list').addEventListener('input', function (e) {
       var key = e.target.getAttribute('data-sc-custom');
@@ -4070,14 +4303,18 @@
         showToast('Please allow notifications to export your scorecard.', 'error');
         return;
       }
-      var requiredIds = ['sc-total-value', 'sc-vas', 'sc-cd', 'sc-acc'];
-      var missingId = requiredIds.find(function (id) {
-        return !$(id) || String($(id).value || '').trim() === '';
+      var fmt = Store.getReportFormat();
+      var scFields = (fmt && Array.isArray(fmt.scorecardFields) && fmt.scorecardFields.length)
+        ? fmt.scorecardFields
+        : Store.getDefaultScorecardFields();
+      var missingField = scFields.find(function (sf) {
+        return sf.required && String(appState.scorecardValues[sf.id] || '').trim() === '';
       });
-      if (missingId) {
+      if (missingField) {
         if ($('sc-tab-enter')) $('sc-tab-enter').click();
-        if ($(missingId)) $(missingId).focus();
-        showToast('Please enter Total Value, VAS Value, CD Value, and Acc Value.', 'error');
+        var missingEl = document.querySelector('[data-sc-field="' + missingField.id + '"]');
+        if (missingEl) missingEl.focus();
+        showToast('Please enter ' + (missingField.label || 'all required fields') + '.', 'error');
         return;
       }
 
