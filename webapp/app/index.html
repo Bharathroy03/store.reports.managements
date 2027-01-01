@@ -681,6 +681,17 @@
 
       <!-- VIEW 5: REPORT FORMAT SETUP (Admin Only) -->
       <section id="view-report-format" hidden class="app-view flex flex-col gap-lg">
+        <div class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-sm sm:p-md shadow-xs flex flex-col gap-xs">
+          <div class="flex flex-wrap items-center justify-between gap-xs">
+            <span class="text-label-sm font-semibold text-light-on-surface">Scorecard Mode Preset</span>
+            <span id="format-mode-badge" class="text-[11px] font-semibold px-sm py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">Value-Wise Mode</span>
+          </div>
+          <div id="format-mode-switcher" class="grid grid-cols-2 gap-xs">
+            <button type="button" data-sc-preset="value" class="btn btn-sm btn-primary w-full text-[12px]">Value-Wise Mode</button>
+            <button type="button" data-sc-preset="quantity" class="btn btn-sm btn-secondary w-full text-[12px]">Quantity-Wise Mode</button>
+          </div>
+        </div>
+
         <div id="format-subtabs" class="pill-glide-container grid grid-cols-3 gap-xs p-1 rounded-xl bg-slate-200/70">
           <button type="button" data-format-tab="general" class="py-2 px-2 sm:px-3 rounded-lg text-[12px] sm:text-[13px] font-semibold text-slate-900 transition-all cursor-pointer truncate">General &amp; Fields</button>
           <button type="button" data-format-tab="design" class="py-2 px-2 sm:px-3 rounded-lg text-[12px] sm:text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer truncate">Design Style</button>
@@ -882,13 +893,14 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-md">
               <label class="flex flex-col gap-xs">
-                <span class="text-label-sm text-light-on-surface">% of ACH Numerator Field</span>
+                <span class="text-label-sm text-light-on-surface">% of ACH Numerator (Achieved Field)</span>
                 <select id="format-calc-ach-num" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"></select>
               </label>
               <label class="flex flex-col gap-xs">
-                <span class="text-label-sm text-light-on-surface">% of ACH Denominator Field</span>
+                <span class="text-label-sm text-light-on-surface">% of ACH Denominator (Target Field)</span>
                 <select id="format-calc-ach-denom" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"></select>
               </label>
+              <div id="format-calc-formula-preview" class="sm:col-span-2 px-md py-xs rounded-lg bg-blue-50 border border-blue-200 text-[12px] font-medium text-blue-800"></div>
               <label class="flex flex-col gap-xs">
                 <span class="text-label-sm text-light-on-surface">% of ACH Decimals</span>
                 <select id="format-calc-ach-dec" class="w-full px-md py-sm rounded-lg bg-light-surface border border-light-outline-variant text-body-sm">

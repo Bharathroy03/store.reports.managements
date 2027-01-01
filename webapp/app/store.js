@@ -246,28 +246,69 @@
     };
   }
 
+  function getScorecardPreset(mode) {
+    if (mode === 'quantity') {
+      return {
+        mode: 'quantity',
+        fields: [
+          { id: 'lysdt', label: 'LYSDT', type: 'Number', section: 'sales', required: false },
+          { id: 'tgt_qty', label: 'TGT Quantity', type: 'Number', section: 'sales', required: false },
+          { id: 'ach_qty', label: 'ACH Quantity', type: 'Number', section: 'sales', required: false },
+          { id: 'total_value', label: 'Total Value', type: 'Number', section: 'sales', required: true },
+          { id: 'vas', label: 'VAS Value', type: 'Number', section: 'attach', required: true },
+          { id: 'cd', label: 'CD Value', type: 'Number', section: 'attach', required: true },
+          { id: 'acc', label: 'Acc Value', type: 'Number', section: 'attach', required: true }
+        ],
+        calc: {
+          scorecardMode: 'quantity',
+          achNumFieldId: 'ach_qty',
+          achDenomFieldId: 'tgt_qty',
+          achDecimals: 0,
+          attachFieldIds: ['vas', 'cd', 'acc'],
+          attachDenomFieldId: 'total_value',
+          attachDecimals: 1
+        }
+      };
+    }
+    return {
+      mode: 'value',
+      fields: [
+        { id: 'lysdt', label: 'LYSDT', type: 'Number', section: 'sales', required: false },
+        { id: 'target_value', label: 'Target Value', type: 'Number', section: 'sales', required: false },
+        { id: 'sp_sales_ftd', label: 'Total SP Sales FTD', type: 'Number', section: 'sales', required: false },
+        { id: 'total_ach_value', label: 'Total ach Value', type: 'Number', section: 'sales', required: true },
+        { id: 'vas', label: 'VAS Value', type: 'Number', section: 'attach', required: true },
+        { id: 'cd', label: 'CD Value', type: 'Number', section: 'attach', required: true },
+        { id: 'acc', label: 'Acc Value', type: 'Number', section: 'attach', required: true }
+      ],
+      calc: {
+        scorecardMode: 'value',
+        achNumFieldId: 'total_ach_value',
+        achDenomFieldId: 'target_value',
+        achDecimals: 0,
+        attachFieldIds: ['vas', 'cd', 'acc'],
+        attachDenomFieldId: 'total_ach_value',
+        attachDecimals: 1
+      }
+    };
+  }
+
   function defaultScorecardFields() {
-    return [
-      { id: 'lysdt', label: 'LYSDT', type: 'Number', section: 'sales', required: false },
-      { id: 'tgt_qty', label: 'TGT Quantity', type: 'Number', section: 'sales', required: false },
-      { id: 'ach_qty', label: 'ACH Quantity', type: 'Number', section: 'sales', required: false },
-      { id: 'total_value', label: 'Total Value', type: 'Number', section: 'sales', required: true },
-      { id: 'vas', label: 'VAS Value', type: 'Number', section: 'attach', required: true },
-      { id: 'cd', label: 'CD Value', type: 'Number', section: 'attach', required: true },
-      { id: 'acc', label: 'Acc Value', type: 'Number', section: 'attach', required: true }
-    ];
+    return getScorecardPreset('value').fields;
   }
 
   function defaultReportCalc() {
+    var presetCalc = getScorecardPreset('value').calc;
     return {
+      scorecardMode: presetCalc.scorecardMode,
       salesTitle: 'Sales & Achievement',
       totalAttachLabel: 'Total Attach',
-      achNumFieldId: 'ach_qty',
-      achDenomFieldId: 'tgt_qty',
-      achDecimals: 0,
-      attachFieldIds: ['vas', 'cd', 'acc'],
-      attachDenomFieldId: 'total_value',
-      attachDecimals: 1,
+      achNumFieldId: presetCalc.achNumFieldId,
+      achDenomFieldId: presetCalc.achDenomFieldId,
+      achDecimals: presetCalc.achDecimals,
+      attachFieldIds: presetCalc.attachFieldIds.slice(),
+      attachDenomFieldId: presetCalc.attachDenomFieldId,
+      attachDecimals: presetCalc.attachDecimals,
       bucketHighMin: 10,
       bucketHighLabel: 'Above 10%',
       bucketMidMin: 5,
@@ -1697,8 +1738,12 @@
     },
 
     // --- Report Format ---
-    getDefaultScorecardFields: function () {
-      return defaultScorecardFields();
+    getDefaultScorecardFields: function (mode) {
+      return getScorecardPreset(mode || 'value').fields;
+    },
+
+    getScorecardPreset: function (mode) {
+      return getScorecardPreset(mode || 'value');
     },
 
     getReportFormat: function () {

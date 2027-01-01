@@ -2680,6 +2680,7 @@
             }
 
             draft.calcConfig = {
+              scorecardMode: (draft.calcConfig && draft.calcConfig.scorecardMode === 'quantity') ? 'quantity' : 'value',
               achNumFieldId: $('format-calc-ach-num') ? $('format-calc-ach-num').value : '',
               achDenomFieldId: $('format-calc-ach-denom') ? $('format-calc-ach-denom').value : '',
               achDecimals: $('format-calc-ach-dec') ? Number($('format-calc-ach-dec').value) : 0,
@@ -2753,9 +2754,50 @@
     if ($('format-calc-tattach-lbl')) $('format-calc-tattach-lbl').value = cc.totalAttachLabel || 'Total Attach';
 
     updateFormatLogoUI();
+    syncFormatModeUI(cc.scorecardMode === 'quantity' ? 'quantity' : 'value');
     renderFormatScorecardFields();
     refreshFormatCalcFieldSelectors();
     renderFormatFields();
+  }
+
+  function syncFormatModeUI(mode) {
+    var activeMode = mode === 'quantity' ? 'quantity' : 'value';
+    if ($('format-mode-badge')) {
+      $('format-mode-badge').textContent = activeMode === 'quantity' ? 'Quantity-Wise Mode' : 'Value-Wise Mode';
+    }
+    if ($('format-mode-switcher')) {
+      $('format-mode-switcher').querySelectorAll('[data-sc-preset]').forEach(function (btn) {
+        var isAct = btn.getAttribute('data-sc-preset') === activeMode;
+        btn.className = 'btn btn-sm w-full text-[12px] ' + (isAct ? 'btn-primary' : 'btn-secondary');
+      });
+    }
+  }
+
+  function applyFormatScorecardPreset(mode) {
+    if (!appState.formatDraft) return;
+    var preset = Store.getScorecardPreset(mode === 'quantity' ? 'quantity' : 'value');
+    appState.formatDraft.scorecardFields = JSON.parse(JSON.stringify(preset.fields));
+    appState.formatDraft.calcConfig = Object.assign(appState.formatDraft.calcConfig || {}, preset.calc);
+    if ($('format-calc-ach-dec')) $('format-calc-ach-dec').value = String(preset.calc.achDecimals);
+    if ($('format-calc-attach-dec')) $('format-calc-attach-dec').value = String(preset.calc.attachDecimals);
+    syncFormatModeUI(preset.mode);
+    renderFormatScorecardFields();
+    refreshFormatCalcFieldSelectors();
+    showToast((preset.mode === 'quantity' ? 'Quantity-Wise' : 'Value-Wise') + ' preset applied. Click Save to publish.');
+  }
+
+  function updateFormatCalcFormulaPreview() {
+    var el = $('format-calc-formula-preview');
+    if (!el || !appState.formatDraft) return;
+    var fields = appState.formatDraft.scorecardFields || [];
+    var findLabel = function (id) {
+      var f = fields.find(function (x) { return x.id === id; });
+      return f ? (f.label || f.id) : '(None)';
+    };
+    var numId = $('format-calc-ach-num') ? $('format-calc-ach-num').value : '';
+    var denId = $('format-calc-ach-denom') ? $('format-calc-ach-denom').value : '';
+    var attDenId = $('format-calc-attach-denom') ? $('format-calc-attach-denom').value : '';
+    el.textContent = '% of ACH = (' + findLabel(numId) + ' ÷ ' + findLabel(denId) + ') × 100   |   % Attach Base = ' + findLabel(attDenId);
   }
 
   function renderFormatScorecardFields() {
@@ -2813,19 +2855,20 @@
 
     if (numSel) {
       numSel.innerHTML = optHtml;
-      var curNum = cc.achNumFieldId || 'ach_qty';
+      var curNum = cc.achNumFieldId || (cc.scorecardMode === 'quantity' ? 'ach_qty' : 'total_ach_value');
       numSel.value = fields.some(function (f) { return f.id === curNum; }) ? curNum : '';
     }
     if (denomSel) {
       denomSel.innerHTML = optHtml;
-      var curDen = cc.achDenomFieldId || 'tgt_qty';
+      var curDen = cc.achDenomFieldId || (cc.scorecardMode === 'quantity' ? 'tgt_qty' : 'target_value');
       denomSel.value = fields.some(function (f) { return f.id === curDen; }) ? curDen : '';
     }
     if (attachDenomSel) {
       attachDenomSel.innerHTML = optHtml;
-      var curADen = cc.attachDenomFieldId || 'total_value';
+      var curADen = cc.attachDenomFieldId || (cc.scorecardMode === 'quantity' ? 'total_value' : 'total_ach_value');
       attachDenomSel.value = fields.some(function (f) { return f.id === curADen; }) ? curADen : '';
     }
+    updateFormatCalcFormulaPreview();
     if (attachBox) {
       var chosenIds = Array.isArray(cc.attachFieldIds) ? cc.attachFieldIds : fields.filter(function (f) { return f.section === 'attach'; }).map(function (f) { return f.id; });
       attachBox.innerHTML = fields.length
@@ -3090,14 +3133,15 @@
     });
 
     var achDec = Number.isFinite(Number(cc.achDecimals)) ? Math.max(0, Math.min(2, Number(cc.achDecimals))) : 0;
-    var achNumId = cc.achNumFieldId || 'ach_qty';
-    var achDenomId = cc.achDenomFieldId || 'tgt_qty';
+    var defaultMode = cc.scorecardMode === 'quantity' ? 'quantity' : 'value';
+    var achNumId = cc.achNumFieldId || (defaultMode === 'quantity' ? 'ach_qty' : 'total_ach_value');
+    var achDenomId = cc.achDenomFieldId || (defaultMode === 'quantity' ? 'tgt_qty' : 'target_value');
     var achNumVal = numValById[achNumId] || 0;
     var achDenomVal = numValById[achDenomId] || 0;
     var achRawPct = achDenomVal > 0 ? (achNumVal / achDenomVal) * 100 : 0;
     var achPct = achDec === 0 ? String(Math.round(achRawPct)) : achRawPct.toFixed(achDec);
 
-    var attachDenomId = cc.attachDenomFieldId || 'total_value';
+    var attachDenomId = cc.attachDenomFieldId || (defaultMode === 'quantity' ? 'total_value' : 'total_ach_value');
     var attachDenom = numValById[attachDenomId] || 0;
     var attachDec = Number.isFinite(Number(cc.attachDecimals)) ? Math.max(0, Math.min(2, Number(cc.attachDecimals))) : 1;
 
@@ -3182,30 +3226,55 @@
 
     var salesRowsHtml = '';
     if (salesFields.length > 0) {
-      var showCallout = ds.showAchCallout !== false && !!(cc.achNumFieldId || 'ach_qty') && !!(cc.achDenomFieldId || 'tgt_qty');
-      if (showCallout && salesFields.length >= 2) {
-        var midCount = Math.min(2, salesFields.length - 1);
-        var topRows = salesFields.slice(0, salesFields.length - 1 - midCount).map(function (sf, i) {
+      var targetIdx = salesFields.findIndex(function (sf) { return sf.id === achDenomId; });
+      var achIdx = salesFields.findIndex(function (sf) { return sf.id === achNumId; });
+      var showCallout = ds.showAchCallout !== false && targetIdx >= 0 && achIdx >= 0 && targetIdx !== achIdx;
+
+      if (showCallout) {
+        var targetSf = salesFields[targetIdx];
+        var achSf = salesFields[achIdx];
+        var splitStart = Math.min(targetIdx, achIdx);
+        var aboveFields = [];
+        var belowFields = [];
+        salesFields.forEach(function (sf, idx) {
+          if (idx === targetIdx || idx === achIdx) return;
+          if (idx < splitStart) aboveFields.push(sf);
+          else belowFields.push(sf);
+        });
+
+        var aboveHtml = aboveFields.map(function (sf, i) {
           var bg = i % 2 === 0 ? '#FFFFFF' : rowAltBg;
           return '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:' + bg + ';border-bottom:1px solid #E2E8F0;">' +
             '<span style="font-size:13.5px;font-weight:600;color:#334155;">' + escapeHtml(sf.label) + '</span>' +
             '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + formatFieldDisplay(sf) + '</span>' +
           '</div>';
         }).join('');
-        var midSlice = salesFields.slice(salesFields.length - 1 - midCount, salesFields.length - 1);
-        var midRows = midSlice.map(function (sf, i) {
-          var bg = i % 2 === 0 ? rowAltBg : '#FFFFFF';
-          var bb = i < midSlice.length - 1 ? 'border-bottom:1px solid #E2E8F0;' : '';
+
+        var midHtml =
+          '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:' + rowAltBg + ';border-bottom:1px solid #E2E8F0;">' +
+            '<span style="font-size:13.5px;font-weight:600;color:#334155;">' + escapeHtml(targetSf.label) + '</span>' +
+            '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + formatFieldDisplay(targetSf) + '</span>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:#FFFFFF;">' +
+            '<span style="font-size:13.5px;font-weight:600;color:#334155;">' + escapeHtml(achSf.label) + '</span>' +
+            '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + formatFieldDisplay(achSf) + '</span>' +
+          '</div>';
+
+        var belowHtml = belowFields.map(function (sf, i) {
+          var isLast = i === belowFields.length - 1;
+          var bg = isLast ? '#F1F5F9' : (i % 2 === 0 ? rowAltBg : '#FFFFFF');
+          var bb = isLast ? '' : 'border-bottom:1px solid #E2E8F0;';
           return '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:' + bg + ';' + bb + '">' +
-            '<span style="font-size:13.5px;font-weight:600;color:#334155;">' + escapeHtml(sf.label) + '</span>' +
-            '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + formatFieldDisplay(sf) + '</span>' +
+            '<span style="font-size:' + (isLast ? '14px;font-weight:700;color:#0F172A;' : '13.5px;font-weight:600;color:#334155;') + '">' + escapeHtml(sf.label) + '</span>' +
+            '<span style="font-size:' + (isLast ? '15px' : '14px') + ';font-weight:700;color:#0F172A;">' + formatFieldDisplay(sf) + '</span>' +
           '</div>';
         }).join('');
-        var lastSf = salesFields[salesFields.length - 1];
+
+        var splitBorderBottom = belowFields.length > 0 ? 'border-bottom:1px solid #E2E8F0;' : '';
         salesRowsHtml =
-          topRows +
-          '<div style="display:flex;align-items:stretch;border-bottom:1px solid #E2E8F0;">' +
-            '<div style="flex:1;min-width:0;">' + midRows + '</div>' +
+          aboveHtml +
+          '<div style="display:flex;align-items:stretch;' + splitBorderBottom + '">' +
+            '<div style="flex:1;min-width:0;">' + midHtml + '</div>' +
             '<div style="width:148px;padding:10px 14px;background:' + rowAltBg + ';border-left:1px solid #E2E8F0;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
               '<div style="width:100%;background:' + theme.softBg + ';border:1px solid ' + theme.softBorder + ';border-radius:10px;padding:10px 12px;text-align:center;">' +
                 '<div style="font-size:12px;font-weight:600;color:#475569;">% of ACH</div>' +
@@ -3213,10 +3282,7 @@
               '</div>' +
             '</div>' +
           '</div>' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;padding:' + padCell + ';background:#F1F5F9;">' +
-            '<span style="font-size:14px;font-weight:700;color:#0F172A;">' + escapeHtml(lastSf.label) + '</span>' +
-            '<span style="font-size:15px;font-weight:700;color:#0F172A;">' + formatFieldDisplay(lastSf) + '</span>' +
-          '</div>';
+          belowHtml;
       } else {
         salesRowsHtml = salesFields.map(function (sf, i) {
           var isLast = i === salesFields.length - 1;
@@ -4191,6 +4257,18 @@
       appState.formatDraft.logoName = '';
       $('format-logo-input').value = '';
       updateFormatLogoUI();
+    });
+
+    // Scorecard Mode Preset Switcher & Calculation Preview (Admin)
+    if ($('format-mode-switcher')) {
+      $('format-mode-switcher').querySelectorAll('[data-sc-preset]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          applyFormatScorecardPreset(btn.getAttribute('data-sc-preset'));
+        });
+      });
+    }
+    ['format-calc-ach-num', 'format-calc-ach-denom', 'format-calc-attach-denom'].forEach(function (selId) {
+      if ($(selId)) $(selId).addEventListener('change', updateFormatCalcFormulaPreview);
     });
 
     // Scorecard Input Fields CRUD (Admin)
