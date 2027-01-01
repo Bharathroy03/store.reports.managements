@@ -504,11 +504,8 @@
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!isFine || reduce) return;
 
-    // Magnetic Button + Velocity Tilt
+    // Magnetic Button (buttons only — cards stay completely still on hover)
     var activeMag = null;
-    var activeTilt = null;
-    var lastX = 0;
-    var lastY = 0;
     document.addEventListener('pointermove', function (e) {
       var mag = e.target && e.target.closest ? e.target.closest('.btn-primary, .btn-magnetic') : null;
       if (activeMag && activeMag !== mag) {
@@ -522,27 +519,10 @@
         var dy = ((e.clientY - (r.top + r.height / 2)) / (r.height / 2 || 1)) * 3;
         mag.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px)';
       }
-
-      var card = e.target && e.target.closest ? e.target.closest('article.rounded-lg, .velocity-tilt-card') : null;
-      if (activeTilt && activeTilt !== card) {
-        activeTilt.style.transform = '';
-        activeTilt = null;
-      }
-      if (card) {
-        activeTilt = card;
-        var vx = Math.max(-12, Math.min(12, e.clientX - lastX));
-        var vy = Math.max(-12, Math.min(12, e.clientY - lastY));
-        var ry = (vx * 0.16).toFixed(2);
-        var rx = (-vy * 0.14).toFixed(2);
-        card.style.transform = 'perspective(800px) rotateX(' + rx + 'deg) rotateY(' + ry + 'deg)';
-      }
-      lastX = e.clientX;
-      lastY = e.clientY;
     }, { passive: true });
 
     document.addEventListener('pointerleave', function () {
       if (activeMag) { activeMag.style.transform = ''; activeMag = null; }
-      if (activeTilt) { activeTilt.style.transform = ''; activeTilt = null; }
     });
   }
 
@@ -2612,10 +2592,35 @@
     } catch (_) {}
   }
 
+  var formatSubTab = 'general';
+  function setFormatSubTab(tabKey) {
+    formatSubTab = (tabKey === 'design' || tabKey === 'calc') ? tabKey : 'general';
+    if ($('format-subtabs')) {
+      $('format-subtabs').querySelectorAll('[data-format-tab]').forEach(function (btn) {
+        var active = btn.getAttribute('data-format-tab') === formatSubTab;
+        btn.className = active
+          ? 'py-2 px-2 sm:px-3 rounded-lg text-[12px] sm:text-[13px] font-semibold text-slate-900 transition-all cursor-pointer truncate'
+          : 'py-2 px-2 sm:px-3 rounded-lg text-[12px] sm:text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer truncate';
+        if (active) btn.setAttribute('data-pill-active', '1');
+        else btn.removeAttribute('data-pill-active');
+      });
+      syncPillGlide('format-subtabs', '[data-format-tab][data-pill-active="1"]', 'white');
+    }
+    if ($('format-pane-general')) $('format-pane-general').hidden = formatSubTab !== 'general';
+    if ($('format-pane-design')) $('format-pane-design').hidden = formatSubTab !== 'design';
+    if ($('format-pane-calc')) $('format-pane-calc').hidden = formatSubTab !== 'calc';
+  }
+
   function renderReportFormatView() {
     appState.formatDraft = Store.getReportFormat();
     var draft = appState.formatDraft;
     var isAdmin = Store.isAdmin();
+    if ($('format-subtabs')) {
+      $('format-subtabs').querySelectorAll('[data-format-tab]').forEach(function (btn) {
+        btn.onclick = function () { setFormatSubTab(btn.getAttribute('data-format-tab')); };
+      });
+    }
+    setFormatSubTab(formatSubTab);
 
     configureHeader({
       title: 'Report Format',

@@ -681,8 +681,15 @@
 
       <!-- VIEW 5: REPORT FORMAT SETUP (Admin Only) -->
       <section id="view-report-format" hidden class="app-view flex flex-col gap-lg">
+        <div id="format-subtabs" class="pill-glide-container grid grid-cols-3 gap-xs p-1 rounded-xl bg-slate-200/70">
+          <button type="button" data-format-tab="general" class="py-2 px-2 sm:px-3 rounded-lg text-[12px] sm:text-[13px] font-semibold text-slate-900 transition-all cursor-pointer truncate">General &amp; Fields</button>
+          <button type="button" data-format-tab="design" class="py-2 px-2 sm:px-3 rounded-lg text-[12px] sm:text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer truncate">Design Style</button>
+          <button type="button" data-format-tab="calc" class="py-2 px-2 sm:px-3 rounded-lg text-[12px] sm:text-[13px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer truncate">Calculations</button>
+        </div>
+
         <article
           class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-lg sm:p-xl shadow-sm flex flex-col gap-xl">
+          <div id="format-pane-general" class="flex flex-col gap-xl">
           <label class="flex flex-col gap-xs">
             <span class="text-label-md text-light-on-surface">Report Header Title</span>
             <input id="format-header-title" type="text" maxlength="120" placeholder="Enter report header title"
@@ -749,9 +756,10 @@
               </button>
             </div>
           </section>
+          </div>
 
           <!-- Admin-Only: Report Design Style -->
-          <section class="flex flex-col gap-md pt-md border-t border-light-outline-variant">
+          <section id="format-pane-design" hidden class="flex flex-col gap-md">
             <div class="flex items-center justify-between gap-sm">
               <div>
                 <h2 class="text-title-md text-light-on-surface">Report Design Style</h2>
@@ -851,7 +859,7 @@
           </section>
 
           <!-- Admin-Only: Scorecard Calculations & Labels -->
-          <section class="flex flex-col gap-md pt-md border-t border-light-outline-variant">
+          <section id="format-pane-calc" hidden class="flex flex-col gap-md">
             <div>
               <h2 class="text-title-md text-light-on-surface">Scorecard Calculations &amp; Labels</h2>
               <p class="text-body-sm text-light-on-surface-variant">Configure % Achievement &amp; % Attach formulas, decimal rounding, bucket thresholds, and section placement.</p>
